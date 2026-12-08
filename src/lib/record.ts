@@ -154,7 +154,11 @@ export async function verify(r: SealedRecord, hash: string) {
   return (await sha256(canonical(r))) === hash
 }
 
+/** The public site: the Android app's own pages live at http://localhost, which no other phone can open. */
+export const PUBLIC_SITE = "https://anushka11p.github.io/Samjha--Wispr-x-Scaler-Hackathon/"
+
 export function copyUrl(data: string) {
-  const base = location.href.split("#")[0]
+  const native = typeof window !== "undefined" && !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+  const base = native ? PUBLIC_SITE : location.href.split("#")[0]
   return `${base}#/copy?d=${data}`
 }

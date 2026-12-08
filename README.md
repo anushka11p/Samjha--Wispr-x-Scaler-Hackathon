@@ -128,6 +128,28 @@ If the key is missing or runs out, the app still starts: it shows "key not set" 
 
 `/` is the website, `/#/app` is the officer and borrower app, `/#/copy?d=…` is her copy. A GitHub Actions check runs `docker compose up` from a fresh clone on Intel and ARM Linux on every push.
 
+### On an Android phone (the app)
+
+For testing with borrowers, Samjha also comes as an Android app (`Samjha.apk`). It is the same app, opening straight on the officer's screen. Samjha's natural voice (Sarvam) and listening to her answers come from a Samjha server, normally the laptop running `docker compose up`. With no server, Samjha still speaks, in the phone's own Android voice, and she types her answers.
+
+1. Start the server on the laptop (`docker compose up`) and find the laptop's address: `ipconfig getifaddr en0` on a Mac.
+2. Put the phone and the laptop on the same Wi-Fi. Out in the field, turn on the phone's hotspot and join it from the laptop.
+3. Copy `Samjha.apk` to the phone (USB, Google Drive or WhatsApp to yourself), open it and allow installing from that source.
+4. On the app's first screen, type the laptop's address with `:8080` (e.g. `192.168.1.34:8080`) in **Samjha server** and tap **Connect**. The box goes away once it's connected, and the app remembers the address.
+5. Allow the microphone the first time Samjha listens. Turn up the phone's media volume.
+
+If a sentence from the server takes more than 10 seconds, the phone's own voice says it instead, so she never sits in silence. If Hindi or Marathi stays silent without a server, install that language in the phone's Settings → Text-to-speech → Google → Install voice data. The server prints one line per call (no content), so `docker logs` shows whether a phone is reaching it.
+
+Her copy's QR code opens on the public site, so any phone can scan it.
+
+To build the APK yourself you need Android Studio (for the Android SDK and its Java). With `JAVA_HOME` set to Android Studio's Java (`/Applications/Android Studio.app/Contents/jbr/Contents/Home` on a Mac):
+
+```bash
+npm run android
+```
+
+It builds the web app, copies it into `android/` and writes `Samjha.apk` in the project folder. After `npx cap add android` on a fresh setup, `node scripts/android-icons.mjs` puts in Samjha's icon and splash screen.
+
 ### Without Docker
 
 Requires Node 20+.

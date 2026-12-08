@@ -16,6 +16,10 @@ function Loading() {
   )
 }
 
+// The Android app opens straight on the app itself, not the website's front page.
+const native = !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+if (native && (location.hash === "" || location.hash === "#/")) location.hash = "#/app"
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <HashRouter>
@@ -33,6 +37,6 @@ createRoot(document.getElementById("root")!).render(
 )
 
 // Installable, and still usable offline once loaded: the phone's voice takes over and sessions wait in an outbox.
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+if (import.meta.env.PROD && !native && "serviceWorker" in navigator) {
   window.addEventListener("load", () => void navigator.serviceWorker.register("./sw.js"))
 }

@@ -28,9 +28,42 @@ export const cloudStore = {
 }
 export const useCloud = () => useSyncExternalStore(cloudStore.subscribe, cloudStore.get, cloudStore.get)
 
-export const API = "/api"
+/** True inside the Android app (Capacitor), where the page itself is not served by a Samjha server. */
+export const isNativeApp = () => !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+
+const SERVER_KEY = "samjha.server"
+/** The Samjha server the Android app talks to, e.g. http://192.168.1.20:8080 ("" on the web: same site). */
+export function serverAddress(): string {
+  try {
+    return localStorage.getItem(SERVER_KEY) ?? ""
+  } catch {
+    return ""
+  }
+}
+const apiFor = (base: string) => (base ? base.replace(/\/+$/, "") + "/api" : "/api")
+
+/** Where the API lives. A live binding: setServer() changes it for every module that imports it. */
+export let API = apiFor(isNativeApp() ? serverAddress() : "")
+
+/** Point the app at a Samjha server (Android app only), then check it. */
+export function setServer(address: string) {
+  let a = address.trim()
+  if (a && !/^https?:\/\//i.test(a)) a = "http://" + a
+  try {
+    localStorage.setItem(SERVER_KEY, a)
+  } catch {
+    /* private mode: kept for this session only */
+  }
+  API = apiFor(a)
+  set({ checked: false, failed: false })
+  return checkCloud()
+}
 
 export async function checkCloud(): Promise<CloudState> {
+  if (isNativeApp() && !serverAddress()) {
+    set({ checked: true, server: false, voice: false })
+    return state
+  }
   try {
     const ctl = new AbortController()
     const t = setTimeout(() => ctl.abort(), 3000)
@@ -46,7 +79,18 @@ export async function checkCloud(): Promise<CloudState> {
 
 /** The natural voice is usable right now (server reachable, key set, not failed this session). */
 export const cloudReady = () => state.server && state.voice && !state.failed
-export const markCloudFailed = () => set({ failed: true })
+/** One sentence failed (a slow network, a dropped Wi-Fi): use the phone's voice, and try the natural voice again shortly. */
+let retry: ReturnType<typeof setTimeout> | null = null
+export const markCloudFailed = () => {
+  set({ failed: true })
+  if (retry) return
+  retry = setTimeout(() => {
+    retry = null
+    void checkCloud().then((s) => {
+      if (s.server && s.voice) set({ failed: false })
+    })
+  }, 15000)
+}
 
 // ---------------------------------------------------------------- speaking
 
@@ -57,9 +101,13 @@ function fetchAudio(text: string, lang: Lang, speaker: string, pace: number): Pr
   const key = JSON.stringify([text, lang, speaker, pace])
   let p = audioCache.get(key)
   if (!p) {
-    p = fetch(`${API}/tts`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, lang, speaker, pace }) })
+    // a slow network must not leave her in silence: after 10 s this sentence goes to the phone's own voice
+    const ctl = new AbortController()
+    const t = setTimeout(() => ctl.abort(), 10000)
+    p = fetch(`${API}/tts`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, lang, speaker, pace }), signal: ctl.signal })
       .then(async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : null))
       .catch(() => null)
+      .finally(() => clearTimeout(t))
     audioCache.set(key, p)
     p.then((u) => {
       if (!u) audioCache.delete(key)

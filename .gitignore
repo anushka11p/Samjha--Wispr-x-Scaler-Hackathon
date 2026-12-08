@@ -10,3 +10,5 @@ coverage
 .vite
 .claude/
 skills-lock.json
+*.apk
+tsconfig.tsbuildinfo

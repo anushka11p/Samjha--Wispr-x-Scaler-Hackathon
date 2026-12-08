@@ -329,12 +329,28 @@ function serveStatic(req, res, url) {
   fs.createReadStream(file).pipe(res)
 }
 
+// the Android app (Capacitor) serves its pages from these; more can be added with APP_ORIGINS=a,b
+const APP_ORIGINS = new Set(["http://localhost", "https://localhost", "capacitor://localhost", ...(process.env.APP_ORIGINS || "").split(",").map((o) => o.trim()).filter(Boolean)])
+
 // ---------------------------------------------------------------- routes
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost")
   try {
+    // the Android app's pages come from inside the app (http://localhost), so its calls are cross-origin
+    const origin = req.headers.origin
+    if (origin && APP_ORIGINS.has(origin) && url.pathname.startsWith("/api/")) {
+      res.setHeader("access-control-allow-origin", origin)
+      res.setHeader("vary", "origin")
+      if (req.method === "OPTIONS") {
+        res.writeHead(204, { "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type", "access-control-max-age": "86400" })
+        return res.end()
+      }
+    }
     if (url.pathname.startsWith("/api/")) {
       const route = `${req.method} ${url.pathname}`
+      // one line per call (no content: never what she said), so you can see a phone reach the server
+      const t0 = Date.now()
+      res.on("finish", () => console.log(`  ${new Date().toISOString().slice(11, 19)}  ${route}  ${res.statusCode}  ${Date.now() - t0}ms  ${origin ? "app" : "web"} ${req.socket.remoteAddress ?? ""}`))
       switch (route) {
         case "GET /api/health":
           return json(res, 200, { ok: true, voice: !!KEY, tts: KEY ? TTS_MODEL : null, stt: KEY ? STT_MODEL : null, voices: VOICES, signing: true, sessions: sessions.length })

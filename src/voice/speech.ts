@@ -13,7 +13,8 @@ import { useSyncExternalStore } from "react"
 import { PACKS } from "@/lib/i18n"
 import { hindiWords, marathiWords, type Lang } from "@/lib/numbers"
 import { detectIssue, issueFromError, type VoiceIssue } from "./support"
-import { cloudReady, listenCloud, markCloudFailed, prefetchCloud, speakCloud, stopCloudAudio } from "./cloud"
+import { TextToSpeech } from "@capacitor-community/text-to-speech"
+import { cloudReady, isNativeApp, listenCloud, markCloudFailed, prefetchCloud, speakCloud, stopCloudAudio } from "./cloud"
 
 /** Which voice Samjha uses: Sarvam's natural voice (when the server has a key) or the phone's own. */
 export type VoicePrefs = { engine: "natural" | "phone"; speaker: string }
@@ -98,7 +99,7 @@ export function voiceFor(lang: Lang): SpeechSynthesisVoice | null {
 
 /** Can this device speak the language aloud? (If we can't tell yet, assume yes.) */
 export function canSpeak(lang: Lang) {
-  if (!synth) return false
+  if (!synth) return isNativeApp()
   return voices.length === 0 || voiceFor(lang) !== null
 }
 
@@ -116,9 +117,28 @@ export function setVoiceRate(mult: number) {
   rateMul = Math.max(0.7, Math.min(1.5, mult))
 }
 
+/** The Android app's WebView has no speechSynthesis: Android's own text-to-speech speaks instead. */
+async function speakNative(text: string, lang: Lang, estimate: number, my: number): Promise<void> {
+  const opts = { text, lang: PACKS[lang].bcp, rate: (lang === "en" ? 0.95 : 0.9) * rateMul, pitch: 1.04, category: "playback" }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // a voice engine that never answers must not freeze the conversation: give up after the same limit as the browser voice
+  const limit = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), estimate * 2.2 + 4000)))
+  try {
+    // once more after a hiccup (Google's voice can fail a line while it fetches the language pack)
+    const spoken = TextToSpeech.speak(opts).catch(() => new Promise((r) => setTimeout(r, 400)).then(() => (my === gen ? TextToSpeech.speak(opts) : undefined)))
+    if ((await Promise.race([spoken, limit])) === "late" && my === gen) void TextToSpeech.stop().catch(() => {})
+  } catch {
+    // no voice installed for this language (or stopped by hush): show the caption for as long as it would take to say
+    await new Promise((r) => setTimeout(r, Math.min(9000, estimate)))
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function speakOne(display: string, lang: Lang, my: number): Promise<void> {
   const text = speakable(display, lang)
   const estimate = Math.max(1400, (text.length * 85) / rateMul)
+  if (!synth && isNativeApp()) return speakNative(text, lang, estimate, my)
   const voice = voiceFor(lang)
   // No synthesiser, or this device has voices but none for the language: show the caption for as long as it would take to say.
   if (!synth || (voices.length > 0 && !voice)) return new Promise((r) => setTimeout(r, Math.min(9000, estimate)))
@@ -178,6 +198,7 @@ export async function say(text: string, lang: Lang): Promise<boolean> {
 export function hush() {
   gen++
   synth?.cancel()
+  if (isNativeApp()) void TextToSpeech.stop().catch(() => {})
   stopCloudAudio()
   set({ speaking: false })
 }

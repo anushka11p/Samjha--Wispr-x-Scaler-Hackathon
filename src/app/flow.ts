@@ -299,6 +299,12 @@ class Flow {
     this.patch({ voiceIssue: issue, showKeyboard: issue ? true : this.s.showKeyboard && this.s.phase !== "officer" })
   }
 
+  /** Samjha talks to the loan agent, in the language the agent reads the loan paper in. */
+  sayToOfficer(text: string) {
+    this.newScene()
+    void say(text, this.s.officerLang)
+  }
+
   /** Let the officer hear the chosen voice. */
   previewVoice() {
     const id = this.newScene()

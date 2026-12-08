@@ -1,11 +1,13 @@
 /*
-  The officer's screen: her Key Facts Statement as a form. Type the numbers, or hold the mic
-  and read the KFS aloud; the fields fill in as the officer speaks, by the same kind of fixed
-  rules that check her answers. Everything she hears is generated from these numbers.
+  The loan agent's screens. Samjha greets the agent, then three short steps: who the loan is for,
+  the loan paper (read aloud: the numbers fill in as the agent speaks, by the same kind of fixed
+  rules that check her answers; or typed), and the five facts she will be taught. Settings sit
+  behind "More". Everything she hears is generated from these numbers.
 */
 import * as React from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { ArrowRight, Mic, RotateCcw } from "lucide-react"
+import { ArrowRight, ChevronDown, ChevronLeft, Keyboard, Mic, RotateCcw } from "lucide-react"
+import { OrbBuddy } from "@/components/buddy/OrbBuddy"
 import { flow, useFlow } from "@/app/flow"
 import { useVoice } from "@/voice/speech"
 import { ISSUE_TEXT } from "@/voice/support"
@@ -14,10 +16,9 @@ import { firstNameOf, loanProblems, terms, type Loan } from "@/lib/kfs"
 import { LANGS, PACKS } from "@/lib/i18n"
 import type { Lang } from "@/lib/numbers"
 import { cn, rupees } from "@/lib/utils"
-import { Logo } from "./parts"
 import { Link } from "react-router-dom"
 import { BarChart3, Volume2 } from "lucide-react"
-import { useCloud } from "@/voice/cloud"
+import { isNativeApp, serverAddress, setServer, useCloud } from "@/voice/cloud"
 
 const EXAMPLE: Partial<Record<Lang, string>> = {
   hi: "“तीस हज़ार का लोन, छह सौ फीस, बारह महीने, अट्ठाईस सौ साठ की किश्त, लेट फीस ढाई सौ, छह महीने से पहले दो प्रतिशत”",
@@ -55,18 +56,6 @@ function NumberField({ value, onChange, lit, prefix, suffix, label, className }:
   )
 }
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-3 px-4 py-2">
-      <div className="min-w-0">
-        <div className="text-[13.5px] font-medium leading-tight">{label}</div>
-        {hint ? <div className="text-[12.5px] leading-tight text-forest/60">{hint}</div> : null}
-      </div>
-      {children}
-    </div>
-  )
-}
-
 function Toggle({ label, sub, checked, onChange }: { label: string; sub: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
@@ -80,7 +69,7 @@ function Toggle({ label, sub, checked, onChange }: { label: string; sub: string;
   )
 }
 
-function DictateButton() {
+function DictateButton({ big = false }: { big?: boolean }) {
   const v = useVoice()
   const down = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault()
@@ -88,7 +77,7 @@ function DictateButton() {
     void flow.micDown()
   }
   return (
-    <div className="relative grid size-14 shrink-0 place-items-center">
+    <div className={cn("relative grid shrink-0 place-items-center", big ? "size-28" : "size-14")}>
       <AnimatePresence>
         {v.listening ? (
           <motion.span
@@ -117,29 +106,195 @@ function DictateButton() {
           if (e.key === " " || e.key === "Enter") flow.micUp()
         }}
         className={cn(
-          "clay-tone clay-press grid size-12 touch-none select-none place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-forest/40",
+          big ? "clay-tone clay-press grid size-24 touch-none" : "clay-tone clay-press grid size-12 touch-none",
+          "select-none place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-forest/40",
           v.listening ? "bg-rose text-forest" : "bg-teal text-cream",
         )}
         style={{ "--clay": v.listening ? "#d3968c" : "#105666" } as React.CSSProperties}
       >
-        <Mic className="size-5" strokeWidth={2.3} />
+        <Mic className={big ? "size-10" : "size-5"} strokeWidth={2.3} />
       </button>
     </div>
   )
 }
 
+type Step = "hello" | "who" | "loan" | "check"
+const STEPS: Step[] = ["hello", "who", "loan", "check"]
+
+/** What Samjha says to the loan agent at each step, in the agent's language. */
+const GUIDE: Record<Step, Partial<Record<Lang, string>> & { en: string }> = {
+  hello: {
+    hi: "नमस्ते, मैं समझा हूँ। लोन पर साइन होने से पहले मैं पक्का करूँगी कि उन्होंने लोन समझ लिया है।",
+    mr: "नमस्कार, मी समझा. कर्जावर सही होण्याआधी, त्यांना कर्ज समजलं आहे हे मी पक्कं करेन.",
+    en: "Hi, I'm Samjha. Before she signs, I'll make sure she has understood her loan.",
+  },
+  who: {
+    hi: "लोन किसके लिए है? उनका नाम और भाषा चुनिए।",
+    mr: "कर्ज कोणासाठी आहे? त्यांचं नाव आणि भाषा निवडा.",
+    en: "Who is the loan for? Her name, and her language.",
+  },
+  loan: {
+    hi: "बटन दबाकर रखिए और लोन का कागज़ पढ़कर सुनाइए।",
+    mr: "बटण दाबून ठेवा आणि कर्जाचा कागद वाचून दाखवा.",
+    en: "Hold the button and read me her loan paper.",
+  },
+  check: {
+    hi: "ये पाँच बातें मैं उन्हें समझाऊँगी। सब ठीक है तो फ़ोन उन्हें दीजिए।",
+    mr: "या पाच गोष्टी मी त्यांना समजावेन. सगळं बरोबर असेल तर फोन त्यांना द्या.",
+    en: "These are the five things I'll teach her. If they're right, hand her the phone.",
+  },
+}
+const guide = (step: Step, lang: Lang) => GUIDE[step][lang] ?? GUIDE[step].en
+
+/** The loan agent's setup: Samjha greets them, then three short steps. Everything else sits behind More. */
+// where the agent was, so coming back from the handover screen lands on the same step
+let lastStep: Step = "hello"
+
 export function OfficerSetup() {
   const s = useFlow()
   const v = useVoice()
-  const listening = v.listening && s.phase === "officer"
+  const [step, setStepState] = React.useState<Step>(lastStep)
+  const setStep = (next: Step) => {
+    lastStep = next
+    setStepState(next)
+  }
+  const lang = DICTATE_LANGS.some(([l]) => l === s.officerLang) ? s.officerLang : "hi"
+  const go = (next: Step) => {
+    setStep(next)
+    flow.sayToOfficer(guide(next, lang))
+  }
+  const i = STEPS.indexOf(step)
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center justify-between px-5 pt-3">
+        {step === "hello" ? (
+          <span />
+        ) : (
+          <button type="button" onClick={() => setStep(STEPS[i - 1])} className="flex items-center gap-1 text-[14px] font-semibold text-forest/80">
+            <ChevronLeft className="size-5" /> Back
+          </button>
+        )}
+        {step === "hello" ? null : (
+          <div className="flex gap-1.5" aria-label={`Step ${i} of 3`}>
+            {[1, 2, 3].map((n) => (
+              <span key={n} className={cn("h-1.5 rounded-full transition-all", n === i ? "w-6 bg-forest" : n < i ? "w-1.5 bg-forest/60" : "w-1.5 bg-forest/15")} />
+            ))}
+          </div>
+        )}
+      </div>
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={step}
+          initial={{ opacity: 0, x: 16 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -16 }}
+          transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+          className="noscroll min-h-0 flex-1 overflow-y-auto px-5 pb-8"
+        >
+          {step === "hello" ? <Hello lang={lang} onStart={() => go("who")} speaking={v.speaking} level={v.level} /> : null}
+          {step === "who" ? <Who lang={lang} onNext={() => go("loan")} /> : null}
+          {step === "loan" ? <LoanStep lang={lang} onNext={() => go("check")} /> : null}
+          {step === "check" ? <Check lang={lang} /> : null}
+        </motion.div>
+      </AnimatePresence>
+    </div>
+  )
+}
 
-  // live: fill the form from what the officer is saying right now
+/** Samjha's line at the top of a step: a small orb and what it says. */
+function Guide({ step, lang }: { step: Step; lang: Lang }) {
+  const v = useVoice()
+  return (
+    <div className="mt-4 flex items-start gap-3">
+      <div className="relative -ml-2 -mt-2 size-[72px] shrink-0">
+        <OrbBuddy mood={v.speaking ? "talk" : "idle"} level={v.level} className="absolute inset-0" />
+      </div>
+      <p className="mt-1 rounded-2xl rounded-tl-md bg-cream px-4 py-3 text-[16px] font-medium leading-snug text-forest ring-1 ring-line">{guide(step, lang)}</p>
+    </div>
+  )
+}
+
+const Primary = ({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) => (
+  <button
+    type="button"
+    disabled={disabled}
+    onClick={onClick}
+    className="clay-tone clay-press mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-forest text-[17px] font-semibold text-cream disabled:opacity-40"
+  >
+    {children}
+  </button>
+)
+
+function Hello({ lang, onStart, speaking, level }: { lang: Lang; onStart: () => void; speaking: boolean; level: number }) {
+  const c = useCloud()
+  const needsServer = isNativeApp() && c.checked && !c.server
+  return (
+    <div className="flex min-h-full flex-col items-center pt-6 text-center">
+      <div className="relative size-44">
+        <OrbBuddy mood={speaking ? "talk" : "happy"} level={level} className="absolute inset-0" />
+      </div>
+      <h1 className="mt-4 text-[30px] font-semibold leading-[1.1] tracking-[-0.02em]">{lang === "en" ? "Hi, I'm Samjha" : lang === "mr" ? "नमस्कार, मी समझा" : "नमस्ते, मैं समझा हूँ"}</h1>
+      <p className="mt-3 max-w-[19rem] text-[16px] leading-snug text-forest/75">{guide("hello", lang).split(/(?<=[।.!?])\s+/).slice(1).join(" ")}</p>
+      <div className="mt-6 text-[13px] font-semibold text-forest/65">{lang === "en" ? "I'll talk to you in" : lang === "mr" ? "मी तुमच्याशी बोलेन" : "मैं आपसे बात करूँगी"}</div>
+      <div className="mt-2 flex gap-1.5" role="group" aria-label="Language the loan agent speaks">
+        {DICTATE_LANGS.map(([l, name]) => (
+          <button key={l} type="button" onClick={() => flow.setOfficerLang(l)} className={cn("clay-press rounded-full px-4 py-2 text-[15px] font-semibold", lang === l ? "clay-tone bg-forest text-cream" : "clay text-forest/80")}>
+            {name}
+          </button>
+        ))}
+      </div>
+      {needsServer ? (
+        <div className="card mt-6 w-full rounded-2xl p-4 text-left">
+          <ServerField />
+        </div>
+      ) : null}
+      <div className="mt-auto w-full pt-6">
+        <Primary onClick={onStart}>
+          {lang === "en" ? "Let's start" : lang === "mr" ? "सुरू करूया" : "शुरू करें"} <ArrowRight className="size-5" />
+        </Primary>
+      </div>
+    </div>
+  )
+}
+
+function Who({ lang, onNext }: { lang: Lang; onNext: () => void }) {
+  const s = useFlow()
+  return (
+    <div>
+      <Guide step="who" lang={lang} />
+      <label className="mt-6 block text-[14px] font-semibold" htmlFor="borrower">
+        Her name
+      </label>
+      <input
+        id="borrower"
+        aria-label="Borrower's name"
+        value={s.loan.borrower.name}
+        onChange={(e) => flow.setLoan({ ...s.loan, borrower: { ...s.loan.borrower, name: e.target.value } })}
+        className="mt-2 w-full rounded-2xl bg-cream px-4 py-3.5 text-[19px] font-semibold ring-1 ring-line outline-none focus:ring-2 focus:ring-teal"
+      />
+      <div className="mt-6 text-[14px] font-semibold">Her language</div>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        {LANGS.map((l) => (
+          <button key={l} type="button" onClick={() => flow.setLang(l)} className={cn("clay-press rounded-2xl px-3 py-4 text-center text-[18px] font-semibold", s.lang === l ? "clay-tone bg-forest text-cream" : "clay")}>
+            {PACKS[l].native}
+          </button>
+        ))}
+      </div>
+      <Primary onClick={onNext} disabled={!s.loan.borrower.name.trim()}>
+        Next <ArrowRight className="size-5" />
+      </Primary>
+    </div>
+  )
+}
+
+function LoanStep({ lang, onNext }: { lang: Lang; onNext: () => void }) {
+  const s = useFlow()
+  const v = useVoice()
+  const listening = v.listening && s.phase === "officer"
+  const [typing, setTyping] = React.useState(false)
   const preview = React.useMemo(() => (listening && v.interim ? parseDictation(v.interim, s.officerLang) : null), [listening, v.interim, s.officerLang])
   const loan: Loan = preview ? applyDictated(s.loan, preview) : s.loan
-  const t = terms(loan)
   const problems = loanProblems(s.loan)
-
-  // after a dictation, the fields it filled glow for a moment
   const [glow, setGlow] = React.useState<Set<Field>>(new Set())
   React.useEffect(() => {
     if (!s.dictation?.fields.length) return
@@ -148,169 +303,160 @@ export function OfficerSetup() {
     return () => clearTimeout(id)
   }, [s.dictation])
   const lit = (f: Field) => (preview ? f in preview : glow.has(f))
-
-  const set = (p: Partial<Loan>) => flow.setLoan({ ...s.loan, ...p })
-  const setFc = (p: Partial<Loan["foreclosure"]>) => flow.setLoan({ ...s.loan, foreclosure: { ...s.loan.foreclosure, ...p } })
-  const first = firstNameOf(s.loan.borrower.name) || "her"
-  const free = loan.foreclosure.pct === 0
-  const offeredLangs = DICTATE_LANGS.some(([l]) => l === s.officerLang) ? s.officerLang : "hi"
-
   const status = listening
     ? v.interim
       ? `“${v.interim}”`
-      : "Listening. Read the numbers as they appear on the KFS."
+      : "Listening…"
     : s.dictation
       ? s.dictation.fields.length
-        ? `Filled ${s.dictation.fields.length} ${s.dictation.fields.length === 1 ? "field" : "fields"} from “${s.dictation.text}”`
-        : "Didn't catch any numbers. Hold the button and try again."
-      : "Hold the button and read her KFS aloud."
-
+        ? `Got ${s.dictation.fields.length} of 7`
+        : "Didn't catch any numbers. Try again."
+      : "Hold, read, let go"
   return (
-    <div className="noscroll h-full overflow-y-auto px-5 pb-8 pt-3">
-      <div className="flex items-center justify-between">
-        <Logo />
-        <span className="rounded-full bg-forest/[0.06] px-3 py-1 text-[13px] font-medium text-forest/80">Officer {s.loan.officer}</span>
+    <div>
+      <Guide step="loan" lang={lang} />
+      <div className="mt-6 flex flex-col items-center text-center">
+        <DictateButton big />
+        <div className={cn("mt-3 min-h-[2.75rem] max-w-[18rem] text-[15px] font-medium leading-snug", listening ? "text-forest" : "text-forest/70")}>{status}</div>
       </div>
-
-      <h1 className="mt-5 text-[28px] font-semibold leading-[1.08] tracking-[-0.025em]">Before she signs</h1>
-      <p className="mt-2 text-[14px] leading-snug text-forest/72">Enter her Key Facts Statement, or read it aloud. Samjha teaches exactly these numbers, in her language.</p>
-
-      {/* ---------- the KFS ---------- */}
-      <section className="card mt-4 overflow-hidden rounded-2xl">
-        <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
-          <div className="min-w-0">
-            <div className="text-[15px] font-semibold">Key Facts Statement</div>
-            <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] text-forest/70">
-              <span className="mono shrink-0 rounded-full bg-forest/[0.06] px-2 py-0.5 text-[12px]">{s.loan.id}</span>
-              <span className="truncate">{s.loan.product}</span>
-            </div>
-          </div>
-          <button type="button" onClick={() => flow.resetLoan()} className="flex shrink-0 items-center gap-1 text-[13px] font-medium text-teal">
-            <RotateCcw className="size-3.5" /> Demo loan
-          </button>
-        </div>
-        <div className="py-1.5">
-          <Row label="Borrower">
-            <input
-              aria-label="Borrower's name"
-              value={s.loan.borrower.name}
-              onChange={(e) => set({ borrower: { ...s.loan.borrower, name: e.target.value } })}
-              className="w-[10.5rem] rounded-lg bg-forest/[0.05] px-2.5 py-1.5 text-right text-[14.5px] font-semibold outline-none"
-            />
-          </Row>
-          <Row label="Loan amount">
-            <NumberField label="Loan amount" value={loan.amount} onChange={(n) => set({ amount: n })} lit={lit("amount")} prefix="₹" className="w-[8.5rem]" />
-          </Row>
-          <Row label="Processing fee" hint="taken out at the start">
-            <NumberField label="Processing fee" value={loan.processingFee} onChange={(n) => set({ processingFee: n })} lit={lit("fee")} prefix="₹" className="w-[8.5rem]" />
-          </Row>
-          <Row label="Monthly instalment">
-            <NumberField label="Monthly instalment" value={loan.emi} onChange={(n) => set({ emi: n })} lit={lit("emi")} prefix="₹" className="w-[8.5rem]" />
-          </Row>
-          <Row label="Instalments" hint="one a month">
-            <NumberField label="Number of monthly instalments" value={loan.months} onChange={(n) => set({ months: n })} lit={lit("months")} suffix="months" className="w-[8.5rem]" />
-          </Row>
-          <Row label="Late fee" hint="per late instalment">
-            <NumberField label="Late fee per late instalment" value={loan.lateFee} onChange={(n) => set({ lateFee: n })} lit={lit("lateFee")} prefix="₹" className="w-[8.5rem]" />
-          </Row>
-          <Row label="Early payoff charge" hint={free ? "none, at any time" : `in the first ${loan.foreclosure.withinMonths} months`}>
-            <div className="flex w-[8.5rem] gap-1.5">
-              <NumberField label="Early payoff charge, percent" value={loan.foreclosure.pct} onChange={(n) => setFc({ pct: n })} lit={lit("pct")} suffix="%" />
-              <NumberField label="Early payoff window, months" value={loan.foreclosure.withinMonths} onChange={(n) => setFc({ withinMonths: n })} lit={lit("within")} suffix="mo" className={free ? "opacity-40" : ""} />
-            </div>
-          </Row>
-        </div>
-        <div className="tabular grid grid-cols-2 gap-x-3 gap-y-1 border-t border-line bg-forest/[0.035] px-4 py-3 text-[12.5px]">
-          <span className="text-forest/70">In her hand</span>
-          <span className="text-right font-semibold">{Number.isFinite(t.inHand) ? rupees(t.inHand) : "—"}</span>
-          <span className="text-forest/70">She pays back</span>
-          <span className="text-right font-semibold">{Number.isFinite(t.total) ? rupees(t.total) : "—"}</span>
-          <span className="text-forest/70">Cost of the loan</span>
-          <span className="text-right font-semibold">{Number.isFinite(t.cost) ? rupees(t.cost) : "—"}</span>
-          <span className="text-forest/70">APR (incl. fee)</span>
-          <span className="text-right font-semibold">{t.apr ? `${t.apr}%` : "—"}</span>
-        </div>
-      </section>
-
-      {problems.length && !listening ? (
-        <ul className="mt-2 space-y-0.5 px-1 text-[13px] leading-snug text-[#8a3b30]" role="alert">
-          {problems.map((p) => (
-            <li key={p}>· {p}</li>
-          ))}
-        </ul>
-      ) : null}
-
-      {/* ---------- dictation ---------- */}
-      <section className="card mt-3 rounded-2xl p-3">
-        <div className="flex items-center gap-3">
-          <DictateButton />
-          <div className="min-w-0 flex-1">
-            <div className="text-[14px] font-semibold">{listening ? "Listening…" : "Read it aloud"}</div>
-            <div className={cn("text-[13px] leading-snug", listening ? "text-forest" : "text-forest/68")}>{status}</div>
-          </div>
-        </div>
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <div className="flex gap-1" role="group" aria-label="Language the officer speaks">
-            {DICTATE_LANGS.map(([l, name]) => (
-              <button
-                key={l}
-                type="button"
-                onClick={() => flow.setOfficerLang(l)}
-                className={cn("rounded-full px-2.5 py-1 text-[13px] font-medium", offeredLangs === l ? "bg-forest text-cream" : "text-forest/70 ring-1 ring-line")}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-        </div>
-        {!listening ? <div className="mt-2 rounded-lg bg-forest/[0.04] px-3 py-2 text-[13px] leading-snug text-forest/72">Try: {EXAMPLE[offeredLangs]}</div> : null}
-      </section>
-
-      {/* ---------- her language ---------- */}
-      <div className="mt-6 text-[15px] font-semibold">Her language</div>
-      <div className="mt-2 grid grid-cols-4 gap-1.5">
-        {LANGS.map((l) => (
-          <button
-            key={l}
-            type="button"
-            onClick={() => flow.setLang(l)}
-            className={cn("clay-press rounded-xl px-2 py-2.5 text-center text-[15px] font-semibold", s.lang === l ? "clay-tone bg-forest text-cream" : "clay")}
-          >
-            {PACKS[l].native}
-          </button>
-        ))}
-      </div>
-
-      {/* ---------- session settings ---------- */}
-      <div className="card mt-4 divide-y divide-line rounded-2xl">
-        <Toggle label="Hands-free" sub="Listens after each question. Pressing the mic still works." checked={s.handsFree} onChange={(b) => flow.setHandsFree(b)} />
-        <Toggle label="Keep her voice answers" sub="Only if she agrees. Playable in the record (desktop)." checked={s.recordAudio} onChange={(b) => flow.setRecordAudio(b)} />
-        <Toggle label="Faster voice" sub="For demos and confident listeners." checked={s.fastVoice} onChange={(b) => flow.setFastVoice(b)} />
-      </div>
-
-      <VoicePanel />
-
+      {!listening && !s.dictation && EXAMPLE[lang] ? <p className="mx-auto mt-1 max-w-[20rem] text-center text-[13px] leading-snug text-forest/60">For example: {EXAMPLE[lang]}</p> : null}
       {s.voiceIssue && s.voiceIssue !== "busy" ? (
-        <div className="card mt-4 flex gap-3 rounded-2xl p-4 text-[13px] leading-snug" role="status">
+        <div className="card mt-2 flex gap-3 rounded-2xl p-3.5 text-[13px] leading-snug" role="status">
           <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-haldi/30 text-[13px] font-semibold">!</span>
           <span>{ISSUE_TEXT[s.voiceIssue]}</span>
         </div>
       ) : null}
+      <LoanCard loan={loan} lit={lit} editable={typing} />
+      <div className="mt-2 flex items-center justify-between px-1">
+        <button type="button" onClick={() => setTyping((t) => !t)} className="flex items-center gap-1.5 text-[14px] font-semibold text-teal">
+          <Keyboard className="size-4" /> {typing ? "Done typing" : "Type instead"}
+        </button>
+        <button type="button" onClick={() => flow.resetLoan()} className="flex items-center gap-1 text-[14px] font-semibold text-teal">
+          <RotateCcw className="size-3.5" /> Demo loan
+        </button>
+      </div>
+      {problems.length && !listening ? (
+        <ul className="mt-3 space-y-1 px-1 text-[13px] leading-snug text-[#8a3b30]" role="alert">
+          {problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      ) : null}
+      <Primary onClick={onNext} disabled={problems.length > 0 || listening}>
+        Next <ArrowRight className="size-5" />
+      </Primary>
+    </div>
+  )
+}
 
-      <button
-        type="button"
-        disabled={problems.length > 0}
-        onClick={() => void flow.beginSession()}
-        className="clay-tone clay-press mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-forest text-[16px] font-semibold text-cream disabled:opacity-40"
-      >
+/** The seven numbers from the loan paper: read-only by default (they fill as the agent reads), editable on request. */
+function LoanCard({ loan, lit, editable }: { loan: Loan; lit: (f: Field) => boolean; editable: boolean }) {
+  const s = useFlow()
+  const set = (p: Partial<Loan>) => flow.setLoan({ ...s.loan, ...p })
+  const setFc = (p: Partial<Loan["foreclosure"]>) => flow.setLoan({ ...s.loan, foreclosure: { ...s.loan.foreclosure, ...p } })
+  const show = (n: number, f: (n: number) => string) => (Number.isFinite(n) && n > 0 ? f(n) : "—")
+  const rows: Array<[string, Field, React.ReactNode, React.ReactNode]> = [
+    ["Loan amount", "amount", show(loan.amount, rupees), <NumberField label="Loan amount" value={loan.amount} onChange={(n) => set({ amount: n })} lit={lit("amount")} prefix="₹" className="w-[8.5rem]" />],
+    ["Processing fee", "fee", show(loan.processingFee, rupees), <NumberField label="Processing fee" value={loan.processingFee} onChange={(n) => set({ processingFee: n })} lit={lit("fee")} prefix="₹" className="w-[8.5rem]" />],
+    ["Monthly instalment", "emi", show(loan.emi, rupees), <NumberField label="Monthly instalment" value={loan.emi} onChange={(n) => set({ emi: n })} lit={lit("emi")} prefix="₹" className="w-[8.5rem]" />],
+    ["Instalments", "months", show(loan.months, (n) => `${n} months`), <NumberField label="Number of monthly instalments" value={loan.months} onChange={(n) => set({ months: n })} lit={lit("months")} suffix="months" className="w-[8.5rem]" />],
+    ["Late fee", "lateFee", show(loan.lateFee, rupees), <NumberField label="Late fee per late instalment" value={loan.lateFee} onChange={(n) => set({ lateFee: n })} lit={lit("lateFee")} prefix="₹" className="w-[8.5rem]" />],
+    [
+      "Early payoff charge",
+      "pct",
+      loan.foreclosure.pct === 0 ? "None" : Number.isFinite(loan.foreclosure.pct) ? `${loan.foreclosure.pct}% in ${loan.foreclosure.withinMonths || "—"} mo` : "—",
+      <div className="flex w-[8.5rem] gap-1.5">
+        <NumberField label="Early payoff charge, percent" value={loan.foreclosure.pct} onChange={(n) => setFc({ pct: n })} lit={lit("pct")} suffix="%" />
+        <NumberField label="Early payoff window, months" value={loan.foreclosure.withinMonths} onChange={(n) => setFc({ withinMonths: n })} lit={lit("within")} suffix="mo" />
+      </div>,
+    ],
+  ]
+  return (
+    <section className="card mt-4 overflow-hidden rounded-2xl py-1.5">
+      {rows.map(([label, f, value, field]) => (
+        <div key={label} className={cn("flex items-center justify-between gap-3 px-4 py-2 transition-colors duration-500", !editable && (lit(f) || (f === "pct" && lit("within"))) && "bg-moss/25")}>
+          <span className="text-[14px] font-medium">{label}</span>
+          {editable ? field : <span className="tabular text-[15px] font-semibold">{value}</span>}
+        </div>
+      ))}
+    </section>
+  )
+}
+
+function Check({ lang }: { lang: Lang }) {
+  const s = useFlow()
+  const t = terms(s.loan)
+  const first = firstNameOf(s.loan.borrower.name) || "her"
+  const fc = s.loan.foreclosure
+  const facts: Array<[string, string]> = [
+    ["In her hand", rupees(t.inHand)],
+    ["Every month", `${rupees(s.loan.emi)} × ${s.loan.months}`],
+    ["Total to pay back", rupees(t.total)],
+    ["Paying late", `${rupees(s.loan.lateFee)} each time`],
+    ["Paying early", fc.pct === 0 ? "No charge" : `${fc.pct}%, first ${fc.withinMonths} months`],
+  ]
+  return (
+    <div>
+      <Guide step="check" lang={lang} />
+      <section className="card mt-5 overflow-hidden rounded-2xl">
+        <div className="border-b border-line px-4 py-3">
+          <div className="text-[16px] font-semibold">{s.loan.borrower.name}</div>
+          <div className="text-[13px] text-forest/65">Samjha will explain in {PACKS[s.lang].native}</div>
+        </div>
+        <ol className="divide-y divide-line">
+          {facts.map(([k, val], n) => (
+            <li key={k} className="flex items-center gap-3 px-4 py-3">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-forest/[0.07] text-[13px] font-semibold">{n + 1}</span>
+              <span className="flex-1 text-[15px]">{k}</span>
+              <span className="tabular text-right text-[15px] font-semibold">{val}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <Primary onClick={() => void flow.beginSession()}>
         Hand the phone to {first} <ArrowRight className="size-5" />
+      </Primary>
+      <More />
+    </div>
+  )
+}
+
+/** Everything the agent rarely needs: the loan's cost, session switches, Samjha's voice, the dashboard. */
+function More() {
+  const s = useFlow()
+  const [open, setOpen] = React.useState(false)
+  const t = terms(s.loan)
+  return (
+    <div className="mt-5">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="mx-auto flex items-center gap-1.5 rounded-full px-4 py-2 text-[14px] font-semibold text-forest/75 ring-1 ring-line">
+        More <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
       </button>
-      <Link to="/lender" target="_top" className="mt-4 flex items-center justify-center gap-1.5 text-[13px] font-semibold text-teal">
-        <BarChart3 className="size-4" /> Lender dashboard
-      </Link>
-      <p className="mt-3 text-center text-[13px] leading-relaxed text-forest/68">
-        She is asked before Samjha listens. Fixed rules check every answer, and nothing is recorded as understood until she has said all five back.
-      </p>
+      <AnimatePresence initial={false}>
+        {open ? (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <div className="tabular card mt-4 grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-2xl px-4 py-3 text-[13.5px]">
+              <span className="text-forest/70">Cost of the loan</span>
+              <span className="text-right font-semibold">{Number.isFinite(t.cost) ? rupees(t.cost) : "—"}</span>
+              <span className="text-forest/70">APR (incl. fee)</span>
+              <span className="text-right font-semibold">{t.apr ? `${t.apr}%` : "—"}</span>
+              <span className="text-forest/70">Loan ID</span>
+              <span className="mono text-right">{s.loan.id}</span>
+            </div>
+            <div className="card mt-3 divide-y divide-line rounded-2xl">
+              <Toggle label="Hands-free" sub="Listens after each question. Pressing the mic still works." checked={s.handsFree} onChange={(b) => flow.setHandsFree(b)} />
+              <Toggle label="Keep her voice answers" sub="Only if she agrees. Playable in the record (desktop)." checked={s.recordAudio} onChange={(b) => flow.setRecordAudio(b)} />
+              <Toggle label="Faster voice" sub="For demos and confident listeners." checked={s.fastVoice} onChange={(b) => flow.setFastVoice(b)} />
+            </div>
+            <VoicePanel />
+            <Link to="/lender" target="_top" className="mt-4 flex items-center justify-center gap-1.5 text-[14px] font-semibold text-teal">
+              <BarChart3 className="size-4" /> Lender dashboard
+            </Link>
+            <p className="mt-3 text-center text-[13px] leading-relaxed text-forest/65">
+              She is asked before Samjha listens. Fixed rules check every answer, and nothing is recorded as understood until she has said all five back.
+            </p>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   )
 }
@@ -327,7 +473,9 @@ function VoicePanel() {
     : !c.checked
       ? "Checking for the natural voice…"
       : !c.server
-        ? "No Samjha server here (static demo), so the phone's voice is used."
+        ? isNativeApp()
+          ? "Can't reach the Samjha server. Check the address below and that this phone is on the same Wi-Fi."
+          : "No Samjha server here (static demo), so the phone's voice is used."
         : !c.voice
           ? "Natural voice: key not set. Add SARVAM_API_KEY to .env and restart."
           : c.failed
@@ -359,6 +507,52 @@ function VoicePanel() {
       <button type="button" onClick={() => flow.previewVoice()} className="mt-2.5 flex items-center gap-1.5 text-[12.5px] font-semibold text-teal">
         <Volume2 className="size-4" /> Hear it
       </button>
+      {isNativeApp() ? <ServerField /> : null}
     </section>
+  )
+}
+
+/** Android app only: the address of the Samjha server (the laptop running it, or a hosted one). */
+function ServerField() {
+  const c = useCloud()
+  const [v, setV] = React.useState(serverAddress)
+  const [busy, setBusy] = React.useState(false)
+  const save = async () => {
+    setBusy(true)
+    await setServer(v)
+    setBusy(false)
+    void flow.refreshVoice()
+  }
+  return (
+    <form
+      className="mt-3 border-t border-line pt-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+    >
+      <label htmlFor="server" className="text-[13px] font-semibold">
+        Samjha server
+      </label>
+      <div className="mt-1.5 flex gap-2">
+        <input
+          id="server"
+          value={v}
+          onChange={(e) => setV(e.target.value)}
+          placeholder="192.168.1.20:8080"
+          inputMode="url"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          className="min-w-0 flex-1 rounded-xl bg-cream px-3 py-2 text-[15px] ring-1 ring-line outline-none focus:ring-2 focus:ring-teal"
+        />
+        <button type="submit" disabled={busy} className="rounded-xl bg-forest px-3.5 text-[14px] font-semibold text-cream disabled:opacity-50">
+          {busy ? "Checking…" : "Connect"}
+        </button>
+      </div>
+      <p className={cn("mt-1.5 text-[12.5px] leading-snug", c.server ? "text-teal" : "text-forest/70")}>
+        {c.server ? "Connected." : "The laptop's address from the README, with :8080 at the end."}
+      </p>
+    </form>
   )
 }
