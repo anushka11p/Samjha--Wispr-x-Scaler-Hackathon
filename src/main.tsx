@@ -6,6 +6,7 @@ import "./index.css"
 const Landing = lazy(() => import("./pages/Landing"))
 const AppPage = lazy(() => import("./pages/AppPage"))
 const CopyPage = lazy(() => import("./pages/CopyPage"))
+const LenderPage = lazy(() => import("./pages/LenderPage"))
 
 function Loading() {
   return (
@@ -23,6 +24,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/" element={<Landing />} />
           <Route path="/app" element={<AppPage />} />
           <Route path="/copy" element={<CopyPage />} />
+          <Route path="/lender" element={<LenderPage />} />
           <Route path="*" element={<Landing />} />
         </Routes>
       </Suspense>

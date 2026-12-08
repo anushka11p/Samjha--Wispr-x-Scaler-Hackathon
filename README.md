@@ -11,6 +11,13 @@ RBI mandates that the KFS be provided in a language understood by the borrower. 
 
 > **Try it:** `docker compose up`, then open **http://localhost:8080** in **Chrome** and allow the microphone. The officer screen takes any loan: type its numbers or hold the mic and read it out (*“तीस हज़ार का लोन, छह सौ फीस, बारह महीने…”*). Then answer the way people actually talk: *“ढाई सौ”*, *“two fifty”*, *“दोनशे पन्नास”*, *“இருநூற்று ஐம்பது”* all become ₹250.
 
+### New for the finale
+- **A natural Indian voice.** Samjha speaks with Sarvam AI's Bulbul voices (Neha by default, five more to choose from) and understands her answers with Sarvam's Saaras speech recognition, hinted with her own loan's amounts. The key stays on Samjha's own server; every sentence is cached, so explaining the same loan again costs nothing. No key? It says "key not set" and uses the phone's voice and Chrome's recogniser, so it always starts.
+- **Records signed by the lender.** Every finished session is stored on the server and signed with the lender's secret (HMAC-SHA256). Her QR copy checks that signature: "stamped and signed by Dhara Gramin Finance". Offline sessions wait on the phone and are sent when it's back online.
+- **A lender dashboard** (`/#/lender`): which fees borrowers understand least, first-try success per fact, an officer leaderboard, a coaching check that flags instant, perfect answers, a dispute shield (type a loan ID, see exactly what she said back) and CSV export. It opens with 36 sample sessions, clearly marked, that can be deleted in one click.
+- **Rewards that don't break RBI rules.** She gets a "समझदार" badge and a ₹20 mobile recharge from the lender's customer-education budget, never linked to borrowing more. The officer gets a score for borrowers who truly understood, recognition on the leaderboard, and the dispute shield when a complaint comes.
+- **Ask Samjha.** After the five facts she can ask out loud: what if I miss a payment, can I repay early, what does it cost in total, why was a fee taken, where do I complain. Answered only from her own loan's numbers, by fixed rules, so it can't invent terms.
+
 ---
 
 ## The problem
@@ -87,7 +94,7 @@ flowchart LR
 
 **Design.** A light palette with one colour per fact (dark green, moss, beige, rosy brown, midnight green): the five facts are literally the five swatches, plus haldi for "needs attention". One meaning per colour: rose is Samjha's voice and listening, moss is understood, haldi is retry or needs the officer. Paper surfaces are flat; only things you can press are soft clay. Plain Inter, Mukta and Hind Madurai for reading and for the officer's screens; rounded display type (Fredoka, Baloo for Indic scripts) only for the wordmark, the stamp and the big numbers she reads. Indian details are drawn, not decorated on: a rubber-stamp मुहर with the date when she's understood, block-print buti borders, a faint kolam lattice behind the hero, and every section labelled in Hindi as well as English.
 
-**No API keys and no backend of ours.** Speech-to-text is Chrome's built-in recogniser, which sends her audio to Google's speech service; Samjha's voice uses the device's own voices. Everything after the transcript (numbers, right or wrong, the record) happens on the phone. The app is a static site and an installable PWA. No 3D library and no WebGL: everything is CSS, SVG and spring animation, so it stays smooth on budget Android phones.
+**A small server, no API keys required.** `server/index.mjs` (Node, no dependencies) serves the app, keeps the Sarvam key, caches voice audio, signs records and runs the dashboard. With a key: Sarvam speaks and listens. Without one: the phone's voices and Chrome's recogniser. Right or wrong is always decided on the phone, by fixed rules. The app is a static site and an installable PWA. No 3D library and no WebGL: everything is CSS, SVG and spring animation, so it stays smooth on budget Android phones.
 
 The language packs were reviewed for natural, spoken phrasing: Tamil is rewritten in everyday spoken Tamil, Marathi is native-reviewed.
 
@@ -99,7 +106,9 @@ The language packs were reviewed for natural, spoken phrasing: Tamil is rewritte
 docker compose up
 ```
 
-That's all: no keys, no `.env`, no database. It builds the app and serves it on **http://localhost:8080**; open that in **Chrome** and allow the microphone (`localhost` counts as a secure origin, so the mic and speech work). The terminal prints the address once it's up. Port 8080 taken? Change `"8080:80"` in `docker-compose.yml` to, say, `"9090:80"`.
+That's all: no keys needed, no database to set up. It builds the app and serves it on **http://localhost:8080**; open that in **Chrome** and allow the microphone (`localhost` counts as a secure origin, so the mic works). The terminal prints the address once it's up. Port 8080 taken? Change `"8080:8080"` in `docker-compose.yml` to, say, `"9090:8080"`.
+
+**Optional, for the natural voice:** copy `.env.example` to `.env`, paste a Sarvam AI key (from dashboard.sarvam.ai) after `SARVAM_API_KEY=`, and run `docker compose up --build` again. Without a key the app shows "key not set" and uses the phone's own voice. Sessions, signatures and the voice cache are kept in a Docker volume.
 
 `/` is the website, `/#/app` is the officer and borrower app, `/#/copy?d=…` is her copy. A GitHub Actions check runs `docker compose up` from a fresh clone on Intel and ARM Linux on every push.
 
@@ -119,15 +128,16 @@ npm run dev
 npm test
 ```
 
-100 tests cover the number grammar (round-tripping 0–99 and loan amounts in Hindi and Marathi, colloquial forms, Tamil fused numbers, English), the intents, browser voice support, officer dictation in Hindi, Marathi and English (words and the digits Chrome writes), the APR and loan checks, questions built from a custom loan, and the record's QR round trip and tamper check.
+114 tests cover "Ask Samjha" in four languages, the server's record check matching the app's, the dashboard's coaching flag,  and the number grammar (round-tripping 0–99 and loan amounts in Hindi and Marathi, colloquial forms, Tamil fused numbers, English), the intents, browser voice support, officer dictation in Hindi, Marathi and English (words and the digits Chrome writes), the APR and loan checks, questions built from a custom loan, and the record's QR round trip and tamper check.
 
 ```bash
 npm run build
 ```
 
 ## Honest limits
-- Speech recognition needs **Chrome** (Android or desktop), and Chrome sends the audio to Google to turn it into text. Brave has the feature but blocks the speech service behind it; there, and in other browsers without it, the app says so and falls back to pictures and typing.
-- The integrity code shows that her copy and the lender's record are the same record, and that nothing in it was changed. It doesn't prove who made it: anyone holding a record can compute a code. In production the lender signs the code on its server and her copy shows that signature.
+- With a Sarvam key, her voice goes to Sarvam AI (an Indian provider) to become text, and works in any browser with a microphone. Without a key it falls back to Chrome's recogniser, which sends audio to Google, and Brave blocks it; there the app switches to pictures and typing.
+- Records are signed with one lender secret on Samjha's server. A real deployment would keep that key in the lender's own key vault and sign per branch.
+- The ₹20 recharge is shown as a code; paying it out needs a recharge partner, which the prototype doesn't have.
 - Voice quality depends on the device's installed voices. With no Marathi voice installed, Samjha reads Marathi with a Hindi voice (same script).
 - Officer dictation is tuned for Hindi, Marathi and English.
 - Demo data only: a sample lender and borrower, not a real loan. The demo is a fixed-rate small business loan, because RBI rules bar prepayment penalties on microfinance and floating-rate loans to individuals, and the demo shows an early-payoff charge.

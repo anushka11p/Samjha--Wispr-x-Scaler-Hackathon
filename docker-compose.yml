@@ -1,11 +1,22 @@
 # One command, nothing else to set up:
 #   docker compose up
 # then open http://localhost:8080 in Chrome and allow the microphone.
-# (localhost counts as a secure origin, so the browser lets the mic and speech work.)
-# Port 8080 busy? Change the left number below, e.g. "9090:80".
+# (localhost counts as a secure origin, so the browser lets the mic work.)
+#
+# It starts with no keys. For the natural Indian voice (Sarvam AI), copy .env.example to .env
+# and paste your key; without it the app says "key not set" and uses the phone's own voice.
+# Port 8080 busy? Change the left number below, e.g. "9090:8080".
 services:
   samjha:
     build: .
     ports:
-      - "8080:80"
+      - "8080:8080"
+    environment:
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      LENDER_SIGNING_KEY: ${LENDER_SIGNING_KEY:-}
+    volumes:
+      - samjha-data:/data
     restart: unless-stopped
+
+volumes:
+  samjha-data:

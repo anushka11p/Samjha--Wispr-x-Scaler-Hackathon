@@ -15,6 +15,9 @@ import { LANGS, PACKS } from "@/lib/i18n"
 import type { Lang } from "@/lib/numbers"
 import { cn, rupees } from "@/lib/utils"
 import { Logo } from "./parts"
+import { Link } from "react-router-dom"
+import { BarChart3, Volume2 } from "lucide-react"
+import { useCloud } from "@/voice/cloud"
 
 const EXAMPLE: Partial<Record<Lang, string>> = {
   hi: "“तीस हज़ार का लोन, छह सौ फीस, बारह महीने, अट्ठाईस सौ साठ की किश्त, लेट फीस ढाई सौ, छह महीने से पहले दो प्रतिशत”",
@@ -284,6 +287,8 @@ export function OfficerSetup() {
         <Toggle label="Faster voice" sub="For demos and confident listeners." checked={s.fastVoice} onChange={(b) => flow.setFastVoice(b)} />
       </div>
 
+      <VoicePanel />
+
       {s.voiceIssue && s.voiceIssue !== "busy" ? (
         <div className="card mt-4 flex gap-3 rounded-2xl p-4 text-[13px] leading-snug" role="status">
           <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-haldi/30 text-[13px] font-semibold">!</span>
@@ -299,9 +304,60 @@ export function OfficerSetup() {
       >
         Hand the phone to {first} <ArrowRight className="size-5" />
       </button>
+      <Link to="/lender" target="_top" className="mt-4 flex items-center justify-center gap-1.5 text-[13px] font-semibold text-teal">
+        <BarChart3 className="size-4" /> Lender dashboard
+      </Link>
       <p className="mt-3 text-center text-[12px] leading-relaxed text-forest/68">
         She is asked before Samjha listens. Fixed rules check every answer, and nothing is recorded as understood until she has said all five back.
       </p>
     </div>
+  )
+}
+
+const VOICE_NAMES: Record<string, string> = { neha: "Neha", priya: "Priya", kavya: "Kavya", ritu: "Ritu", simran: "Simran", shreya: "Shreya" }
+
+/** Samjha's voice: Sarvam's natural Indian voice (key on the server), or the phone's own. */
+function VoicePanel() {
+  const s = useFlow()
+  const c = useCloud()
+  const natural = s.voiceEngine === "natural"
+  const status = !natural
+    ? "Using the phone's own voice."
+    : !c.checked
+      ? "Checking for the natural voice…"
+      : !c.server
+        ? "No Samjha server here (static demo), so the phone's voice is used."
+        : !c.voice
+          ? "Natural voice: key not set. Add SARVAM_API_KEY to .env and restart."
+          : c.failed
+            ? "The natural voice didn't answer, so the phone's voice is used for now."
+            : "Natural voice on: Sarvam AI, made for Indian languages."
+  const ready = natural && c.server && c.voice && !c.failed
+  return (
+    <section className="card mt-4 rounded-2xl p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="text-[14px] font-semibold">Samjha's voice</div>
+        <div className="flex gap-1" role="group" aria-label="Voice engine">
+          {(["natural", "phone"] as const).map((e) => (
+            <button key={e} type="button" onClick={() => flow.setVoiceEngine(e)} className={cn("rounded-full px-2.5 py-1 text-[12px] font-medium", s.voiceEngine === e ? "bg-forest text-cream" : "text-forest/70 ring-1 ring-line")}>
+              {e === "natural" ? "Natural" : "Phone"}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className={cn("mt-1.5 text-[12px] leading-snug", ready ? "text-teal" : "text-forest/70")}>{status}</div>
+      {ready ? (
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {c.voices.map((v) => (
+            <button key={v} type="button" onClick={() => flow.setSpeaker(v)} className={cn("rounded-full px-2.5 py-1 text-[12px] font-medium", s.speaker === v ? "bg-teal text-cream" : "text-forest/75 ring-1 ring-line")}>
+              {VOICE_NAMES[v] ?? v}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <button type="button" onClick={() => flow.previewVoice()} className="mt-2.5 flex items-center gap-1.5 text-[12.5px] font-semibold text-teal">
+        <Volume2 className="size-4" /> Hear it
+      </button>
+    </section>
   )
 }

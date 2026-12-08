@@ -91,6 +91,13 @@ export function OfficerSummary({ className }: { className?: string }) {
         })}
       </div>
 
+      {s.signed ? (
+        <div className="mt-3 rounded-2xl bg-teal/10 px-3 py-2.5 text-[12px] leading-snug">
+          <b>Signed by the lender</b> and stored on its server{ s.signed.voucher ? <> · reward {s.signed.voucher}</> : null}. If she ever says she wasn't told, look up {s.loan.id} in the lender dashboard.
+        </div>
+      ) : s.phase === "sealed" ? (
+        <div className="mt-3 text-[12px] text-forest/65">{s.sync === "queued" ? "Saved on this phone; it will be sent and signed when there's a connection." : "Sending to the lender for signing…"}</div>
+      ) : null}
       {s.sealHash ? (
         <div className="mt-3 flex items-center justify-between rounded-2xl bg-forest px-3 py-2.5 text-[11px] text-cream">
           <span className="mono">{sealCode(s.sealHash)}</span>

@@ -11,16 +11,27 @@ import { useSyncExternalStore } from "react"
 import { PACKS } from "@/lib/i18n"
 import { hindiWords, marathiWords, type Lang } from "@/lib/numbers"
 import { detectIssue, issueFromError, type VoiceIssue } from "./support"
+import { cloudReady, listenCloud, markCloudFailed, prefetchCloud, speakCloud, stopCloudAudio } from "./cloud"
+
+/** Which voice Samjha uses: Sarvam's natural voice (when the server has a key) or the phone's own. */
+export type VoicePrefs = { engine: "natural" | "phone"; speaker: string }
+let prefs: VoicePrefs = { engine: "natural", speaker: "neha" }
+export function setVoicePrefs(p: Partial<VoicePrefs>) {
+  prefs = { ...prefs, ...p }
+}
+export const usingNaturalVoice = () => prefs.engine === "natural" && cloudReady()
 
 export type VoiceState = {
   speaking: boolean
   caption: string
   listening: boolean
+  /** her answer is recorded and on its way to be turned into words */
+  thinking: boolean
   interim: string
   level: number
 }
 
-let snap: VoiceState = { speaking: false, caption: "", listening: false, interim: "", level: 0 }
+let snap: VoiceState = { speaking: false, caption: "", listening: false, thinking: false, interim: "", level: 0 }
 const subs = new Set<() => void>()
 const set = (p: Partial<VoiceState>) => {
   snap = { ...snap, ...p }
@@ -140,9 +151,19 @@ export async function say(text: string, lang: Lang): Promise<boolean> {
     await new Promise((r) => setTimeout(r, 60))
   }
   set({ speaking: true })
-  for (const part of splitSentences(text)) {
+  const parts = splitSentences(text)
+  const pace = 0.95 * rateMul
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]
     if (my !== gen) return false
     set({ caption: part })
+    if (usingNaturalVoice()) {
+      // fetch the next sentence while this one plays, so there's no gap
+      if (parts[i + 1]) prefetchCloud(speakable(parts[i + 1], lang), lang, prefs.speaker, pace)
+      const ok = await speakCloud(speakable(part, lang), lang, prefs.speaker, pace, () => my === gen)
+      if (ok) continue
+      markCloudFailed() // the natural voice failed: finish on the phone's voice, and stay there
+    }
     await speakOne(part, lang, my)
   }
   if (my !== gen) return false
@@ -153,6 +174,7 @@ export async function say(text: string, lang: Lang): Promise<boolean> {
 export function hush() {
   gen++
   synth?.cancel()
+  stopCloudAudio()
   set({ speaking: false })
 }
 
@@ -187,6 +209,7 @@ let serviceIssue: VoiceIssue | null = null
 
 /** Why voice can't work in this browser right now, or null if it can. */
 export function voiceIssue(): VoiceIssue | null {
+  if (usingNaturalVoice()) return null // Sarvam listens through our server: works in any browser with a mic
   if (serviceIssue) return serviceIssue
   return detectIssue({
     hasSR: SRClass !== null,
@@ -212,7 +235,35 @@ let pulse = 0
  * `keepGoing` is asked whenever the browser ends a segment on its own (Chrome does that at every pause):
  * while it returns true (finger still on the button) a fresh segment starts and the words are joined.
  */
-export function listen(lang: Lang, keepGoing: () => boolean = () => false): Promise<Heard> {
+export type ListenOpts = { keyterms?: string[]; prefer?: "cloud" | "browser" }
+
+export function listen(lang: Lang, keepGoing: () => boolean = () => false, opts: ListenOpts = {}): Promise<Heard> {
+  const browserOk = SRClass !== null && detectIssue({ hasSR: true, secure: typeof window === "undefined" || window.isSecureContext, brave: typeof navigator !== "undefined" && "brave" in navigator }) === null && !serviceIssue
+  if (usingNaturalVoice() && !(opts.prefer === "browser" && browserOk)) return listenNatural(lang, keepGoing, opts.keyterms ?? [])
+  return listenBrowser(lang, keepGoing)
+}
+
+async function listenNatural(lang: Lang, keepGoing: () => boolean, keyterms: string[]): Promise<Heard> {
+  active?.abort()
+  ++session
+  set({ listening: true, thinking: false, interim: "" })
+  const heard = await listenCloud(lang, keepGoing, keyterms, {
+    onLevel: (level) => set({ level }),
+    onState: (st) => set({ listening: st === "listening", thinking: st === "thinking" }),
+    setActive: (a) => {
+      active = a
+    },
+  })
+  set({ listening: false, thinking: false })
+  if (heard.error === "network") {
+    // the speech service didn't answer: say nothing went wrong with her, and use the browser next time
+    markCloudFailed()
+    return { alts: [], confidence: 0, error: "no-speech" }
+  }
+  return heard
+}
+
+function listenBrowser(lang: Lang, keepGoing: () => boolean): Promise<Heard> {
   const Ctor = SRClass
   if (!Ctor) return Promise.resolve({ alts: [], confidence: 0, error: "unsupported" })
   active?.abort()

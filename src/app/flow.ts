@@ -18,14 +18,17 @@
   - no listening without her yes; if she says no, she answers with pictures
 */
 import { useSyncExternalStore } from "react"
-import { DEMO_LOAN, FACTS, loanProblems, terms, type FactId, type Loan, type Terms } from "@/lib/kfs"
+import { DEMO_LOAN, FACTS, firstNameOf, loanProblems, terms, type FactId, type Loan, type Terms } from "@/lib/kfs"
 import { LANGS, PACKS, herName } from "@/lib/i18n"
 import { makeQuestion, isCorrect, type Question } from "@/lib/questions"
-import { pickFromAlternatives, type Lang } from "@/lib/numbers"
+import { hindiWords, marathiWords, pickFromAlternatives, type Lang } from "@/lib/numbers"
 import { command, saysDontKnow, yesNo } from "@/lib/intent"
 import { applyDictated, bestDictation, type Field } from "@/lib/dictation"
 import { buildRecord, canonical, sha256, type Attempt, type Consent, type FactRecord, type SealedRecord, type Via } from "@/lib/record"
-import { abortListening, canListen, hush, listen, mic, say, setVoiceRate, stopListening, voiceIssue, voiceStore, type Heard } from "@/voice/speech"
+import { abortListening, canListen, hush, listen, mic, say, setVoicePrefs, setVoiceRate, stopListening, usingNaturalVoice, voiceIssue, voiceStore, type Heard } from "@/voice/speech"
+import { checkCloud } from "@/voice/cloud"
+import { answerFor, matchIntent, EXTRA, type Intent } from "@/lib/ask"
+import { flushOutbox, sendSession, type SessionPayload } from "@/lib/sync"
 import { issueFromError, type VoiceIssue } from "@/voice/support"
 import { shuffle } from "@/lib/utils"
 import { isAndroid } from "@/lib/device"
@@ -58,6 +61,16 @@ export type FlowState = {
   fastVoice: boolean
   /** what the officer's last dictation filled in */
   dictation: { text: string; fields: Field[] } | null
+  /** Sarvam's natural voice, or the phone's own */
+  voiceEngine: "natural" | "phone"
+  speaker: string
+  /** this borrower's session, as the lender's server knows it */
+  sessionId: string
+  signed: { signature: string; signedAt: number; voucher?: string } | null
+  sync: "idle" | "sending" | "sent" | "queued"
+  /** "Ask Samjha": what she asked, and the last answer */
+  asked: Intent[]
+  answer: { intent: Intent | null; text: string } | null
   consent: Consent | null
   explainIndex: number
   order: FactId[]
@@ -83,7 +96,7 @@ export type FlowState = {
 const FAST = 1.18
 const SAVE_KEY = "samjha.officer.v2"
 
-type Saved = { loan: Loan; officerLang: Lang; handsFree: boolean; fastVoice: boolean; lang: Lang }
+type Saved = { loan: Loan; officerLang: Lang; handsFree: boolean; fastVoice: boolean; lang: Lang; voiceEngine: "natural" | "phone"; speaker: string }
 
 function loadSaved(): Partial<Saved> {
   try {
@@ -96,6 +109,8 @@ function loadSaved(): Partial<Saved> {
     if (LANGS.includes(o.lang)) out.lang = o.lang
     if (typeof o.handsFree === "boolean") out.handsFree = o.handsFree
     if (typeof o.fastVoice === "boolean") out.fastVoice = o.fastVoice
+    if (o.voiceEngine === "natural" || o.voiceEngine === "phone") out.voiceEngine = o.voiceEngine
+    if (typeof o.speaker === "string") out.speaker = o.speaker
     return out
   } catch {
     return {}
@@ -106,9 +121,16 @@ const freshFacts = (): Record<FactId, FactRecord> =>
   Object.fromEntries(FACTS.map((f) => [f, { fact: f, status: "pending", tries: 0, attempts: [] }])) as unknown as Record<FactId, FactRecord>
 
 /** Everything that belongs to one borrower's session (the officer's settings stay). */
+const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `s-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+
 const session = () => ({
   phase: "officer" as Phase,
   consent: null,
+  sessionId: newId(),
+  signed: null,
+  sync: "idle" as const,
+  asked: [] as Intent[],
+  answer: null,
   explainIndex: 0,
   order: [...FACTS],
   qIndex: 0,
@@ -129,6 +151,7 @@ function initial(): FlowState {
   const saved = typeof localStorage === "undefined" ? {} : loadSaved()
   const loan = saved.loan ?? DEMO_LOAN
   if (saved.fastVoice) setVoiceRate(FAST)
+  setVoicePrefs({ engine: saved.voiceEngine ?? "natural", speaker: saved.speaker ?? "neha" })
   return {
     ...session(),
     lang: saved.lang ?? "hi",
@@ -137,6 +160,8 @@ function initial(): FlowState {
     officerLang: saved.officerLang ?? "hi",
     handsFree: saved.handsFree ?? true,
     fastVoice: saved.fastVoice ?? false,
+    voiceEngine: saved.voiceEngine ?? "natural",
+    speaker: saved.speaker ?? "neha",
     dictation: null,
     recordAudio: !isAndroid(),
     micDenied: false,
@@ -216,10 +241,19 @@ class Flow {
     const list = this.fx[q.fact].ask({ n: q.n, month: q.month })
     return list[q.variant % list.length]
   }
+  /** Every amount from her loan, in the words she'd say them, to help the recogniser hear numbers. */
+  private keyterms(): string[] {
+    const t = this.s.t
+    const nums = [t.inHand, t.emi, t.total, t.lateFee, t.lateFee * 2, t.lateFee * 3, t.amount, t.processingFee, t.cost]
+    const lang = this.s.lang
+    const words = (n: number) => (lang === "hi" ? hindiWords(n) : lang === "mr" ? marathiWords(n) : String(Math.round(n)))
+    return [...new Set(nums.filter((n) => Number.isFinite(n) && n > 0).map(words))]
+  }
+
   private save() {
     try {
-      const { loan, officerLang, handsFree, fastVoice, lang } = this.s
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ loan, officerLang, handsFree, fastVoice, lang }))
+      const { loan, officerLang, handsFree, fastVoice, lang, voiceEngine, speaker } = this.s
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ loan, officerLang, handsFree, fastVoice, lang, voiceEngine, speaker }))
     } catch {
       /* private mode */
     }
@@ -251,6 +285,31 @@ class Flow {
     setVoiceRate(fastVoice ? FAST : 1)
     this.patch({ fastVoice })
     this.save()
+  }
+
+  setVoiceEngine(voiceEngine: "natural" | "phone") {
+    setVoicePrefs({ engine: voiceEngine })
+    this.patch({ voiceEngine })
+    this.refreshVoice()
+    this.save()
+  }
+
+  setSpeaker(speaker: string) {
+    setVoicePrefs({ speaker })
+    this.patch({ speaker })
+    this.save()
+  }
+
+  /** Once we know whether the natural voice is available, re-check what the mic can do here. */
+  refreshVoice() {
+    const issue = voiceIssue()
+    this.patch({ voiceIssue: issue, showKeyboard: issue ? true : this.s.showKeyboard && this.s.phase !== "officer" })
+  }
+
+  /** Let the officer hear the chosen voice. */
+  previewVoice() {
+    const id = this.newScene()
+    void this.speak(this.pack.say.intro(this.name).split(/(?<=[।.!?])\s+/)[0], id)
   }
 
   setLang(lang: Lang) {
@@ -490,6 +549,7 @@ class Flow {
     const all = FACTS.every((f) => this.s.facts[f].status === "passed")
     if (!all) {
       this.patch({ phase: "handback" })
+      void this.postSession("handback")
       await this.speak(this.pack.say.handback, id)
       return
     }
@@ -504,7 +564,49 @@ class Flow {
     } catch {
       /* private mode: the QR copy still works */
     }
-    await this.speak(this.pack.say.allDone(this.name), id)
+    void this.postSession("sealed")
+    if (await this.speak(this.pack.say.allDone(this.name) + " " + EXTRA[this.s.lang].askPrompt, id)) this.autoListen(id)
+  }
+
+  /** Send this session to the lender's server: sealed ones come back signed, with her reward. */
+  private async postSession(outcome: "sealed" | "handback") {
+    const s = this.s
+    const facts = FACTS.map((f) => {
+      const r = s.facts[f]
+      return { f, tries: r.tries, firstTry: r.attempts[0]?.ok === true, passed: r.status === "passed", ms: r.attempts.map((a) => a.ms), via: r.attempts.map((a) => a.via) }
+    })
+    const payload: SessionPayload = {
+      id: s.sessionId,
+      loanId: s.loan.id,
+      lender: s.loan.lender,
+      officer: s.loan.officer,
+      branch: (s.loan.borrower.place || "").split(",")[0].trim(),
+      borrower: firstNameOf(s.loan.borrower.name),
+      lang: s.lang,
+      voice: usingNaturalVoice() ? "sarvam" : "browser",
+      consentVoice: s.consent?.voice !== false,
+      outcome,
+      started: s.started,
+      ended: Date.now(),
+      facts,
+      asked: s.asked,
+      ...(outcome === "sealed" && s.record && s.sealHash ? { record: s.record, hash: s.sealHash } : {}),
+    }
+    this.patch({ sync: "sending" })
+    const reply = await sendSession(payload)
+    if (this.s.sessionId !== payload.id) return
+    if (reply?.signed && reply.signature) this.patch({ sync: "sent", signed: { signature: reply.signature, signedAt: reply.signedAt ?? Date.now(), voucher: reply.voucher } })
+    else this.patch({ sync: reply ? "sent" : "queued" })
+  }
+
+  /** "Ask Samjha": answer from her own loan's numbers only. */
+  askSamjha(textOrIntent: string | Intent) {
+    const intent = (["missPayment", "repayEarly", "totalCost", "fee", "complaint"] as string[]).includes(textOrIntent) ? (textOrIntent as Intent) : matchIntent(textOrIntent)
+    const text = answerFor(intent, this.s.lang, this.s.t)
+    this.patch({ answer: { intent, text }, asked: intent && !this.s.asked.includes(intent) ? [...this.s.asked, intent] : this.s.asked })
+    const id = this.newScene()
+    void this.speak(text, id)
+    if (intent && this.s.phase === "sealed") void this.postSession("sealed")
   }
 
   /** Officer explained in person; give the phone back for just the facts that are left. */
@@ -600,8 +702,9 @@ class Flow {
         if (my === this.micSeq && this.autoMode && !voiceStore.get().interim) stopListening()
       }, quiet)
     }
-    // while a finger is down, keep listening through pauses
-    const heard = await listen(lang, () => this.pointerHeld)
+    // while a finger is down, keep listening through pauses. The officer's dictation prefers the
+    // browser's recogniser (it shows words live); her answers prefer Sarvam, hinted with her loan's amounts
+    const heard = await listen(lang, () => this.pointerHeld, officer ? { prefer: "browser" } : { keyterms: this.keyterms() })
     clearTimeout(this.tapTimer)
     clearTimeout(this.autoTimer)
     const wasAuto = this.autoMode
@@ -656,6 +759,9 @@ class Flow {
       case "confirm":
         if (quiet && auto) return void this.silence()
         return void this.confirmBySpeech(alts, via, clip)
+      case "sealed":
+        if (quiet) return // she didn't want to ask anything: that's fine
+        return this.askSamjha(alts.join(" "))
     }
   }
 
@@ -701,6 +807,10 @@ class Flow {
 }
 
 export const flow = new Flow()
+
+// find out whether the server has a natural voice, and send any sessions left from an offline day
+void checkCloud().then(() => flow.refreshVoice())
+void flushOutbox()
 export const useFlow = () => useSyncExternalStore(flow.subscribe, flow.get, flow.get)
 
 // dev-only handle for scripted testing in the browser console

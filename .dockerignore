@@ -11,3 +11,5 @@ coverage
 .env
 .env.*
 .DS_Store
+data
+.env

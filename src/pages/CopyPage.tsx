@@ -6,6 +6,9 @@
 import * as React from "react"
 import { useSearchParams } from "react-router-dom"
 import { Phone, Play, ShieldAlert, ShieldCheck } from "lucide-react"
+import { verifyWithLender, type VerifyReply } from "@/lib/sync"
+import { EXTRA } from "@/lib/ask"
+import { Award, BadgeCheck } from "lucide-react"
 import { decodeCopy, loanFromRecord, sealCode, verify, type SealedRecord } from "@/lib/record"
 import { PACKS } from "@/lib/i18n"
 import { FACTS, terms } from "@/lib/kfs"
@@ -19,9 +22,12 @@ export default function CopyPage() {
   const data = params.get("d") ?? ""
   const parsed = React.useMemo(() => decodeCopy(data), [data])
   const [ok, setOk] = React.useState<boolean | null>(null)
+  const [lender, setLender] = React.useState<VerifyReply | null>(null)
 
   React.useEffect(() => {
-    if (parsed) void verify(parsed.r, parsed.h).then(setOk)
+    if (!parsed) return
+    void verify(parsed.r, parsed.h).then(setOk)
+    void verifyWithLender(parsed.h).then(setLender) // the lender's own signature, from its server
   }, [parsed])
 
   if (!parsed) {
@@ -56,6 +62,22 @@ export default function CopyPage() {
         <p className="mt-1 text-[13px] text-forest/72">
           {r.borrower} · {r.loan.id} · {new Date(r.sealed).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
         </p>
+
+        {lender?.found && lender.valid ? (
+          <div className="card mt-4 space-y-1.5 rounded-2xl p-3.5 text-[14px]">
+            <div className="flex items-center gap-1.5 font-semibold text-teal">
+              <BadgeCheck className="size-4" /> {EXTRA[r.lang].verifiedLender(r.loan.lender.replace(/\s*\(demo\)$/, ""))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Award className="size-4 text-[#7a5410]" /> <b>{EXTRA[r.lang].badge}</b> · {EXTRA[r.lang].badgeSub}
+            </div>
+            {lender.voucher ? (
+              <div className="text-[13px] text-forest/75">
+                {EXTRA[r.lang].voucher}: <span className="mono text-[12px]">{lender.voucher}</span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <button type="button" onClick={playAll} className="clay-tone clay-press mt-6 flex h-16 w-full items-center justify-center gap-3 rounded-full bg-forest text-[19px] font-semibold text-cream">
           <Play className="size-6 fill-cream" /> {pack.ui.listen}

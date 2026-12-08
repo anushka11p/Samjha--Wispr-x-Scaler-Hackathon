@@ -6,6 +6,7 @@ import { useVoice } from "@/voice/speech"
 import { LANGS, PACKS } from "@/lib/i18n"
 import { FACTS } from "@/lib/kfs"
 import { ISSUE_TEXT } from "@/voice/support"
+import { EXTRA } from "@/lib/ask"
 import { FACT_TONE } from "./visuals"
 import Avatar from "@/components/ui/components-primitives-avatar"
 import { cn } from "@/lib/utils"
@@ -115,6 +116,8 @@ export function Transcript() {
     <div className="flex min-h-[30px] items-center justify-center px-2">
       {v.listening && v.interim ? (
         <div className="rounded-full bg-rose/25 px-3 py-1 text-center text-[15px] text-forest">“{v.interim}”</div>
+      ) : v.thinking ? (
+        <div className="animate-pulse rounded-full bg-teal/15 px-3 py-1 text-center text-[15px] text-forest">{EXTRA[s.lang].thinking}</div>
       ) : s.voiceIssue ? (
         <div className="max-w-[20rem] text-center text-[12px] leading-snug text-forest/72">{ISSUE_TEXT[s.voiceIssue]}</div>
       ) : null}

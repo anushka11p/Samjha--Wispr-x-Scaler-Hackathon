@@ -19,6 +19,7 @@ import { Caption, KeyboardAnswer, KeyboardToggle, Logo, MicButton, RoundButton, 
 import { OfficerSummary } from "./OfficerSummary"
 import { OfficerSetup } from "./OfficerSetup"
 import { Stamp } from "./indian"
+import { AskCard, RewardCard } from "./AfterSeal"
 
 const BUDDY_H: Record<FlowState["phase"], number> = {
   officer: 0,
@@ -422,6 +423,8 @@ function SealedScreen({ s, pack }: { s: FlowState; pack: Pack }) {
         <SealStack s={s} pack={pack} />
       </div>
 
+      <RewardCard s={s} />
+
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.2 }} className="card mt-5 flex items-center gap-4 rounded-3xl p-4">
         <div className="shrink-0 rounded-2xl bg-white p-2 ring-1 ring-line">{qr ? <img src={qr} alt="QR code for her copy" className="size-[96px]" /> : <div className="size-[96px]" />}</div>
         <div className="min-w-0">
@@ -442,6 +445,8 @@ function SealedScreen({ s, pack }: { s: FlowState; pack: Pack }) {
           <RotateCcw className="size-5" /> {pack.ui.again}
         </button>
       </div>
+
+      <AskCard s={s} />
 
       <button type="button" onClick={() => setShowOfficer((o) => !o)} className="mono mt-5 w-full text-center text-[11px] text-forest/70">
         {showOfficer ? "Hide officer record" : "Officer record"}

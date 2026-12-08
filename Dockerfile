@@ -1,6 +1,6 @@
-# Samjha is a static web app: build it with Node, serve it with nginx.
+# Samjha: build the app with Node, run it with a small Node server.
 #   docker compose up   →   http://localhost:8080
-# No keys, no .env, no database: everything it needs is in this repo.
+# No keys needed to start. Add SARVAM_API_KEY to .env for the natural Indian voice.
 
 # ---- build ----
 FROM node:22-slim AS build
@@ -13,12 +13,16 @@ COPY . .
 # vite build alone (type checks run in CI), so a stray type error can never stop the app starting
 RUN npx vite build
 
-# ---- serve ----
-FROM nginx:1.27-alpine
-COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
-# say where to open it, right in the `docker compose up` output
-RUN printf '#!/bin/sh\necho ""\necho "  Samjha is running: open http://localhost:${SAMJHA_PORT:-8080} in Chrome and allow the microphone."\necho ""\n' > /docker-entrypoint.d/99-samjha-url.sh \
-  && chmod +x /docker-entrypoint.d/99-samjha-url.sh
-EXPOSE 80
-HEALTHCHECK --interval=5s --timeout=3s --start-period=5s --retries=5 CMD wget -q -O /dev/null http://127.0.0.1/ || exit 1
+# ---- run ----
+# A small Node server (server/index.mjs, no dependencies) serves the app and the API: Sarvam's
+# natural voice with the key kept here, signed records, and the lender dashboard.
+FROM node:22-slim
+WORKDIR /app
+ENV NODE_ENV=production PORT=8080 DATA_DIR=/data DIST_DIR=/app/dist
+COPY server ./server
+COPY --from=build /app/dist ./dist
+RUN mkdir -p /data && chown node:node /data
+USER node
+EXPOSE 8080
+HEALTHCHECK --interval=5s --timeout=3s --start-period=5s --retries=5 CMD node -e "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "server/index.mjs"]
