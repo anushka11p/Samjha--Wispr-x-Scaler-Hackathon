@@ -84,9 +84,9 @@ In practice, for a first-time borrower (India has roughly 6 crore microfinance b
 On the loan officer's phone, at the moment of signing:
 
 1. **Any loan, typed or read aloud**: the officer enters her KFS (amount, fee, instalment, months, late fee, early-payoff charge and window) or holds the mic and reads it out in any of the eleven languages; the form fills itself as they speak. In-hand amount, total, cost and APR are worked out from those numbers, and every sentence Sakhi says, in all eleven languages, is built from them.
-2. **She's asked first**: before Samjha listens, it asks her consent in her language. If she says no, she answers every question by tapping pictures instead, and nothing of her voice is kept.
+2. **She's asked first**: before Sakhi listens, she asks for consent in her language and says why her voice is used, who can see her answers, and that no is fine. If she says no, she answers every question by tapping pictures instead, and nothing of her voice is kept. A "Recording / Not recording" label stays on screen for the whole session.
 3. **Explains, out loud**: five facts from *her* KFS, one at a time, in any of eleven Indian languages and English, each with a picture (the fee taken out of the loan, a dot per instalment, the real cost highlighted, late-fee coins, the early-payoff window).
-4. **She says it back, hands-free**: after each question Samjha listens on its own; pressing the mic turns it into push-to-talk. A right answer goes straight through. A wrong-looking number is read back first (*“आपने कहा ₹500, सही है?”*), so a misheard number is never marked against her.
+4. **She says it back, hands-free**: after each question Sakhi listens on her own; pressing the mic turns it into push-to-talk. A right or close answer goes straight through (for a close one Sakhi says the exact amount). A wrong-looking number is read back first (*“आपने कहा ₹500, सही है?”*), so a misheard number is never marked against her.
 5. **Checked by rules, not AI**: her words go through a deterministic grammar of Indian number words and are graded against the KFS as exact, approximate, incorrect or ambiguous. Wrong: a different explanation, with the sums done for her, and a *fresh* question (a payoff month before the window becomes one after it). Two tries a round.
 6. **On record, and hers**: when all five are understood, the record (the loan's numbers and KFS fingerprint, her consent and when, each fact's grade, tries, how she answered; no transcript) gets a SHA-256 integrity code and a rubber-stamp मुहर. She scans a QR code and keeps a copy that replays in her language, rebuilt from the record alone, with the code re-checked on her phone.
 7. **Officer hand-back**: if a fact still isn't understood after two tries, or she asks for the officer, the officer is told exactly which one, explains it in person, and she's asked only those again. Nothing is recorded as understood until all five are said back.
@@ -123,9 +123,10 @@ flowchart LR
   B --> D[Intents\nyes/no, again, next, didn't understand]
   C --> E{Check against her KFS\nquestions.ts}
   D --> E
-  E -->|right| F[Next fact]
-  E -->|wrong| G[Read back, re-explain, fresh variant]
-  E -->|3 misses| H[Officer explains in person]
+  E -->|exact or close| F[Next fact]
+  E -->|unclear| U[Asked again, never counted against her]
+  E -->|wrong| G[Read back, explain another way with the sums done, fresh variant]
+  E -->|2 misses or 'ask the officer'| H[Officer explains in person]
   F -->|all 5| I[Integrity code + QR copy for her]
   I --> S[Signed by the lender's server\ndashboard, ₹20 reward]
 ```
@@ -137,12 +138,17 @@ flowchart LR
 | `src/lib/numbers.ts` | Spoken numbers in all eleven languages and Hinglish: `ढाई सौ`, `साढ़े सात सौ`, `अट्ठाईस सौ साठ`, `दोनशे पन्नास`, `இரண்டாயிரத்து எண்ணூற்று அறுபது`, `two fifty`, `₹29,400`, Devanagari digits. It also skips numbers that belong to the question (the “2” in “2 किश्त देर से”). |
 | `src/lib/intent.ts` | Yes/no in eleven languages (with “I don't know” treated as unsure, not no), plus again / next / didn't understand / “Marathi में बोलिए”. |
 | `src/lib/questions.ts` | Teach-back questions from her KFS, randomised per session, with picture fallbacks. |
-| `src/lib/i18n.ts` | Everything Samjha says, with the five facts written as functions of the loan's numbers. |
+| `src/lib/grade.ts` | The four answer grades (exact, approximate, incorrect, ambiguous) with a tolerance per field and the numbers she might confuse it with, plus the two-tries rule for handing a fact to the officer. |
+| `src/lib/numeracy.ts` | Assisted numeracy: the instalments added up in groups (₹2,000 × 15 as three groups of ₹10,000) and the late fee as repeated addition, spoken in her language. |
+| `src/lib/sakhi.ts` | Sakhi's own lines in all eleven languages: her introduction, "you're very close", the step-by-step sums, handing a fact to the officer, the consent details and the labels on her memory card. |
+| `src/lib/i18n.ts` | Everything Sakhi says, with the five facts written as functions of the loan's numbers. |
 | `src/app/flow.ts` | The session state machine: consent → explain → ask → correct (or read back) → re-explain → record or hand back; hands-free listening and its quiet-time rules. |
 | `server/index.mjs` | Samjha's own server: holds the Sarvam AI key, turns sentences into speech (Bulbul) and caches them, writes her answers down (Saaras, words and digits at once), signs finished records, and runs the lender dashboard. |
 | `src/voice/cloud.ts` | The phone's side of Sarvam: plays Samjha's sentences (loading the next while one plays) and records her answer, stopping at the first pause. |
 | `src/voice/speech.ts` | Samjha's voice and listening: Sarvam through the server, with sentence chunking, hands-free and push-to-talk listening, a mic meter and answer recording. Amounts are spoken as words (`उनतीस हज़ार चार सौ रुपये`). If the key is missing, the browser's own voice and recogniser take over. |
-| `src/lib/record.ts` | The record (loan numbers, consent, answers), its SHA-256 integrity code, and the QR copy link (the whole record travels inside the link, so her copy opens on any phone). |
+| `src/lib/record.ts` | The record (v3: session id, loan numbers and their KFS fingerprint, consent and its time, each fact's grade, disclosure, unclear answers and officer help; no transcript), its SHA-256 integrity code, and the QR copy link (the whole record travels inside the link, so her copy opens on any phone). Older v2 copies still verify. |
+| `src/pages/CopyPage.tsx` | Her copy: "My loan at a glance", each fact with an Exact / Close / Officer will explain badge, play buttons, Ask Sakhi, and the integrity and lender-signature checks. |
+| `src/pages/LenderPage.tsx` | The lender dashboard: completed, needing help, incomplete, unresolved facts and speech issues; fact-by-fact and per-language tables; officer coaching; the dispute shield; CSV export. |
 | `src/components/app/OfficerSetup.tsx` | The officer's KFS form, live dictation and session settings (hands-free, keep her voice, faster voice). |
 | `src/components/app/indian.tsx` | The rubber-stamp मुहर, the block-print buti border, the kolam lattice and the bilingual section labels. |
 | `src/components/buddy/OrbBuddy.tsx` | Samjha's face: an orb in the palette's rosy brown that bobs while it talks, leans in and swells with her voice while it listens, hops for a right answer and sways gently for a wrong one. |
@@ -172,6 +178,8 @@ Then:
 docker compose up
 ```
 
+To protect the dashboard, also set `DASHBOARD_KEY=` in `.env`; the dashboard then asks for that key once. Left empty, it is open (fine for the demo, which holds sample data).
+
 It builds the app and serves it on **http://localhost:8080**; open that in **Chrome** and allow the microphone (`localhost` counts as a secure origin, so the mic works). The terminal prints the address and "Natural voice: ON" once it's up. No database to set up: sessions, signatures and the voice cache are kept in a Docker volume. Port 8080 taken? Change `"8080:8080"` in `docker-compose.yml` to, say, `"9090:8080"`.
 
 If the key is missing or runs out, the app still starts: it shows "key not set" and uses the phone's own voice and Chrome's recogniser.
@@ -192,7 +200,7 @@ For testing with borrowers, Samjha also comes as an Android app (`Samjha.apk`). 
 2. Put the phone and the laptop on the same Wi-Fi. Out in the field, turn on the phone's hotspot and join it from the laptop.
 3. Copy `Samjha.apk` to the phone (USB, Google Drive or WhatsApp to yourself), open it and allow installing from that source.
 4. On the app's first screen, type the laptop's address with `:8080` (e.g. `192.168.1.34:8080`) in **Samjha server** and tap **Connect**. The box goes away once it's connected, and the app remembers the address.
-5. Allow the microphone the first time Samjha listens. Turn up the phone's media volume.
+5. Allow the microphone the first time Sakhi listens. Turn up the phone's media volume.
 
 If a sentence from the server takes more than 10 seconds, the phone's own voice says it instead, so she never sits in silence. If Hindi or Marathi stays silent without a server, install that language in the phone's Settings → Text-to-speech → Google → Install voice data. The server prints one line per call (no content), so `docker logs` shows whether a phone is reaching it.
 
@@ -228,7 +236,7 @@ npm run dev
 npm test
 ```
 
-159 tests cover "Ask Samjha" in five languages, what Sarvam's recogniser actually writes (from the 72-answer voice test), the server's record check matching the app's, the dashboard's coaching flag, and the number grammar (round-tripping 0–99 and loan amounts in Hindi and Marathi, colloquial forms, Tamil and Kannada fused numbers, what Sarvam writes for Kannada, English), the intents, browser voice support, officer dictation in all five languages (words and the digits Chrome writes), the APR and loan checks, questions built from a custom loan, and the record's QR round trip and tamper check.
+303 tests cover the four answer grades (₹1,500 for a ₹1,508 fee is close, ₹1,200 is not; lakhs, decimals and APR), the numeracy breakdowns, Tamil, Telugu and Kannada amounts, speech-recognition and API failures, interrupted and duplicate sessions, escalation to the officer, consent, language switching, the v3 record (no transcript, old copies still verify), the dashboard's separate counts, "Ask Sakhi" in five languages, what Sarvam's recogniser actually writes (from the 72-answer voice test), the server's record check matching the app's, the dashboard's coaching flag, and the number grammar (round-tripping 0–99 and loan amounts in Hindi and Marathi, colloquial forms, Tamil and Kannada fused numbers, what Sarvam writes for Kannada, English), the intents, browser voice support, officer dictation in all five languages (words and the digits Chrome writes), the APR and loan checks, questions built from a custom loan, and the record's QR round trip and tamper check.
 
 ```bash
 npm run build

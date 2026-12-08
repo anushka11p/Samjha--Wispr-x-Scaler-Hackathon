@@ -12,6 +12,7 @@ services:
     environment:
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       LENDER_SIGNING_KEY: ${LENDER_SIGNING_KEY:-}
+      DASHBOARD_KEY: ${DASHBOARD_KEY:-}
     volumes:
       - samjha-data:/data
     restart: unless-stopped
