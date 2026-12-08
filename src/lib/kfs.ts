@@ -88,7 +88,17 @@ export type FactKind = "number" | "yesno"
 export const KIND: Record<FactId, FactKind> = {
   inHand: "number",
   monthly: "number",
-  total: "number",
+  total: "yesno",
   lateFee: "number",
   earlyPayoff: "yesno",
+}
+
+/** What each teach-back question checks: that she remembers an amount, or that she understands what a term means. */
+export type CheckType = "recall" | "meaning"
+export const CHECK: Record<FactId, CheckType> = {
+  inHand: "recall",
+  monthly: "recall",
+  total: "meaning",
+  lateFee: "recall",
+  earlyPayoff: "meaning",
 }

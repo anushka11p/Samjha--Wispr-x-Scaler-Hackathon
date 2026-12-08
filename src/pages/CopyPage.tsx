@@ -6,7 +6,7 @@
 */
 import * as React from "react"
 import { useSearchParams } from "react-router-dom"
-import { Phone, Play, ShieldAlert, ShieldCheck } from "lucide-react"
+import { Languages, Phone, Play, ShieldAlert, ShieldCheck } from "lucide-react"
 import { verifyWithLender, type VerifyReply } from "@/lib/sync"
 import { EXTRA, INTENTS, answerFor, type Intent } from "@/lib/ask"
 import { SAKHI } from "@/lib/sakhi"
@@ -17,7 +17,7 @@ import { FACTS, terms } from "@/lib/kfs"
 import { FactSwatch } from "@/components/app/visuals"
 import { Logo } from "@/components/app/parts"
 import { say } from "@/voice/speech"
-import { cn, rupees } from "@/lib/utils"
+import { cn, maskId, rupees } from "@/lib/utils"
 
 export default function CopyPage() {
   const [params] = useSearchParams()
@@ -64,7 +64,10 @@ export default function CopyPage() {
         <h1 className="display mt-7 text-[36px] font-semibold leading-tight tracking-[-0.01em]">{pack.ui.yourCopyTitle}</h1>
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[14px]">
           <span className="font-semibold">{r.borrower}</span>
-          <span className="mono rounded-full bg-forest/[0.06] px-2.5 py-0.5 text-[13px] text-forest/80">{r.loan.id}</span>
+          <span className="mono rounded-full bg-forest/[0.06] px-2.5 py-0.5 text-[13px] text-forest/80" title="Loan number, last four shown">{maskId(r.loan.id)}</span>
+          <span className="flex items-center gap-1 rounded-full bg-teal/10 px-2.5 py-0.5 text-[13px] font-semibold text-teal" aria-label={`Language: ${pack.native}`}>
+            <Languages className="size-3.5" /> {pack.native}
+          </span>
           <span className="text-forest/70">{new Date(r.sealed).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span>
         </div>
 
@@ -140,6 +143,7 @@ export default function CopyPage() {
           <div className="mono text-[12px] text-forest/60">{sealCode(parsed.h)}</div>
           <div className="mt-1 text-[12px] leading-snug text-forest/55">Integrity code: the lender's record carries the same code, and changing any word of this copy changes it.</div>
           <div className="mt-1 text-[12px] leading-snug text-forest/55">This link holds your loan's numbers and how each fact was understood. It holds no voice recording and none of the words you said.</div>
+          <div className="mt-1 text-[12px] leading-snug text-forest/55">Your loan details travel inside the link itself; only the integrity code is sent to the lender, to check its signature. Anyone you share the link with can read it, so keep it like a paper copy.</div>
         </div>
       </div>
     </div>

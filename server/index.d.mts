@@ -5,3 +5,6 @@ export const VOICES: string[]
 export function normalizeSession(s: any): any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function upsertSession(list: any[], entry: any): any[]
+export const CHECK: Record<string, "recall" | "meaning">
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function expired(list: any[], days: number, now?: number): any[]

@@ -33,6 +33,7 @@ import { answerFor, matchIntent, EXTRA, type Intent } from "@/lib/ask"
 import { flushOutbox, sendSession, type SessionPayload } from "@/lib/sync"
 import { issueFromError, type VoiceIssue } from "@/voice/support"
 import { shuffle } from "@/lib/utils"
+import { MEANING, pct } from "@/lib/meaning"
 import { SAKHI } from "@/lib/sakhi"
 import { isAndroid } from "@/lib/device"
 
@@ -81,6 +82,8 @@ export type FlowState = {
   /** the facts whose explanation she has been shown (a fact is never checked before it is disclosed) */
   disclosed: FactId[]
   order: FactId[]
+  /** facts she asked to hear again, or asked an example for, while they were being explained */
+  revisit: FactId[]
   qIndex: number
   q: Question | null
   heardValue: number | null
@@ -143,6 +146,7 @@ const session = () => ({
   explainIndex: 0,
   disclosed: [] as FactId[],
   order: [...FACTS],
+  revisit: [] as FactId[],
   qIndex: 0,
   q: null,
   heardValue: null,
@@ -248,6 +252,10 @@ class Flow {
     return ok && this.live(id)
   }
   private questionText(q: Question) {
+    if (q.fact === "total") {
+      const m = MEANING[this.s.lang]
+      return (q.variant === 0 ? m.totalMore(this.s.t.amount) : m.totalOnly(this.s.t.amount)) + " " + this.pack.say.yesNoOnly
+    }
     const list = this.fx[q.fact].ask({ n: q.n, month: q.month })
     return list[q.variant % list.length]
   }
@@ -411,7 +419,16 @@ class Flow {
     const id = this.newScene()
     const f = FACTS[i]
     this.patch({ phase: "explain", explainIndex: i, disclosed: this.s.disclosed.includes(f) ? this.s.disclosed : [...this.s.disclosed, f] })
-    if (await this.speak(this.fx[f].explain + (i === 0 ? " " + this.pack.say.hint : ""), id)) this.autoListen(id)
+    if (await this.speak(this.cardLine(f) + (i === 0 ? " " + this.pack.say.hint : ""), id)) this.autoListen(id)
+  }
+
+  /** The spoken explanation of a card: the language pack's line, plus why the fee is taken and the yearly cost said aloud. */
+  private cardLine(f: FactId) {
+    const t = this.s.t
+    const m = MEANING[this.s.lang]
+    if (f === "inHand" && t.processingFee > 0) return this.fx[f].explain + " " + m.feeWhy(t.processingFee, t.amount, t.inHand)
+    if (f === "total") return this.fx[f].explain + " " + m.aprSay(pct(t.apr))
+    return this.fx[f].explain
   }
 
   nextCard() {
@@ -424,7 +441,9 @@ class Flow {
     if (this.s.phase === "explain" && this.s.explainIndex > 0) void this.showCard(this.s.explainIndex - 1)
   }
   repeatCard() {
-    if (this.s.phase === "explain") void this.showCard(this.s.explainIndex)
+    if (this.s.phase !== "explain") return
+    this.noteRevisit(FACTS[this.s.explainIndex])
+    void this.showCard(this.s.explainIndex)
   }
 
   private async teachIntro() {
@@ -435,9 +454,15 @@ class Flow {
 
   // ---------------- borrower: teach-back ----------------
 
+  private noteRevisit(f: FactId) {
+    if (!this.s.revisit.includes(f)) this.patch({ revisit: [...this.s.revisit, f] })
+  }
+
   private async ask(qIndex: number, prev?: Question, preface?: string) {
     const id = this.newScene()
     const q = makeQuestion(this.s.order[qIndex], this.s.t, Math.random, prev)
+    // adaptive: a fact she asked to hear again gets a worked example from her own loan before its first question
+    if (!prev && this.s.revisit.includes(q.fact)) preface = [preface, this.exampleFor(q.fact)].filter(Boolean).join(" ")
     this.silences = 0
     this.patch({ phase: this.answerMode === "tap" ? "pictures" : "ask", qIndex, q, hearFails: 0, heardValue: null, heardText: "", lastOk: null })
     this.askedAt = performance.now()
@@ -581,6 +606,7 @@ class Flow {
   exampleFor(f: FactId) {
     const t = this.s.t
     if (f === "total") return totalSteps(this.s.lang, t.emi, t.months).join(" ")
+    if (f === "inHand" && t.processingFee > 0) return MEANING[this.s.lang].feeWhy(t.processingFee, t.amount, t.inHand)
     if (f === "lateFee") return lateSteps(this.s.lang, t.lateFee).join(" ")
     const { before, after } = payoffMonths(t)
     return this.fx[f].re({ n: 2, month: before[Math.floor(before.length / 2)] ?? after[0] })
@@ -591,6 +617,7 @@ class Flow {
     if (ph === "explain") {
       const id = this.newScene()
       const f = FACTS[this.s.explainIndex]
+      this.noteRevisit(f)
       void this.speak(this.exampleFor(f), id).then((ok) => ok && this.autoListen(id))
       return
     }
@@ -847,6 +874,7 @@ class Flow {
         const c = command(alts[0])
         if (c?.cmd === "switchLang" && c.lang) return this.setLang(c.lang)
         if (c?.cmd === "next") return this.nextCard()
+        if (c && this.s.phase === "explain") this.noteRevisit(FACTS[this.s.explainIndex])
         if (c?.cmd === "example" && this.s.phase === "explain") return this.example()
         if (c) return this.s.phase === "intro" ? void this.showCard(0) : this.repeatCard()
         return auto ? this.nextCard() : undefined

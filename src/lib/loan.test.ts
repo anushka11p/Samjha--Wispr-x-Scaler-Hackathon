@@ -75,7 +75,11 @@ describe("questions from any loan", () => {
     const rnd = mulberry32(7)
     expect(makeQuestion("inHand", t, rnd).expected).toBe(50000)
     expect(makeQuestion("monthly", t, rnd).expected).toBe(3400)
-    expect(makeQuestion("total", t, rnd).expected).toBe(61200)
+    // the total is a meaning check: "more than you borrowed?" is yes, "only what you borrowed?" is no
+    const tq = makeQuestion("total", t, rnd)
+    expect(tq.kind).toBe("yesno")
+    expect(tq.expected).toBe(tq.variant === 0)
+    expect(makeQuestion("total", t, rnd, tq).expected).toBe(tq.variant !== 0)
     const late = makeQuestion("lateFee", t, rnd)
     expect(late.expected).toBe(400 * (late.n ?? 0))
   })

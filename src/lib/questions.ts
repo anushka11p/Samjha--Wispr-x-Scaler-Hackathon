@@ -65,8 +65,10 @@ export function makeQuestion(fact: FactId, t: Terms, rnd: () => number = Math.ra
       return { ...base, expected: t.emi, exclude: [t.months], choices: shuffle([t.emi, ...wrong], rnd) }
     }
     case "total": {
-      const wrong = wrongChoices(t.total, [t.amount, t.inHand, t.total - t.emi, t.total + t.emi])
-      return { ...base, expected: t.total, exclude: [t.months], choices: shuffle([t.total, ...wrong], rnd) }
+      // a meaning check, not a memory test: does she know she pays back more than she borrowed?
+      // variant 0 asks "more than the loan?" (yes), variant 1 asks "only the loan?" (no)
+      const more = t.total > t.amount
+      return { ...base, expected: variant === 0 ? more : !more, exclude: [t.amount], choices: [true, false] }
     }
     case "lateFee": {
       // one late instalment: she is asked what it costs, never to multiply in her head

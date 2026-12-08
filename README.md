@@ -14,7 +14,7 @@ RBI mandates that the KFS be provided in a language understood by the borrower. 
 ### Sakhi: the competition-ready update
 Samjha is the product. **Sakhi** (सखी, "a trusted friend") is the voice the borrower hears. The concept is unchanged; this update makes it fairer and more honest. Our principle: **we assess financial understanding, not mathematical ability or memory.**
 
-What is implemented and tested (`npm test`, 303 tests):
+What is implemented and tested (`npm test`, 311 tests):
 - **Four answer grades**, decided by fixed rules per field, never one tolerance for everything ([`src/lib/grade.ts`](src/lib/grade.ts)):
   - *exact*: what the KFS says (within half a rupee);
   - *approximate*: close enough to show understanding. For example, ₹1,500 for a ₹1,508 fee is approximate, but ₹1,200 is not. Sakhi always says the exact amount back, and approximate is stored as approximate, never as exact;
@@ -22,14 +22,17 @@ What is implemented and tested (`npm test`, 303 tests):
   - *ambiguous*: nothing clear was heard. She is asked again, and it never counts against her.
 - **Assisted numeracy** ([`src/lib/numeracy.ts`](src/lib/numeracy.ts)): Sakhi does the sums out loud. ₹2,000 × 15 becomes three groups of five months, ₹10,000 each, with a small visual. The late fee is asked for one instalment and explained as repeated addition. Every step is computed from the KFS.
 - **Explain all five, check, then fill only the gaps**: a wrong answer gets a different explanation (the total added up in groups) and one more question. A second miss, or her tapping **Ask the officer**, notes the fact for the officer. The session is then marked as needing review and never as completed. Each round has two tries, so there is no endless loop. **Give me an example** works on every card and question, by voice too ("उदाहरण", "உதாரணம்", "ఉదాహరణ"…).
+- **Meaning, not memory** ([`src/lib/meaning.ts`](src/lib/meaning.ts)): the total is no longer checked by asking her to repeat the number she just heard. She is asked a yes/no question about what it means: "Altogether, will you pay back more than the ₹30,000 you borrowed?" (yes), or after a miss the opposite, "only the ₹30,000, not a rupee more?" (no), so agreeing with everything doesn't pass. The early-payoff question was already a scenario. The fee card now says *why* less reaches her hand (the processing fee, the cost of setting up the loan), and the total card says the yearly cost (APR) out loud, with what it is for.
+- **Adaptive questions, honestly scoped**: if she asks to hear a card again or asks for an example while it is being explained, its question later starts with a worked example from her own loan. A wrong answer brings a different explanation and the other form of the question (the opposite yes/no, the other side of the early-payoff window). This is rule-based, not a model choosing questions.
 - **Clearer consent**: why her voice is used, who can see her answers, that "no" is fine and changes nothing, her language, and a "Recording / Not recording" indicator for the whole session. When she answered is recorded.
+- **Her copy shows her language** (a chip in her script) and only the last four characters of the loan number. It explains that the loan details live inside the link, that only the integrity code is sent to the lender to check its signature, and that anyone she shares the link with can read it.
 - **"My loan at a glance"** on her QR copy: amount, fee, in hand, instalment, months, total, yearly cost (APR) with a plain meaning, late fee, the early-payoff rule, one play button, Ask Sakhi, and an Exact / Close / Officer will explain badge per fact.
 - **Record v3**: session id, a KFS fingerprint (SHA-256), consent and its time, whether each fact was disclosed, its grade, unclear answers and whether the officer helped. **The QR copy no longer carries any transcript.** Older v2 copies still verify, and lender HMAC signing is unchanged.
-- **Four things tracked separately**: understanding (grades), recall (first try), speech-recognition reliability (answers that couldn't be made out), and disclosure (facts shown).
+- **Tracked separately**: remembering the amounts (in hand, instalment, late fee) and understanding the terms (the total, early payoff), each with first-try and final rates on the dashboard; answer grades; speech-recognition reliability (answers that couldn't be made out); and disclosure (facts shown).
 - **Dashboard**:
   - completed, needing help, incomplete (stopped partway), unresolved gaps and speech-issue sessions;
   - fact by fact: first try, approximate, clarified, needs officer;
-  - a per-language table, where speech issues are labelled as the recogniser's, not the borrower's;
+  - a per-language table with unresolved facts per language, where speech issues are labelled as the recogniser's, not the borrower's;
   - **officer coaching** instead of a leaderboard: no score or rank, and "explain better" names each officer's hardest fact;
   - session rows showing consent, language, disclosure, grades, unresolved facts and QR status;
   - an extended CSV. Set `DASHBOARD_KEY` on the server and the dashboard, lookup and CSV require it.
@@ -37,7 +40,8 @@ What is implemented and tested (`npm test`, 303 tests):
   - interrupted sessions are sent as *incomplete*;
   - the same session id is stored once;
   - a failed send waits in the outbox and is never duplicated;
-  - the server keeps only numbers and flags, never her words.
+  - the server keeps only numbers and flags, never her words;
+  - `RETENTION_DAYS=N` deletes real sessions N days after they end (sample sessions are never touched). Unset keeps everything.
 - **Roadmap, not a feature**: the landing page now has "The Future of Sakhi: Beyond Languages, Towards Dialects" (Mysuru and Karavali Kannada, Ahirani, Marwari, Malvi, Kumaoni and others). **No dialect is supported yet.**
 
 Not done, or needs people rather than code:
@@ -45,6 +49,8 @@ Not done, or needs people rather than code:
 - The tolerances (2% for most amounts, 4% for the late fee, half the fee for money in hand, 0.5 points for APR) are our design choices. They have not been validated with borrowers.
 - Session time is a design target of 3–5 minutes. We haven't measured it with real borrowers.
 - The 3–5 minute target never skips a disclosure. All five are always explained.
+- The Tamil, Kannada and Telugu walkthrough of the new lines was done by typing answers in the browser, and the yes/no words are unit-tested. A Sarvam voice round trip could not be run: the Sarvam account returned "credits exhausted" (HTTP 402).
+- Whether the meaning check measures understanding better than recall is our hypothesis. It has not been tested with borrowers.
 - The officer still sees her transcribed words on the phone during the hand-back (with her consent). Only the QR copy and the server dropped them.
 
 ### Business model (for the pitch; hypotheses, not market rates)
@@ -178,7 +184,7 @@ Then:
 docker compose up
 ```
 
-To protect the dashboard, also set `DASHBOARD_KEY=` in `.env`; the dashboard then asks for that key once. Left empty, it is open (fine for the demo, which holds sample data).
+To protect the dashboard, also set `DASHBOARD_KEY=` in `.env`; the dashboard then asks for that key once. Left empty, it is open (fine for the demo, which holds sample data). To delete real sessions after a while, set `RETENTION_DAYS=` (for example `90`).
 
 It builds the app and serves it on **http://localhost:8080**; open that in **Chrome** and allow the microphone (`localhost` counts as a secure origin, so the mic works). The terminal prints the address and "Natural voice: ON" once it's up. No database to set up: sessions, signatures and the voice cache are kept in a Docker volume. Port 8080 taken? Change `"8080:8080"` in `docker-compose.yml` to, say, `"9090:8080"`.
 
@@ -236,7 +242,7 @@ npm run dev
 npm test
 ```
 
-303 tests cover the four answer grades (₹1,500 for a ₹1,508 fee is close, ₹1,200 is not; lakhs, decimals and APR), the numeracy breakdowns, Tamil, Telugu and Kannada amounts, speech-recognition and API failures, interrupted and duplicate sessions, escalation to the officer, consent, language switching, the v3 record (no transcript, old copies still verify), the dashboard's separate counts, "Ask Sakhi" in five languages, what Sarvam's recogniser actually writes (from the 72-answer voice test), the server's record check matching the app's, the dashboard's coaching flag, and the number grammar (round-tripping 0–99 and loan amounts in Hindi and Marathi, colloquial forms, Tamil and Kannada fused numbers, what Sarvam writes for Kannada, English), the intents, browser voice support, officer dictation in all five languages (words and the digits Chrome writes), the APR and loan checks, questions built from a custom loan, and the record's QR round trip and tamper check.
+311 tests cover the meaning check for the total (yes and no alternate), the fee and APR lines in all eleven languages, recall and meaning reported apart, unresolved facts by language, data retention, the masked loan number, the four answer grades (₹1,500 for a ₹1,508 fee is close, ₹1,200 is not; lakhs, decimals and APR), the numeracy breakdowns, Tamil, Telugu and Kannada amounts, speech-recognition and API failures, interrupted and duplicate sessions, escalation to the officer, consent, language switching, the v3 record (no transcript, old copies still verify), the dashboard's separate counts, "Ask Sakhi" in five languages, what Sarvam's recogniser actually writes (from the 72-answer voice test), the server's record check matching the app's, the dashboard's coaching flag, and the number grammar (round-tripping 0–99 and loan amounts in Hindi and Marathi, colloquial forms, Tamil and Kannada fused numbers, what Sarvam writes for Kannada, English), the intents, browser voice support, officer dictation in all five languages (words and the digits Chrome writes), the APR and loan checks, questions built from a custom loan, and the record's QR round trip and tamper check.
 
 ```bash
 npm run build

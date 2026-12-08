@@ -15,9 +15,9 @@ import { API } from "@/voice/cloud"
 import { cn, rupees } from "@/lib/utils"
 import type { FactId } from "@/lib/kfs"
 
-type FactStat = { fact: FactId; asked: number; firstTry: number; needsOfficer: number; approx: number; clarified: number; unclearPer: number; open: number }
+type FactStat = { fact: FactId; check?: "recall" | "meaning"; asked: number; firstTry: number; needsOfficer: number; approx: number; clarified: number; unclearPer: number; open: number }
 type Officer = { officer: string; branch: string; sessions: number; sealed: number; firstTry: number; facts: number; flags: number; avgMinutes: number; sealedRate: number; firstTryRate: number; focus: FactId | null }
-type LangRow = { lang: string; sessions: number; sealedRate: number; firstTry: number; approx: number; unclearPerSession: number; speechIssues: number }
+type LangRow = { lang: string; sessions: number; sealedRate: number; firstTry: number; approx: number; unclearPerSession: number; speechIssues: number; unresolved?: number }
 type Recent = {
   id: string
   loanId: string
@@ -51,6 +51,7 @@ type Stats = {
   avgMinutes: number
   vouchers: number
   perFact: FactStat[]
+  understanding?: Record<"recall" | "meaning", { asked: number; firstTry: number; understood: number }>
   confusing: FactStat | null
   flagged: Array<{ id: string; loanId: string; officer: string; medianMs: number | null }>
   officers: Officer[]
@@ -245,10 +246,11 @@ export default function LenderPage() {
                 <h2 className="text-[20px] font-semibold tracking-[-0.01em]">Fact by fact</h2>
                 <p className="mt-1 text-[14px] text-forest/70">First try, close-but-not-exact answers, facts that needed a second explanation, and those left for the officer.</p>
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full min-w-[520px] text-left text-[14px]">
+                  <table className="w-full min-w-[600px] text-left text-[14px]">
                     <thead className="text-forest/65">
                       <tr>
                         <th className="py-2 font-semibold">Fact</th>
+                        <th className="font-semibold">Checks</th>
                         <th className="font-semibold">First try</th>
                         <th className="font-semibold">Approximate</th>
                         <th className="font-semibold">Clarified</th>
@@ -266,6 +268,7 @@ export default function LenderPage() {
                                 {FACT_NAME[f.fact]}
                               </span>
                             </td>
+                            <td className="text-forest/75">{f.check === "meaning" ? "Meaning" : "Amount"}</td>
                             <td className="tabular font-semibold">{pct(f.firstTry)}</td>
                             <td className="tabular">{pct(f.approx)}</td>
                             <td className="tabular">{pct(f.clarified)}</td>
@@ -287,6 +290,22 @@ export default function LenderPage() {
                 ) : (
                   <p className="mt-3 text-[15px] text-forest/70">Not enough sessions yet.</p>
                 )}
+                {stats.understanding ? (
+                  <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4">
+                    {(
+                      [
+                        ["recall", "Remembers the amounts", "what reaches her hand, the monthly instalment, the late fee"],
+                        ["meaning", "Understands the terms", "she pays back more than she borrowed; when early payoff costs extra"],
+                      ] as const
+                    ).map(([k, title, d]) => (
+                      <div key={k}>
+                        <div className="text-[14px] font-semibold text-forest/70">{title}</div>
+                        <div className="display tabular mt-1 text-[30px] font-semibold leading-none">{pct(stats.understanding![k].firstTry)}</div>
+                        <div className="mt-1 text-[13px] leading-snug text-forest/65">first try; {pct(stats.understanding![k].understood)} in the end. Checks {d}.</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             </section>
 
@@ -298,7 +317,7 @@ export default function LenderPage() {
               <p className="mt-1 max-w-[70ch] text-[14px] text-forest/70">
                 Speech issues count answers our recogniser couldn't make out. They measure how well Samjha hears that language, not how well borrowers understand. Small numbers in a language are not a pattern.
               </p>
-              <table className="mt-3 w-full min-w-[600px] text-left text-[14px]">
+              <table className="mt-3 w-full min-w-[680px] text-left text-[14px]">
                 <thead className="text-forest/65">
                   <tr>
                     <th className="py-2 font-semibold">Language</th>
@@ -308,6 +327,7 @@ export default function LenderPage() {
                     <th className="font-semibold">Approximate</th>
                     <th className="font-semibold">Unclear answers / session</th>
                     <th className="font-semibold">Speech issues</th>
+                    <th className="font-semibold">Unresolved facts</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -320,6 +340,7 @@ export default function LenderPage() {
                       <td className="tabular">{pct(l.approx)}</td>
                       <td className="tabular">{l.unclearPerSession.toFixed(1)}</td>
                       <td className="tabular">{l.speechIssues}</td>
+                      <td className={cn("tabular", l.unresolved ? "font-semibold text-haldi-ink" : "")}>{l.unresolved ?? 0}</td>
                     </tr>
                   ))}
                 </tbody>

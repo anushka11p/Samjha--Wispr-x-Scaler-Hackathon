@@ -1,0 +1,89 @@
+/*
+  The meaning check for the total, the fee and APR lines, the split of understanding into
+  "remembers the amounts" and "understands the terms", unresolved facts by language, data
+  retention and the masked loan number on her copy.
+*/
+import { describe, expect, it } from "vitest"
+import { CHECK, DEMO_LOAN, FACTS, terms } from "./kfs"
+import { gradeQuestion } from "./grade"
+import { makeQuestion } from "./questions"
+import { MEANING, pct } from "./meaning"
+import { LANGS } from "./i18n"
+import { maskId, rupees } from "./utils"
+import { yesNo } from "./intent"
+
+process.env.DATA_DIR = (process.env.TMPDIR || "/tmp") + "/samjha-meaning-" + Date.now()
+process.env.SEED_SAMPLES = "0"
+const server = await import("../../server/index.mjs")
+
+const t = terms(DEMO_LOAN)
+
+describe("the total is checked for meaning, not memory", () => {
+  it("alternates a yes and a no question, so agreeing with everything doesn't pass", () => {
+    const a = makeQuestion("total", t, () => 0)
+    const b = makeQuestion("total", t, () => 0, a)
+    expect([a.expected, b.expected].sort()).toEqual([false, true])
+    expect(gradeQuestion(a, a.expected, t)).toBe("exact")
+    expect(gradeQuestion(a, !a.expected, t)).toBe("incorrect")
+  })
+
+  it("every language has the fee reason, the APR line and both total questions, with her numbers", () => {
+    for (const l of LANGS) {
+      const m = MEANING[l]
+      const fee = m.feeWhy(t.processingFee, t.amount, t.inHand)
+      for (const x of [t.processingFee, t.amount, t.inHand]) expect(fee).toContain(rupees(x))
+      expect(m.aprSay(pct(t.apr))).toContain(pct(t.apr))
+      expect(m.totalMore(t.amount)).not.toBe(m.totalOnly(t.amount))
+    }
+  })
+})
+
+describe("Tamil, Kannada and Telugu answers to the total question", () => {
+  it("their yes and no words are read as yes and no", () => {
+    const words: Array<[string, boolean]> = [["ஆமா", true], ["இல்ல", false], ["ಹೌದು", true], ["ಇಲ್ಲ", false], ["అవును", true], ["లేదు", false]]
+    for (const [w, want] of words) expect(yesNo(w)).toBe(want)
+  })
+})
+
+describe("understanding, split", () => {
+  it("the server and the app agree on what each fact checks", () => {
+    for (const f of FACTS) expect(server.CHECK[f]).toBe(CHECK[f])
+    expect(Object.values(CHECK)).toContain("meaning")
+    expect(Object.values(CHECK)).toContain("recall")
+  })
+
+  it("stats report recall and meaning apart, and unresolved facts per language", () => {
+    const fact = (f: string, passed: boolean, firstTry: boolean) => ({ f, passed, firstTry, tries: firstTry ? 1 : 2 })
+    const s1 = { id: "a", lang: "ta", outcome: "handback", started: 1, ended: 2, facts: [fact("inHand", true, true), fact("monthly", true, true), fact("total", false, false), fact("lateFee", true, true), fact("earlyPayoff", true, false)] }
+    const s2 = { id: "b", lang: "hi", outcome: "sealed", started: 1, ended: 2, facts: FACTS.map((f) => fact(f, true, true)) }
+    const st = server.stats([s1, s2])
+    expect(st.understanding.recall.firstTry).toBe(1)
+    expect(st.understanding.meaning.firstTry).toBe(0.5)
+    expect(st.understanding.meaning.understood).toBe(0.75)
+    expect(st.languages.find((l: { lang: string }) => l.lang === "ta").unresolved).toBe(1)
+    expect(st.languages.find((l: { lang: string }) => l.lang === "hi").unresolved).toBe(0)
+  })
+})
+
+describe("data retention", () => {
+  const day = 86400000
+  const now = 100 * day
+  const list = [
+    { id: "old", ended: now - 40 * day },
+    { id: "new", ended: now - 5 * day },
+    { id: "sample", ended: now - 400 * day, sample: true },
+  ]
+  it("removes only real sessions older than the setting", () => {
+    expect(server.expired(list, 30, now).map((s: { id: string }) => s.id)).toEqual(["old"])
+  })
+  it("keeps everything when unset", () => {
+    expect(server.expired(list, 0, now)).toEqual([])
+  })
+})
+
+describe("her copy", () => {
+  it("shows only the last four characters of the loan number", () => {
+    expect(maskId("SFB-2026-48213")).toBe("•••8213")
+    expect(maskId("123")).toBe("123")
+  })
+})

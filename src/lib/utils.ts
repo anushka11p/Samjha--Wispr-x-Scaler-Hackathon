@@ -32,3 +32,6 @@ export function shuffle<T>(arr: T[], rnd: () => number = Math.random): T[] {
   }
   return a
 }
+
+/** Show only the last four characters of a loan number on screen: enough to recognise it, not to copy it. */
+export const maskId = (id: string) => (id.length > 4 ? "•••" + id.slice(-4) : id)

@@ -5,7 +5,7 @@
   Every number comes from the loan being explained.
 */
 import { motion } from "motion/react"
-import type { FactId, Terms } from "@/lib/kfs"
+import { KIND, type FactId, type Terms } from "@/lib/kfs"
 import type { Pack } from "@/lib/i18n"
 import { cn, rupees } from "@/lib/utils"
 
@@ -239,7 +239,7 @@ export function FactSwatch({
         {text.title}
       </div>
       <div className="display tabular mt-1 text-[46px] font-semibold leading-[1.05]">
-        {question ? (fact === "earlyPayoff" ? `${pack.ui.yes} / ${pack.ui.no}?` : "₹ ?") : headline(fact, t)}
+        {question ? (KIND[fact] === "yesno" ? `${pack.ui.yes} / ${pack.ui.no}?` : "₹ ?") : headline(fact, t)}
       </div>
       {(!question || fact === "lateFee" || fact === "earlyPayoff") && (
         <div className="mt-4">

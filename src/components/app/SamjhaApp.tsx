@@ -413,7 +413,8 @@ function SealStack({ s, pack }: { s: FlowState; pack: Pack }) {
           const last = [...s.facts[f].attempts].reverse().find((a) => a.ok)
           // a close answer is understood, but the figure shown is always the Key Facts Statement's own
           const approx = last?.grade === "approx"
-          const said = !last || approx ? headline(f, s.t) : typeof last.value === "number" ? rupees(last.value) : last.value ? pack.ui.yes : pack.ui.no
+          // the total is checked as a yes/no about its meaning: show the amount, not her "no"
+          const said = !last || approx || f === "total" ? headline(f, s.t) : typeof last.value === "number" ? rupees(last.value) : last.value ? pack.ui.yes : pack.ui.no
           return (
             <motion.div
               key={f}

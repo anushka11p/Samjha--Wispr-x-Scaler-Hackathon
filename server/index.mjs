@@ -57,7 +57,27 @@ function save() {
   fs.writeFileSync(tmp, JSON.stringify(sessions))
   fs.renameSync(tmp, STORE)
 }
+
+/*
+  Data retention: RETENTION_DAYS=N deletes real sessions that ended more than N days ago, at start
+  and every six hours. Unset or 0 keeps everything (the lender's own retention policy applies).
+  Sample sessions are never touched: they hold no one's data.
+*/
+const RETENTION_DAYS = Number(process.env.RETENTION_DAYS) || 0
+export function expired(list, days, now = Date.now()) {
+  if (!(days > 0)) return []
+  const cutoff = now - days * 86400000
+  return list.filter((s) => !s.sample && (s.ended || s.started || 0) < cutoff)
+}
+function prune() {
+  const old = new Set(expired(sessions, RETENTION_DAYS).map((s) => s.id))
+  if (!old.size) return
+  sessions = sessions.filter((s) => !old.has(s.id))
+  console.log(`[retention] removed ${old.size} session(s) older than ${RETENTION_DAYS} days`)
+}
+prune()
 save()
+if (RETENTION_DAYS > 0) setInterval(() => (prune(), save()), 6 * 3600000).unref()
 
 // ---------------------------------------------------------------- helpers
 function json(res, code, body) {
@@ -265,6 +285,8 @@ function lookup(res, url) {
 }
 
 const FACT_IDS = ["inHand", "monthly", "total", "lateFee", "earlyPayoff"]
+// what each question checks: recall of an amount, or the meaning of a term (mirrors CHECK in src/lib/kfs.ts)
+export const CHECK = { inHand: "recall", monthly: "recall", total: "meaning", lateFee: "recall", earlyPayoff: "meaning" }
 const unclearOf = (s) => s.facts.reduce((a, f) => a + (f.unclear || 0), 0)
 /** Speech couldn't make out her answer twice or more: a recognition problem, not hers. */
 const speechIssue = (s) => unclearOf(s) >= 2
@@ -285,8 +307,14 @@ export function stats(all, includeSamples = true) {
     const clarified = rows.filter((r) => r.tries > 1 || r.helped || r.askedOfficer).length
     const unclear = rows.reduce((a, r) => a + (r.unclear || 0), 0)
     const k = rows.length || 1
-    return { fact: f, asked: rows.length, firstTry: first / k, needsOfficer: help / k, approx: approx / k, clarified: clarified / k, unclearPer: unclear / k, open: help }
+    return { fact: f, check: CHECK[f], asked: rows.length, firstTry: first / k, needsOfficer: help / k, approx: approx / k, clarified: clarified / k, unclearPer: unclear / k, open: help }
   })
+  // understanding, split: did she remember the amounts, and did she understand what the terms mean
+  const understanding = {}
+  for (const c of ["recall", "meaning"]) {
+    const rows = list.flatMap((s) => s.facts.filter((f) => CHECK[f.f] === c))
+    understanding[c] = { asked: rows.length, firstTry: rows.length ? rows.filter((f) => f.firstTry).length / rows.length : 0, understood: rows.length ? rows.filter((f) => f.passed).length / rows.length : 0 }
+  }
   const confusing = [...perFact].sort((a, b) => a.firstTry - b.firstTry)[0] || null
   const flagged = list.filter(coaching)
   // officer coaching: what to explain better, never a speed race
@@ -313,7 +341,7 @@ export function stats(all, includeSamples = true) {
   const byLang = {}
   for (const s of list) {
     langs[s.lang] = (langs[s.lang] || 0) + 1
-    const L = (byLang[s.lang] ||= { lang: s.lang, sessions: 0, sealed: 0, facts: 0, firstTry: 0, unclear: 0, speech: 0, approx: 0 })
+    const L = (byLang[s.lang] ||= { lang: s.lang, sessions: 0, sealed: 0, facts: 0, firstTry: 0, unclear: 0, speech: 0, approx: 0, unresolved: 0 })
     L.sessions++
     if (s.outcome === "sealed") L.sealed++
     if (speechIssue(s)) L.speech++
@@ -322,10 +350,11 @@ export function stats(all, includeSamples = true) {
       L.facts++
       if (f.firstTry) L.firstTry++
       if (gradeOf(f) === "approx") L.approx++
+      if (!f.passed && s.outcome !== "sealed") L.unresolved++
     }
   }
   const languages = Object.values(byLang)
-    .map((L) => ({ lang: L.lang, sessions: L.sessions, sealedRate: L.sealed / L.sessions, firstTry: L.facts ? L.firstTry / L.facts : 0, approx: L.facts ? L.approx / L.facts : 0, unclearPerSession: L.unclear / L.sessions, speechIssues: L.speech }))
+    .map((L) => ({ lang: L.lang, sessions: L.sessions, sealedRate: L.sealed / L.sessions, firstTry: L.facts ? L.firstTry / L.facts : 0, approx: L.facts ? L.approx / L.facts : 0, unclearPerSession: L.unclear / L.sessions, speechIssues: L.speech, unresolved: L.unresolved }))
     .sort((a, b) => b.sessions - a.sessions)
   return {
     sessions: n,
@@ -341,6 +370,7 @@ export function stats(all, includeSamples = true) {
     avgMinutes: minutes.length ? minutes.reduce((a, b) => a + b, 0) / minutes.length : 0,
     vouchers: sealed.filter((s) => s.voucher).length,
     perFact,
+    understanding,
     confusing,
     flagged: flagged.map((s) => ({ id: s.id, loanId: s.loanId, officer: s.officer, medianMs: medianMs(s) })),
     officers: board,
