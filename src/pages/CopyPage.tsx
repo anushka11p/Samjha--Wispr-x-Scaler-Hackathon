@@ -1,13 +1,15 @@
 /*
-  Her copy. Opened from the QR on her own phone: the five facts of her loan in her language,
-  rebuilt from the record alone, her own answers, a play button on everything, and the
-  integrity code re-checked right here on the device.
+  Her copy. Opened from the QR on her own phone: "my loan at a glance", the five facts of her
+  loan in her language rebuilt from the record alone, how each was understood, a play button on
+  everything, Sakhi's answers to common questions, and the integrity code re-checked right here.
+  The link holds numbers and results only: never a recording or a transcript.
 */
 import * as React from "react"
 import { useSearchParams } from "react-router-dom"
 import { Phone, Play, ShieldAlert, ShieldCheck } from "lucide-react"
 import { verifyWithLender, type VerifyReply } from "@/lib/sync"
-import { EXTRA } from "@/lib/ask"
+import { EXTRA, INTENTS, answerFor, type Intent } from "@/lib/ask"
+import { SAKHI } from "@/lib/sakhi"
 import { Award, BadgeCheck } from "lucide-react"
 import { decodeCopy, loanFromRecord, sealCode, verify, type SealedRecord } from "@/lib/record"
 import { PACKS } from "@/lib/i18n"
@@ -46,6 +48,7 @@ export default function CopyPage() {
   const t = terms(loanFromRecord(r))
   const fx = pack.facts(t)
   const playAll = () => void say([pack.say.copyIntro, ...FACTS.map((f) => fx[f].explain)].join(" "), r.lang)
+  const sk = SAKHI[r.lang]
 
   return (
     <div className="min-h-svh bg-paper text-forest">
@@ -89,6 +92,8 @@ export default function CopyPage() {
           <Play className="size-6 fill-cream" /> {pack.ui.listen}
         </button>
 
+        <GlanceCard r={r} />
+
         <div className="mt-6 space-y-3">
           {FACTS.map((f) => {
             const rec = r.facts.find((x) => x.f === f)
@@ -104,15 +109,23 @@ export default function CopyPage() {
                   <Play className="size-4 fill-forest" />
                 </button>
                 {rec ? (
-                  <div className="mt-2 px-2 text-[15px] text-forest/80">
-                    {pack.ui.yourAnswer}: <span className="font-semibold text-forest">“{rec.heard}”</span>
-                    {typeof rec.val === "number" ? <span className="text-forest/60"> = {rupees(rec.val)}</span> : null}
+                  <div className="mt-2 flex flex-wrap items-center gap-2 px-2 text-[15px] text-forest/80">
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-[13px] font-semibold", !rec.ok ? "bg-rose/25" : rec.g === "approx" ? "bg-haldi/35" : "bg-moss/35")}>
+                      {!rec.ok ? sk.officerWill : rec.g === "approx" ? sk.close : sk.exact}
+                    </span>
+                    {rec.ok && rec.g === "approx" && typeof rec.val === "number" ? (
+                      <span className="text-forest/70">
+                        {pack.ui.yourAnswer}: {rupees(rec.val)}
+                      </span>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
             )
           })}
         </div>
+
+        <AskSakhi r={r} />
 
         <div className="card mt-6 rounded-3xl p-4">
           <div className="flex items-center gap-2 text-[14px] font-semibold">
@@ -126,8 +139,79 @@ export default function CopyPage() {
         <div className="mt-4 text-center">
           <div className="mono text-[12px] text-forest/60">{sealCode(parsed.h)}</div>
           <div className="mt-1 text-[12px] leading-snug text-forest/55">Integrity code: the lender's record carries the same code, and changing any word of this copy changes it.</div>
+          <div className="mt-1 text-[12px] leading-snug text-forest/55">This link holds your loan's numbers and how each fact was understood. It holds no voice recording and none of the words you said.</div>
         </div>
       </div>
     </div>
+  )
+}
+
+/** "My loan at a glance": every number she agreed to, on one card, with one play button. */
+function GlanceCard({ r }: { r: SealedRecord }) {
+  const pack = PACKS[r.lang]
+  const sk = SAKHI[r.lang]
+  const t = terms(loanFromRecord(r))
+  const v = pack.v
+  const fc = t.foreclosure
+  const early = fc.pct > 0 ? `${v.before(fc.withinMonths)}: ${v.charge(fc.pct)}. ${v.after(fc.withinMonths)}: ${v.noCharge}` : `${v.anyTime}: ${v.noCharge}`
+  const rows: Array<[string, string]> = [
+    [v.loan, rupees(t.amount)],
+    [v.fee, rupees(t.processingFee)],
+    [v.inHand, rupees(t.inHand)],
+    [v.perMonth, rupees(t.emi)],
+    [v.months, String(t.months)],
+    [v.payBack, rupees(t.total)],
+    [sk.aprLabel, `${t.apr}%`],
+    [v.perLate, rupees(t.lateFee)],
+  ]
+  const play = () => void say([sk.glance, ...rows.map(([k, x]) => `${k}: ${x}`), early].join(". "), r.lang)
+  return (
+    <section className="card mt-6 rounded-3xl p-5" aria-label={sk.glance}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="display text-[22px] font-semibold leading-tight">{sk.glance}</h2>
+        <button type="button" onClick={play} className="clay clay-press grid size-10 shrink-0 place-items-center rounded-full" aria-label={pack.ui.listen}>
+          <Play className="size-4 fill-forest" />
+        </button>
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+        {rows.map(([k, x]) => (
+          <div key={k}>
+            <dt className="text-[13px] text-forest/65">{k}</dt>
+            <dd className="tabular text-[20px] font-semibold leading-tight">{x}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-[13px] leading-snug text-forest/65">
+        {sk.aprLabel}: {sk.aprMeaning}
+      </p>
+      <p className="mt-2 rounded-2xl bg-forest/[0.05] px-3 py-2 text-[14px] leading-snug">{early}</p>
+    </section>
+  )
+}
+
+/** Sakhi on her copy: the same answers as after sealing, from this loan's numbers only. */
+function AskSakhi({ r }: { r: SealedRecord }) {
+  const x = EXTRA[r.lang]
+  const t = terms(loanFromRecord(r))
+  const [ans, setAns] = React.useState<{ i: Intent; text: string } | null>(null)
+  const ask = (i: Intent) => {
+    const text = answerFor(i, r.lang, t)
+    setAns({ i, text })
+    void say(text, r.lang)
+  }
+  return (
+    <section className="card mt-6 rounded-3xl p-4">
+      <div className="text-[18px] font-semibold">
+        {SAKHI[r.lang].name}: {x.askTitle}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {INTENTS.map((i) => (
+          <button key={i} type="button" onClick={() => ask(i)} className={cn("clay-press rounded-full px-3 py-1.5 text-[13px] font-medium", ans?.i === i ? "clay-tone bg-forest text-cream" : "clay")}>
+            {x.chips[i]}
+          </button>
+        ))}
+      </div>
+      {ans ? <p className="mt-3 rounded-2xl bg-forest/[0.06] p-3 text-[15px] leading-snug">{ans.text}</p> : null}
+    </section>
   )
 }

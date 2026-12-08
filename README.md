@@ -11,6 +11,54 @@ RBI mandates that the KFS be provided in a language understood by the borrower. 
 
 > **Try it:** put your Sarvam AI key in `.env` ([Run it](#run-it)), run `docker compose up`, then open **http://localhost:8080** in **Chrome** and allow the microphone. The officer screen takes any loan: type its numbers or hold the mic and read it out (*“तीस हज़ार का लोन, छह सौ फीस, बारह महीने…”*). Then answer the way people actually talk: *“ढाई सौ”*, *“two fifty”*, *“दोनशे पन्नास”*, *“இருநூற்று ஐம்பது”* all become ₹250.
 
+### Sakhi: the competition-ready update
+Samjha is the product. **Sakhi** (सखी, "a trusted friend") is the voice the borrower hears. The concept is unchanged; this update makes it fairer and more honest. Our principle: **we assess financial understanding, not mathematical ability or memory.**
+
+What is implemented and tested (`npm test`, 303 tests):
+- **Four answer grades**, decided by fixed rules per field, never one tolerance for everything ([`src/lib/grade.ts`](src/lib/grade.ts)):
+  - *exact*: what the KFS says (within half a rupee);
+  - *approximate*: close enough to show understanding. For example, ₹1,500 for a ₹1,508 fee is approximate, but ₹1,200 is not. Sakhi always says the exact amount back, and approximate is stored as approximate, never as exact;
+  - *incorrect*: a different amount, or one closer to something she might be confusing it with (the loan amount when asked what reaches her hand);
+  - *ambiguous*: nothing clear was heard. She is asked again, and it never counts against her.
+- **Assisted numeracy** ([`src/lib/numeracy.ts`](src/lib/numeracy.ts)): Sakhi does the sums out loud. ₹2,000 × 15 becomes three groups of five months, ₹10,000 each, with a small visual. The late fee is asked for one instalment and explained as repeated addition. Every step is computed from the KFS.
+- **Explain all five, check, then fill only the gaps**: a wrong answer gets a different explanation (the total added up in groups) and one more question. A second miss, or her tapping **Ask the officer**, notes the fact for the officer. The session is then marked as needing review and never as completed. Each round has two tries, so there is no endless loop. **Give me an example** works on every card and question, by voice too ("उदाहरण", "உதாரணம்", "ఉదాహరణ"…).
+- **Clearer consent**: why her voice is used, who can see her answers, that "no" is fine and changes nothing, her language, and a "Recording / Not recording" indicator for the whole session. When she answered is recorded.
+- **"My loan at a glance"** on her QR copy: amount, fee, in hand, instalment, months, total, yearly cost (APR) with a plain meaning, late fee, the early-payoff rule, one play button, Ask Sakhi, and an Exact / Close / Officer will explain badge per fact.
+- **Record v3**: session id, a KFS fingerprint (SHA-256), consent and its time, whether each fact was disclosed, its grade, unclear answers and whether the officer helped. **The QR copy no longer carries any transcript.** Older v2 copies still verify, and lender HMAC signing is unchanged.
+- **Four things tracked separately**: understanding (grades), recall (first try), speech-recognition reliability (answers that couldn't be made out), and disclosure (facts shown).
+- **Dashboard**:
+  - completed, needing help, incomplete (stopped partway), unresolved gaps and speech-issue sessions;
+  - fact by fact: first try, approximate, clarified, needs officer;
+  - a per-language table, where speech issues are labelled as the recogniser's, not the borrower's;
+  - **officer coaching** instead of a leaderboard: no score or rank, and "explain better" names each officer's hardest fact;
+  - session rows showing consent, language, disclosure, grades, unresolved facts and QR status;
+  - an extended CSV. Set `DASHBOARD_KEY` on the server and the dashboard, lookup and CSV require it.
+- **Reliability**:
+  - interrupted sessions are sent as *incomplete*;
+  - the same session id is stored once;
+  - a failed send waits in the outbox and is never duplicated;
+  - the server keeps only numbers and flags, never her words.
+- **Roadmap, not a feature**: the landing page now has "The Future of Sakhi: Beyond Languages, Towards Dialects" (Mysuru and Karavali Kannada, Ahirani, Marwari, Malvi, Kumaoni and others). **No dialect is supported yet.**
+
+Not done, or needs people rather than code:
+- Sakhi's new lines in the ten Indian languages are machine-drafted. **They need review by native speakers** before any borrower hears them.
+- The tolerances (2% for most amounts, 4% for the late fee, half the fee for money in hand, 0.5 points for APR) are our design choices. They have not been validated with borrowers.
+- Session time is a design target of 3–5 minutes. We haven't measured it with real borrowers.
+- The 3–5 minute target never skips a disclosure. All five are always explained.
+- The officer still sees her transcribed words on the phone during the hand-back (with her consent). Only the QR copy and the server dropped them.
+
+### Business model (for the pitch; hypotheses, not market rates)
+- **Who pays**: the lender. **Who uses it**: the borrower, never charged. First NBFCs and MFIs, then small finance banks and retail lenders.
+- **Pricing we'd test in pilots**: ₹2–4 lakh a year for a branch plan, ₹5–10 lakh for a network, custom enterprise pricing, or ₹5–15 per session. Plus onboarding, integrations, and analytics or language packages.
+- **Go to market**: a paid pilot at a few branches of one lender, compared with similar branches.
+- **What we'd measure**:
+  - facts understood;
+  - recall after 30 days;
+  - complaints about charges;
+  - session time;
+  - how often the officer is needed.
+- Samjha produces a record that supports a lender's compliance process. It does not guarantee compliance.
+
 ### New for the finale
 - **A natural Indian voice.** Samjha speaks with Sarvam AI's Bulbul voices (Priya by default, five more to choose from) and understands her answers with Sarvam's Saaras speech recognition. The key stays on Samjha's own server; every sentence is cached, so explaining the same loan again costs nothing. If the key is missing or runs out, it still starts: it says "key not set" and falls back to the phone's voice and Chrome's recogniser.
 - **Tested on 72 spoken answers, not assumed.** Four Sarvam voices said 18 borrower answers in Hindi, Marathi, Tamil and English, and each went through the app's real hearing path. Three findings changed the code:
@@ -19,9 +67,9 @@ RBI mandates that the KFS be provided in a language understood by the borrower. 
   - The grammar learned what the recogniser actually writes: Tamil joined numbers (ஐம்பதாயிரம், நாற்பத்தேழாயிரத்து), spoken forms (ரெண்டு, எழுநூற்றி), Marathi spellings (अडिशे), and "साढ़े 47,000".
   Result: 67 of 72 answers read right (was 59). The other 5 come back as no number (she's asked again) or a wrong one (she's asked "did you say…?"), so a mishearing is never marked against her. Priya became the default voice because her numbers came through clearest in all three Indian languages.
 - **Records signed by the lender.** Every finished session is stored on the server and signed with the lender's secret (HMAC-SHA256). Her QR copy checks that signature: "stamped and signed by Dhara Gramin Finance". Offline sessions wait on the phone and are sent when it's back online.
-- **A lender dashboard** (`/#/lender`): which fees borrowers understand least, first-try success per fact, an officer leaderboard, a coaching check that flags instant, perfect answers, a dispute shield (type a loan ID, see exactly what she said back) and CSV export. It opens with 36 sample sessions, clearly marked, that can be deleted in one click.
-- **Rewards that don't break RBI rules.** She gets a "समझदार" badge and a ₹20 mobile recharge from the lender's customer-education budget, never linked to borrowing more. The officer gets a score for borrowers who truly understood, recognition on the leaderboard, and the dispute shield when a complaint comes.
-- **Ask Samjha.** After the five facts she can ask out loud: what if I miss a payment, can I repay early, what does it cost in total, why was a fee taken, where do I complain. Answered only from her own loan's numbers, by fixed rules, so it can't invent terms.
+- **A lender dashboard** (`/#/lender`): which fees borrowers understand least, first-try success per fact, officer coaching, a check that flags instant, perfect answers, a dispute shield (type a loan ID, see how each fact was understood) and CSV export. It opens with 36 sample sessions, clearly marked, that can be deleted in one click.
+- **Rewards that don't break RBI rules.** She gets a "समझदार" badge and a ₹20 mobile recharge from the lender's customer-education budget, never linked to borrowing more. The officer gets coaching on the facts their borrowers find hardest, and the dispute shield when a complaint comes.
+- **Ask Sakhi.** After the five facts she can ask out loud: what if I miss a payment, can I repay early, what does it cost in total, why was a fee taken, where do I complain. Answered only from her own loan's numbers, by fixed rules, so it can't invent terms.
 
 ---
 
@@ -35,13 +83,13 @@ In practice, for a first-time borrower (India has roughly 6 crore microfinance b
 
 On the loan officer's phone, at the moment of signing:
 
-1. **Any loan, typed or read aloud**: the officer enters her KFS (amount, fee, instalment, months, late fee, early-payoff charge and window) or holds the mic and reads it out in any of the eleven languages; the form fills itself as they speak. In-hand amount, total, cost and APR are worked out from those numbers, and every sentence Samjha says, in all four languages, is built from them.
+1. **Any loan, typed or read aloud**: the officer enters her KFS (amount, fee, instalment, months, late fee, early-payoff charge and window) or holds the mic and reads it out in any of the eleven languages; the form fills itself as they speak. In-hand amount, total, cost and APR are worked out from those numbers, and every sentence Sakhi says, in all eleven languages, is built from them.
 2. **She's asked first**: before Samjha listens, it asks her consent in her language. If she says no, she answers every question by tapping pictures instead, and nothing of her voice is kept.
 3. **Explains, out loud**: five facts from *her* KFS, one at a time, in any of eleven Indian languages and English, each with a picture (the fee taken out of the loan, a dot per instalment, the real cost highlighted, late-fee coins, the early-payoff window).
 4. **She says it back, hands-free**: after each question Samjha listens on its own; pressing the mic turns it into push-to-talk. A right answer goes straight through. A wrong-looking number is read back first (*“आपने कहा ₹500, सही है?”*), so a misheard number is never marked against her.
-5. **Checked by rules, not AI**: her words go through a deterministic grammar of Indian number words and are compared with the KFS. Wrong: a gentle re-explanation and a *fresh* question (2 late instalments become 3; a payoff month before the window becomes one after it), up to three tries.
-6. **On record, and hers**: when all five are right, the record (the loan's numbers, her consent, her exact words, tries, timing, how she answered) gets a SHA-256 integrity code and a rubber-stamp मुहर. She scans a QR code and keeps a copy that replays in her language, rebuilt from the record alone, with the code re-checked on her phone.
-7. **Officer hand-back**: if a fact still isn't understood after three tries, the officer is told exactly which one, explains it in person, and she's asked only those again. Nothing is recorded as understood until all five are said back.
+5. **Checked by rules, not AI**: her words go through a deterministic grammar of Indian number words and are graded against the KFS as exact, approximate, incorrect or ambiguous. Wrong: a different explanation, with the sums done for her, and a *fresh* question (a payoff month before the window becomes one after it). Two tries a round.
+6. **On record, and hers**: when all five are understood, the record (the loan's numbers and KFS fingerprint, her consent and when, each fact's grade, tries, how she answered; no transcript) gets a SHA-256 integrity code and a rubber-stamp मुहर. She scans a QR code and keeps a copy that replays in her language, rebuilt from the record alone, with the code re-checked on her phone.
+7. **Officer hand-back**: if a fact still isn't understood after two tries, or she asks for the officer, the officer is told exactly which one, explains it in person, and she's asked only those again. Nothing is recorded as understood until all five are said back.
 
 ### Rules it never breaks
 - No listening without her yes.
@@ -49,11 +97,13 @@ On the loan officer's phone, at the moment of signing:
 - *“समझ नहीं आया”* / *“I didn't understand”* means **explain again**, not a wrong answer.
 - Questions are re-drawn every session and after every miss, so nobody can coach her to recite answers.
 - No model decides whether she understood. The same words always give the same verdict.
+- Close is understood, but the exact KFS figure is always what she hears and sees. An approximate answer never replaces a contractual number.
+- A session with an unresolved fact is never marked completed.
 
 ## Why lenders adopt it
 
 The strong party pays because it protects them; the borrower is protected as a side effect.
-- **Compliance you can show**: KFS explained in a language she understands, with her consent and her answers on record in her own voice.
+- **A record you can show**: KFS explained in a language she understands, with her consent and how each fact was understood. It supports compliance; it doesn't guarantee it.
 - **Fewer “I was never told” disputes.**
 - **Coaching shows up**: every answer is timed; suspiciously perfect, instant answers across a branch stand out.
 - **Any KFS, read aloud**: no data entry beyond reading the statement out.

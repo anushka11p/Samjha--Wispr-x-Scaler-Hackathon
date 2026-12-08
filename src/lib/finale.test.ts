@@ -6,6 +6,8 @@ import { buildRecord, canonical, type FactRecord } from "./record"
 import { canonical as serverCanonical } from "../../server/canonical.mjs"
 import { sampleSessions } from "../../server/samples.mjs"
 
+const META = { sid: "s1", kfs: "abcd", consentAt: 5, disclosed: [...FACTS] }
+
 describe("Ask Samjha: her question, in her words", () => {
   const cases: Array<[string, string]> = [
     ["अगर मैं एक किश्त नहीं दे पाई तो?", "missPayment"],
@@ -41,8 +43,10 @@ describe("the lender's server", () => {
     const facts = Object.fromEntries(
       FACTS.map((f) => [f, { fact: f, status: "passed", tries: 1, attempts: [{ q: f, heard: "x", value: 1, ok: true, via: "voice", at: 0, ms: 1000 }] }]),
     ) as unknown as Record<FactId, FactRecord>
-    const r = buildRecord("hi", 1, facts, DEMO_LOAN, { voice: true, keepAudio: false }, 2)
+    const r = buildRecord("hi", 1, facts, DEMO_LOAN, { voice: true, keepAudio: false }, META, 2)
     expect(serverCanonical(r)).toBe(canonical(r))
+    const v2 = { ...r, v: 2 as const, facts: r.facts.map((f) => ({ ...f, heard: "x" })) }
+    expect(serverCanonical(v2)).toBe(canonical(v2))
   })
 
   it("sample sessions are marked as samples", () => {
@@ -59,7 +63,26 @@ describe("the lender's server", () => {
     expect(st.flagged.length).toBeGreaterThan(0)
     expect(st.flagged.every((f: { officer: string }) => f.officer === "M. Kumari")).toBe(true)
     expect(["lateFee", "earlyPayoff"]).toContain(st.confusing.fact)
-    expect(st.officers[0].score).toBeGreaterThan(0)
+    // coaching view, not a speed race: no score to rank officers by
+    expect(st.officers[0].score).toBeUndefined()
+    expect(st.officers.every((o: { focus: string | null }) => o.focus === null || typeof o.focus === "string")).toBe(true)
+  })
+
+  it("counts completed, needing help, incomplete, unresolved gaps and speech issues separately", async () => {
+    const { stats } = await import("../../server/index.mjs")
+    const all = sampleSessions()
+    const st = stats(all)
+    expect(st.completed + st.needingHelp + st.incomplete).toBe(st.sessions)
+    expect(st.incomplete).toBeGreaterThan(0)
+    expect(st.needingHelp).toBeGreaterThan(0)
+    expect(st.unresolvedGaps).toBeGreaterThanOrEqual(st.needingHelp)
+    // a session with an unresolved fact is never counted as completed
+    for (const r of st.recent) if (r.open > 0) expect(r.outcome).not.toBe("sealed")
+    // per-language table includes the South Indian languages, with speech counted apart
+    const langs = st.languages.map((l: { lang: string }) => l.lang)
+    expect(langs).toEqual(expect.arrayContaining(["te", "kn", "ta"]))
+    for (const l of st.languages) expect(l.speechIssues).toBeLessThanOrEqual(l.sessions)
+    expect(st.perFact.every((p: { approx: number }) => p.approx >= 0 && p.approx <= 1)).toBe(true)
   })
 })
 

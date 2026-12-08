@@ -6,8 +6,10 @@ const OFFICERS = [
   ["S. Patil", "Baramati"],
   ["M. Kumari", "Deoria"],
   ["K. Raman", "Madurai"],
+  ["P. Reddy", "Warangal"],
+  ["G. Hegde", "Mysuru"],
 ]
-const LANGS = { "R. Yadav": "hi", "S. Patil": "mr", "M. Kumari": "hi", "K. Raman": "ta" }
+const LANGS = { "R. Yadav": "hi", "S. Patil": "mr", "M. Kumari": "hi", "K. Raman": "ta", "P. Reddy": "te", "G. Hegde": "kn" }
 // how often each fact is understood on the first try, from easiest to hardest
 const FIRST_TRY = { inHand: 0.88, monthly: 0.9, total: 0.71, lateFee: 0.56, earlyPayoff: 0.64 }
 
@@ -28,15 +30,21 @@ export function sampleSessions(count = 36) {
   const out = []
   for (let i = 0; i < count; i++) {
     const [officer, branch] = OFFICERS[i % OFFICERS.length]
-    const coached = officer === "M. Kumari" && i % 3 === 0 // a pattern the dashboard should catch
-    const facts = Object.entries(FIRST_TRY).map(([f, p]) => {
+    const coached = officer === "M. Kumari" && i % 12 === 2 // a pattern the dashboard should catch
+    // one in twelve sessions stops partway (a call, a crowd at the branch): only some facts reached
+    const stopped = !coached && i % 12 === 7
+    const facts = Object.entries(FIRST_TRY).map(([f, p], k) => {
+      if (stopped && k >= 3) return { f, tries: 0, firstTry: false, passed: false, grade: null, grades: [], disclosed: k < 4, unclear: 0, askedOfficer: false, helped: false, ms: [], via: [] }
       const first = coached ? true : r() < p
-      const tries = first ? 1 : r() < 0.75 ? 2 : 3
-      const passed = first || tries < 3 || r() < 0.4
+      const tries = first ? 1 : 2
+      const passed = first || r() < 0.8
+      const approx = passed && f !== "earlyPayoff" && !coached && r() < 0.18
+      const grades = [...Array(tries - 1).fill("incorrect"), passed ? (approx ? "approx" : "exact") : "incorrect"]
       const ms = Array.from({ length: tries }, () => (coached ? 700 + r() * 500 : 2600 + r() * 6000))
-      return { f, tries, firstTry: first, passed, ms: ms.map(Math.round), via: [r() < 0.9 ? "voice" : "picture"] }
+      const unclear = coached ? 0 : r() < 0.12 ? 1 + Math.floor(r() * 2) : 0
+      return { f, tries, firstTry: first, passed, grade: passed ? (approx ? "approx" : "exact") : null, grades, disclosed: true, unclear, askedOfficer: !passed && r() < 0.3, helped: false, ms: ms.map(Math.round), via: [r() < 0.9 ? "voice" : "picture"] }
     })
-    const outcome = facts.every((f) => f.passed) ? "sealed" : "handback"
+    const outcome = stopped ? "incomplete" : facts.every((f) => f.passed) ? "sealed" : "handback"
     const started = now - Math.round((i * 9.3 + r() * 6) * 3600 * 1000)
     const minutes = coached ? 2.1 + r() : 3.6 + r() * 2.4
     out.push({
@@ -49,6 +57,10 @@ export function sampleSessions(count = 36) {
       lang: LANGS[officer],
       voice: "sarvam",
       consentVoice: r() < 0.94,
+      keepAudio: r() < 0.6,
+      consentAt: new Date(started + 20000).toISOString(),
+      kfs: "sample",
+      needsReview: outcome !== "sealed",
       outcome,
       started,
       ended: started + Math.round(minutes * 60000),

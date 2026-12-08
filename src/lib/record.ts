@@ -9,6 +9,7 @@
 */
 import { FACTS, firstNameOf, type FactId, type Loan } from "./kfs"
 import type { Lang } from "./numbers"
+import type { Grade } from "./grade"
 
 export type Via = "voice" | "picture" | "typed"
 
@@ -20,9 +21,22 @@ export type Attempt = {
   via: Via
   at: number // ms since session start
   ms: number // how long she took to answer
+  /** exact / approx / incorrect / ambiguous: approximate is never stored as exact */
+  grade?: Grade
 }
 
-export type FactRecord = { fact: FactId; status: "pending" | "passed" | "help"; tries: number; attempts: Attempt[] }
+export type FactRecord = {
+  fact: FactId
+  status: "pending" | "passed" | "help"
+  tries: number
+  attempts: Attempt[]
+  /** times the answer couldn't be made out (speech, not her understanding) */
+  unclear?: number
+  /** she asked for the officer herself */
+  askedOfficer?: boolean
+  /** the officer explained this one in person before she said it back */
+  helped?: boolean
+}
 
 /** The Key Facts Statement as it was explained to her: enough to rebuild every sentence. */
 export type LoanSnapshot = {
@@ -41,16 +55,44 @@ export type LoanSnapshot = {
 
 export type Consent = { voice: boolean; keepAudio: boolean }
 
+/**
+  One fact in the sealed record. v3 keeps no transcript: what she said stays on the lender's
+  server (and only with her consent), never in the QR code.
+*/
+export type SealedFact = {
+  f: FactId
+  ok: 0 | 1
+  /** tries it took */
+  n: number
+  /** v2 only: the recogniser's words */
+  heard?: string
+  val: number | boolean | null
+  via: Via
+  /** v3: how close her accepted answer was */
+  g?: "exact" | "approx"
+  /** v3: the explanation was shown to her (1) */
+  d?: 0 | 1
+  /** v3: answers that couldn't be made out */
+  u?: number
+  /** v3: the officer explained it in person first (1) */
+  h?: 0 | 1
+}
+
 export type SealedRecord = {
-  v: 2
+  v: 2 | 3
+  /** v3: the session this record came from */
+  sid?: string
   loan: LoanSnapshot
+  /** v3: fingerprint of the Key Facts Statement that was explained (first 16 hex of its SHA-256) */
+  kfs?: string
   /** first name only: her copy travels in a QR code */
   borrower: string
   lang: Lang
-  consent: { voice: 0 | 1; keepAudio: 0 | 1 }
+  /** at (v3): when she answered the consent question, epoch ms */
+  consent: { voice: 0 | 1; keepAudio: 0 | 1; at?: number }
   started: number // epoch ms
   sealed: number
-  facts: Array<{ f: FactId; ok: 0 | 1; n: number; heard: string; val: number | boolean | null; via: Via }>
+  facts: SealedFact[]
 }
 
 function hex(buf: ArrayBuffer) {
@@ -63,9 +105,28 @@ export async function sha256(text: string) {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))
 }
 
+const loanArr = (l: LoanSnapshot) => [l.id, l.lender, l.product, l.amount, l.fee, l.months, l.emi, l.late, l.fcPct, l.fcWithin, l.grievance]
+
+/** The Key Facts Statement alone, canonical, for its fingerprint. */
+export const canonicalLoan = (l: LoanSnapshot) => JSON.stringify(loanArr(l))
+export const kfsFingerprint = async (l: LoanSnapshot) => (await sha256(canonicalLoan(l))).slice(0, 16)
+
 /** Canonical JSON (fixed order) so the same record always gives the same code. */
 export function canonical(r: SealedRecord) {
   const l = r.loan
+  if (r.v === 3)
+    return JSON.stringify([
+      3,
+      r.sid ?? "",
+      loanArr(l),
+      r.kfs ?? "",
+      r.borrower,
+      r.lang,
+      [r.consent.voice, r.consent.keepAudio, r.consent.at ?? 0],
+      r.started,
+      r.sealed,
+      r.facts.map((f) => [f.f, f.ok, f.n, f.g ?? "", f.d ?? 0, f.u ?? 0, f.h ?? 0, f.val, f.via]),
+    ])
   return JSON.stringify([
     r.v,
     [l.id, l.lender, l.product, l.amount, l.fee, l.months, l.emi, l.late, l.fcPct, l.fcWithin, l.grievance],
@@ -115,19 +176,33 @@ export function loanFromRecord(r: SealedRecord): Loan {
   }
 }
 
-export function buildRecord(lang: Lang, started: number, facts: Record<FactId, FactRecord>, loan: Loan, consent: Consent, sealed = Date.now()): SealedRecord {
+export type RecordMeta = { sid: string; kfs: string; consentAt: number | null; disclosed: FactId[] }
+
+export function buildRecord(lang: Lang, started: number, facts: Record<FactId, FactRecord>, loan: Loan, consent: Consent, meta: RecordMeta, sealed = Date.now()): SealedRecord {
   return {
-    v: 2,
+    v: 3,
+    sid: meta.sid,
     loan: snapshot(loan),
+    kfs: meta.kfs,
     borrower: firstNameOf(loan.borrower.name),
     lang,
-    consent: { voice: consent.voice ? 1 : 0, keepAudio: consent.keepAudio ? 1 : 0 },
+    consent: { voice: consent.voice ? 1 : 0, keepAudio: consent.keepAudio ? 1 : 0, at: meta.consentAt ?? 0 },
     started,
     sealed,
-    facts: FACTS.map((f) => {
+    facts: FACTS.map((f): SealedFact => {
       const rec = facts[f]
       const last = [...rec.attempts].reverse().find((a) => a.ok) ?? rec.attempts[rec.attempts.length - 1]
-      return { f, ok: rec.status === "passed" ? 1 : 0, n: rec.tries, heard: last?.heard ?? "", val: last?.value ?? null, via: last?.via ?? "voice" }
+      return {
+        f,
+        ok: rec.status === "passed" ? 1 : 0,
+        n: rec.tries,
+        g: last?.ok ? (last.grade === "approx" ? "approx" : "exact") : undefined,
+        d: meta.disclosed.includes(f) ? 1 : 0,
+        u: rec.unclear ?? 0,
+        h: rec.helped ? 1 : 0,
+        val: last?.value ?? null,
+        via: last?.via ?? "voice",
+      }
     }),
   }
 }
@@ -144,7 +219,7 @@ export function encodeCopy(r: SealedRecord, hash: string) {
 export function decodeCopy(data: string): { r: SealedRecord; h: string } | null {
   try {
     const o = JSON.parse(unb64url(data))
-    return o && o.r && o.r.v === 2 && o.r.loan && Array.isArray(o.r.facts) && typeof o.h === "string" ? o : null
+    return o && o.r && (o.r.v === 2 || o.r.v === 3) && o.r.loan && Array.isArray(o.r.facts) && typeof o.h === "string" ? o : null
   } catch {
     return null
   }

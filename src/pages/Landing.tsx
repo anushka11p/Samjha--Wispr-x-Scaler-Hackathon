@@ -11,7 +11,7 @@ import { Buti, ButiStrip, Eyebrow, KolamField, Stamp } from "@/components/app/in
 import { PhoneFrame } from "./AppPage"
 import { pickAnswer, type Lang } from "@/lib/numbers"
 import { DEMO_LOAN, FACTS, terms, type FactId } from "@/lib/kfs"
-import { buildRecord, canonical, copyUrl, encodeCopy, sha256, type FactRecord } from "@/lib/record"
+import { buildRecord, canonical, copyUrl, encodeCopy, kfsFingerprint, sha256, snapshot, type FactRecord } from "@/lib/record"
 import { cn, rupees } from "@/lib/utils"
 
 const GITHUB = "https://github.com/anushka11p/Samjha--Wispr-x-Scaler-Hackathon"
@@ -48,15 +48,16 @@ async function sampleCopyUrl() {
   const now = Date.now()
   const said: Record<FactId, [string, number | boolean, number]> = {
     inHand: ["उनतीस हज़ार चार सौ", 29400, 1],
-    monthly: ["अट्ठाईस सौ साठ", 2860, 1],
+    monthly: ["अट्ठाईस सौ पचास", 2850, 1],
     total: ["चौंतीस हज़ार तीन सौ बीस", 34320, 2],
-    lateFee: ["पांच सौ रुपये", 500, 1],
+    lateFee: ["ढाई सौ रुपये", 250, 1],
     earlyPayoff: ["हाँ, लगेगा", true, 1],
   }
   const facts = Object.fromEntries(
-    FACTS.map((f) => [f, { fact: f, status: "passed", tries: said[f][2], attempts: [{ q: f, heard: said[f][0], value: said[f][1], ok: true, via: "voice", at: 0, ms: 2400 }] }]),
+    FACTS.map((f) => [f, { fact: f, status: "passed", tries: said[f][2], attempts: [{ q: f, heard: said[f][0], value: said[f][1], ok: true, grade: f === "monthly" ? "approx" : "exact", via: "voice", at: 0, ms: 2400 }] }]),
   ) as unknown as Record<FactId, FactRecord>
-  const r = buildRecord("hi", now - 6 * 60 * 1000, facts, DEMO_LOAN, { voice: true, keepAudio: false }, now)
+  const kfs = await kfsFingerprint(snapshot(DEMO_LOAN))
+  const r = buildRecord("hi", now - 6 * 60 * 1000, facts, DEMO_LOAN, { voice: true, keepAudio: false }, { sid: "sample", kfs, consentAt: now - 6 * 60 * 1000, disclosed: [...FACTS] }, now)
   return copyUrl(encodeCopy(r, await sha256(canonical(r))))
 }
 
@@ -241,7 +242,10 @@ export default function Landing() {
           <Eyebrow hi="पाँच बातें" />
           <h2 className="h-section mt-4">Five facts she says back before she signs.</h2>
           <p className="mt-6 text-[17px] leading-relaxed text-forest/75">
-            What she gets, what she pays each month and in total, what paying late costs, and what paying early costs. Any loan works: the officer types or reads out its Key Facts Statement, and every sentence, in all eleven languages, is built from those numbers.
+            What she gets, what she pays each month and in total, what paying late costs, and what paying early costs. Sakhi, the voice of Samjha, explains them in her language. Any loan works: the officer types or reads out its Key Facts Statement, and every sentence, in all eleven languages, is built from those numbers.
+          </p>
+          <p className="mt-4 text-[17px] leading-relaxed text-forest/75">
+            We assess financial understanding, not mathematical ability or memory. An answer close to the exact amount counts as understood, and Sakhi says the exact figure back. When a sum is involved, she does the adding out loud: ₹2,000 for 15 months becomes three groups of five months, ₹10,000 each.
           </p>
         </motion.div>
         <div className="flex flex-col gap-2">
@@ -259,6 +263,55 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* ---------------- future: dialects ---------------- */}
+      <section id="dialects" className="mx-auto max-w-6xl scroll-mt-20 px-5 pb-24">
+        <div className="card rounded-[32px] p-8 sm:p-12">
+          <motion.div {...up} className="max-w-3xl">
+            <Eyebrow hi="आगे की राह" />
+            <h2 className="h-section mt-4">The Future of Sakhi: Beyond Languages, Towards Dialects</h2>
+            <p className="mt-5 text-[17px] leading-relaxed text-forest/75">
+              Today Sakhi speaks eleven Indian languages. But a borrower in Mysuru and one in coastal Karnataka both speak Kannada, and say their numbers differently. This is future work: none of the dialects below is supported yet.
+            </p>
+          </motion.div>
+          <div className="mt-10 grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
+            <motion.div {...up}>
+              <h3 className="text-[19px] font-semibold tracking-[-0.01em]">Dialects we want to reach</h3>
+              <ul className="mt-4 flex flex-wrap gap-2">
+                {["Mysuru Kannada", "Karavali Kannada", "Ahirani", "Marwari", "Malvi", "Kumaoni (Kumaiya)", "Bundeli", "Bhojpuri", "Awadhi", "Kongu Tamil", "Telangana Telugu"].map((d) => (
+                  <li key={d} className="rounded-full bg-forest/[0.06] px-3.5 py-1.5 text-[15px] font-medium">
+                    {d}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-4 text-[14.5px] leading-relaxed text-forest/65">Planned, not built. Each one ships only after native speakers from that region have tested it.</p>
+            </motion.div>
+            <motion.ol {...up} className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+              {[
+                ["Consented samples", "Voice samples from speakers of each dialect, collected only with clear, informed consent."],
+                ["Dialect datasets", "Number words, money phrases and loan vocabulary as people actually say them, region by region."],
+                ["Fine-tuned recognition", "Speech recognition tuned on those datasets, so a dialect's numbers are heard right."],
+                ["Pronunciation", "Sakhi's own voice adapted, so she sounds familiar rather than formal."],
+                ["Code-switching", "Dialect mixed with Hindi or English mid-sentence, the way people really talk."],
+                ["Regional number expressions", "Local ways of saying amounts, like counting in scores or quarter-and-half forms."],
+                ["Native-speaker evaluation", "Every dialect checked by native speakers before any borrower hears it."],
+                ["Privacy-protected testing", "Evaluation data kept separate, minimal and protected, never reused without consent."],
+              ].map(([t, d], i) => (
+                <li key={t} className="flex gap-3">
+                  <span className="display grid size-8 shrink-0 place-items-center rounded-full bg-forest text-[15px] font-semibold text-cream">{i + 1}</span>
+                  <span>
+                    <span className="block text-[17px] font-semibold">{t}</span>
+                    <span className="mt-0.5 block text-[15px] leading-relaxed text-forest/72">{d}</span>
+                  </span>
+                </li>
+              ))}
+            </motion.ol>
+          </div>
+          <motion.p {...up} className="display mt-12 max-w-3xl text-[clamp(22px,2.4vw,30px)] font-semibold leading-snug">
+            Our long-term goal is simple: borrowers should not have to change the way they speak to understand the financial decisions they make.
+          </motion.p>
+        </div>
+      </section>
+
       <ButiStrip />
 
       {/* ---------------- how it works ---------------- */}
@@ -270,9 +323,9 @@ export default function Landing() {
           </motion.h2>
           <div className="mt-14 grid gap-x-8 gap-y-10 md:grid-cols-2 lg:grid-cols-4">
             {[
-              ["She's asked first", "Samjha asks, in her language, before it listens. If she says no, she answers by tapping pictures instead."],
-              ["It explains, out loud", "The five facts from her Key Facts Statement, one at a time, each with a simple picture. Hands-free: it listens after it speaks."],
-              ["She says it back", "In her own words. Wrong? It explains again, gently, and asks a fresh question. Up to three tries, then the officer explains in person."],
+              ["She's asked first", "Sakhi says why she listens, who sees the answers, and that no is fine. If she says no, she answers by tapping pictures instead."],
+              ["Sakhi explains, out loud", "All five facts from her Key Facts Statement first, one at a time, each with a simple picture. She can ask for an example at any point."],
+              ["She says it back", "In her own words. Close counts. Wrong? Sakhi explains it another way, with the sums done for her. A second miss, or a tap on “ask the officer”, goes to the officer in person."],
               ["On record, and hers", "All five said back: the record gets an integrity code, and she scans a QR to keep a copy that replays in her language."],
             ].map(([t, d], i) => (
               <motion.div key={t} {...up} transition={{ ...up.transition, delay: i * 0.08 }} className="border-t-2 border-forest pt-5">
@@ -338,9 +391,9 @@ export default function Landing() {
           </motion.div>
           <div className="mt-12 grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
             {[
-              ["Compliance you can show", "KFS explained in her language, with her consent and her answers on record, in her own voice."],
+              ["A record you can show", "Each Key Facts Statement explained in her language, with her consent, the time, and how each fact was understood. It supports your compliance process; it doesn't replace it."],
               ["Fewer “I was never told”", "Fee disputes are settled by a record both sides heard."],
-              ["Coaching shows up", "Every answer is timed. Instant, perfect answers across a branch stand out."],
+              ["Coaching, not a race", "Which facts each officer's borrowers find hardest, so training goes where it helps. Instant, perfect answers across a branch stand out."],
               ["Any KFS, read aloud", "The officer reads the Key Facts Statement out and the form fills itself, in any of Samjha's eleven languages, from Hindi and Tamil to Bengali, Malayalam and Odia."],
               ["About five minutes", "Five facts, one phone, at the moment of signing. No new hardware, nothing to install."],
               ["Works when voice doesn't", "Brave, a blocked mic, a noisy branch, or a borrower who'd rather not speak: pictures and the officer take over."],
@@ -354,6 +407,44 @@ export default function Landing() {
               </motion.div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* ---------------- business model ---------------- */}
+      <section id="model" className="scroll-mt-20">
+        <div className="mx-auto max-w-6xl px-5 pb-24">
+          <motion.div {...up} className="max-w-3xl">
+            <Eyebrow hi="बिज़नेस मॉडल" />
+            <h2 className="h-section mt-4">The lender pays. The borrower never does.</h2>
+            <p className="mt-5 text-[17px] leading-relaxed text-forest/72">
+              B2B software for NBFCs and microfinance institutions first, then small finance banks and retail lenders. The prices below are our working hypotheses for pilots, not market rates or signed deals.
+            </p>
+          </motion.div>
+          <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              ["₹2–4 lakh / yr", "Branch plan", "A small lender or a few branches: the app, the dashboard, all eleven languages."],
+              ["₹5–10 lakh / yr", "Network plan", "Many branches: analytics by branch and language, officer coaching, CSV audit exports."],
+              ["₹5–15 / session", "Per session", "Pay as you go, for pilots and seasonal lending."],
+              ["Custom", "Enterprise", "Integration with the loan system, data residency, new language and dialect packs."],
+            ].map(([p, t, d]) => (
+              <motion.div key={t} {...up} className="card rounded-[24px] p-5">
+                <div className="display tabular text-[28px] font-semibold leading-none">{p}</div>
+                <div className="mt-3 text-[17px] font-semibold">{t}</div>
+                <p className="mt-1.5 text-[15px] leading-relaxed text-forest/72">{d}</p>
+              </motion.div>
+            ))}
+          </div>
+          <motion.div {...up} className="mt-8 grid gap-x-10 gap-y-4 text-[15.5px] leading-relaxed text-forest/75 md:grid-cols-3">
+            <p>
+              <b className="text-forest">Also paid:</b> onboarding and officer training, integrations with the lender's loan software, and extra analytics or language packages.
+            </p>
+            <p>
+              <b className="text-forest">How we'd start:</b> a paid pilot at a few branches of one lender, compared with similar branches that don't use Samjha.
+            </p>
+            <p>
+              <b className="text-forest">What we'd measure:</b> facts understood, recall 30 days later, complaints about charges, session time, and how often borrowers need the officer.
+            </p>
+          </motion.div>
         </div>
       </section>
 

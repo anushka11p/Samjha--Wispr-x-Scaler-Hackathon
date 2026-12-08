@@ -48,7 +48,13 @@ export function yesNo(text: string): boolean | null {
   return null
 }
 
-export type Command = "repeat" | "next" | "notUnderstood" | "switchLang"
+export type Command = "repeat" | "next" | "notUnderstood" | "switchLang" | "example"
+
+/** "Give me an example" */
+const EXAMPLE = [
+  "उदाहरण", "मिसाल", "example", "udaharan", "udaharan do", "உதாரணம்", "எடுத்துக்காட்டு", "ಉದಾಹರಣೆ",
+  "উদাহরণ", "ఉదాహరణ", "ઉદાહરણ", "ਉਦਾਹਰਣ", "ਮਿਸਾਲ", "ഉദാഹരണം", "ଉଦାହରଣ",
+]
 
 const NOT_UNDERSTOOD = [
   "समझ नहीं", "नहीं समझ", "समझ में नहीं", "समझा नहीं", "समझी नहीं", "समजलं नाही", "समजले नाही", "कळलं नाही", "कळले नाही",
@@ -87,6 +93,7 @@ export function command(text: string): { cmd: Command; lang?: Lang } | null {
   if (w.length <= 6) {
     for (const [lang, names] of LANGS) if (hasPart(text, names)) return { cmd: "switchLang", lang }
   }
+  if (hasPart(text, EXAMPLE)) return { cmd: "example" }
   if (hasPart(text, NOT_UNDERSTOOD) || saysDontKnow(text)) return { cmd: "notUnderstood" }
   if (has(text, REPEAT) || hasPart(text, ["फिर से", "மறுபடி"])) return { cmd: "repeat" }
   if (has(text, NEXT)) return { cmd: "next" }

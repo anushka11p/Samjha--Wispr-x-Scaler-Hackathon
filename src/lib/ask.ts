@@ -1,5 +1,5 @@
 /*
-  "Ask Samjha": after the five facts she can ask a question out loud. Five questions only, matched
+  "Ask Sakhi": after the five facts she can ask a question out loud. Five questions only, matched
   by fixed word lists, and answered ONLY from her own Key Facts Statement. No AI writes these
   answers, so Samjha can never invent a term or promise something the loan doesn't say.
 */

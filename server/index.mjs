@@ -172,10 +172,8 @@ async function stt(req, res, url) {
 // ---------------------------------------------------------------- sessions, signing, rewards
 const voucher = (seed) => "RC20-" + sha256(seed + SIGN_KEY).slice(0, 8).toUpperCase().replace(/(.{4})/, "$1-")
 
-async function addSession(req, res) {
-  const s = await readJson(req)
-  if (!s || typeof s !== "object" || !s.id || !s.loanId) return json(res, 400, { error: "bad_session" })
-  const out = { id: String(s.id), signed: false }
+/** A session as the server keeps it: known fields only, no transcript. Exported for tests. */
+export function normalizeSession(s) {
   const entry = {
     id: String(s.id),
     loanId: String(s.loanId),
@@ -186,15 +184,33 @@ async function addSession(req, res) {
     lang: String(s.lang || ""),
     voice: String(s.voice || "browser"),
     consentVoice: !!s.consentVoice,
-    outcome: s.outcome === "sealed" ? "sealed" : "handback",
+    keepAudio: !!s.keepAudio,
+    consentAt: typeof s.consentAt === "string" ? s.consentAt.slice(0, 30) : null,
+    kfs: typeof s.kfs === "string" ? s.kfs.slice(0, 64) : "",
+    // sealed: all five said back. handback: the officer has facts to explain. incomplete: stopped partway
+    outcome: s.outcome === "sealed" ? "sealed" : s.outcome === "incomplete" ? "incomplete" : "handback",
     started: Number(s.started) || Date.now(),
     ended: Number(s.ended) || Date.now(),
-    facts: Array.isArray(s.facts) ? s.facts.slice(0, 5) : [],
+    facts: Array.isArray(s.facts) ? s.facts.slice(0, 5).map(cleanFact) : [],
     asked: Array.isArray(s.asked) ? s.asked.slice(0, 20) : [],
     received: Date.now(),
     sample: false,
   }
-  if (s.record && s.hash) {
+  // a session is never "completed" while a fact is unresolved
+  if (entry.outcome === "sealed" && entry.facts.some((f) => !f.passed)) entry.outcome = "handback"
+  entry.needsReview = entry.outcome !== "sealed"
+  return entry
+}
+
+/** The same session sent again (after the officer's help, or from the outbox) replaces the old one. */
+export const upsertSession = (list, entry) => [...list.filter((x) => x.id !== entry.id), entry]
+
+async function addSession(req, res) {
+  const s = await readJson(req)
+  if (!s || typeof s !== "object" || !s.id || !s.loanId) return json(res, 400, { error: "bad_session" })
+  const out = { id: String(s.id), signed: false }
+  const entry = normalizeSession(s)
+  if (s.record && s.hash && entry.outcome === "sealed") {
     const recomputed = sha256(canonical(s.record))
     if (recomputed !== s.hash) return json(res, 422, { error: "hash_mismatch", message: "The record does not match its code" })
     entry.record = s.record
@@ -204,8 +220,7 @@ async function addSession(req, res) {
     entry.voucher = voucher(s.hash)
     Object.assign(out, { signed: true, signature: entry.signature, signedAt: entry.signedAt, voucher: entry.voucher })
   }
-  sessions = sessions.filter((x) => x.id !== entry.id)
-  sessions.push(entry)
+  sessions = upsertSession(sessions, entry)
   save()
   json(res, 200, out)
 }
@@ -218,6 +233,27 @@ function verify(res, url) {
   json(res, 200, { found: true, valid: ok, signedAt: s.signedAt, loanId: s.loanId, lender: s.lender, officer: s.officer, voucher: s.voucher })
 }
 
+const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0)
+/** Only known fields, as numbers and flags: no transcript ever reaches the dashboard. */
+function cleanFact(f) {
+  const grades = Array.isArray(f?.grades) ? f.grades.filter((g) => ["exact", "approx", "incorrect"].includes(g)).slice(0, 10) : []
+  return {
+    f: String(f?.f || ""),
+    tries: num(f?.tries),
+    firstTry: !!f?.firstTry,
+    passed: !!f?.passed,
+    grade: f?.grade === "approx" ? "approx" : f?.grade === "exact" ? "exact" : f?.passed ? "exact" : null,
+    grades,
+    disclosed: f?.disclosed !== false,
+    unclear: num(f?.unclear),
+    askedOfficer: !!f?.askedOfficer,
+    helped: !!f?.helped,
+    ms: Array.isArray(f?.ms) ? f.ms.slice(0, 10).map(num) : [],
+    via: Array.isArray(f?.via) ? f.via.slice(0, 10).map(String) : [],
+  }
+}
+
+
 function lookup(res, url) {
   const q = (url.searchParams.get("loan") || "").trim().toLowerCase()
   if (!q) return json(res, 400, { error: "loan id needed" })
@@ -229,46 +265,79 @@ function lookup(res, url) {
 }
 
 const FACT_IDS = ["inHand", "monthly", "total", "lateFee", "earlyPayoff"]
+const unclearOf = (s) => s.facts.reduce((a, f) => a + (f.unclear || 0), 0)
+/** Speech couldn't make out her answer twice or more: a recognition problem, not hers. */
+const speechIssue = (s) => unclearOf(s) >= 2
+const gradeOf = (f) => (f.passed ? f.grade || "exact" : null)
+
 export function stats(all, includeSamples = true) {
   const list = includeSamples ? all : all.filter((s) => !s.sample)
   const n = list.length
   const sealed = list.filter((s) => s.outcome === "sealed")
+  const handback = list.filter((s) => s.outcome === "handback")
+  const incomplete = list.filter((s) => s.outcome === "incomplete")
   const minutes = list.map((s) => (s.ended - s.started) / 60000).filter((m) => m > 0 && m < 60)
   const perFact = FACT_IDS.map((f) => {
     const rows = list.map((s) => s.facts.find((x) => x.f === f)).filter(Boolean)
     const first = rows.filter((r) => r.firstTry).length
     const help = rows.filter((r) => !r.passed).length
-    return { fact: f, asked: rows.length, firstTry: rows.length ? first / rows.length : 0, needsOfficer: rows.length ? help / rows.length : 0 }
+    const approx = rows.filter((r) => gradeOf(r) === "approx").length
+    const clarified = rows.filter((r) => r.tries > 1 || r.helped || r.askedOfficer).length
+    const unclear = rows.reduce((a, r) => a + (r.unclear || 0), 0)
+    const k = rows.length || 1
+    return { fact: f, asked: rows.length, firstTry: first / k, needsOfficer: help / k, approx: approx / k, clarified: clarified / k, unclearPer: unclear / k, open: help }
   })
   const confusing = [...perFact].sort((a, b) => a.firstTry - b.firstTry)[0] || null
   const flagged = list.filter(coaching)
+  // officer coaching: what to explain better, never a speed race
   const officers = {}
   for (const s of list) {
-    const o = (officers[s.officer || "—"] ||= { officer: s.officer || "—", branch: s.branch, sessions: 0, sealed: 0, firstTry: 0, facts: 0, flags: 0, minutes: 0 })
+    const o = (officers[s.officer || "—"] ||= { officer: s.officer || "—", branch: s.branch, sessions: 0, sealed: 0, firstTry: 0, facts: 0, flags: 0, minutes: 0, gaps: {} })
     o.sessions++
     if (s.outcome === "sealed") o.sealed++
     for (const f of s.facts) {
       o.facts++
       if (f.firstTry) o.firstTry++
+      if (!f.firstTry) o.gaps[f.f] = (o.gaps[f.f] || 0) + 1
     }
     if (coaching(s)) o.flags++
     o.minutes += Math.max(0, (s.ended - s.started) / 60000)
   }
   const board = Object.values(officers)
     .map((o) => {
-      const sealedRate = o.sessions ? o.sealed / o.sessions : 0
-      const first = o.facts ? o.firstTry / o.facts : 0
-      const clean = o.sessions ? 1 - o.flags / o.sessions : 1
-      return { ...o, avgMinutes: o.sessions ? o.minutes / o.sessions : 0, score: Math.round(100 * (0.4 * sealedRate + 0.3 * first + 0.3 * clean)) }
+      const top = Object.entries(o.gaps).sort((a, b) => b[1] - a[1])[0]
+      return { ...o, avgMinutes: o.sessions ? o.minutes / o.sessions : 0, firstTryRate: o.facts ? o.firstTry / o.facts : 0, sealedRate: o.sessions ? o.sealed / o.sessions : 0, focus: top ? top[0] : null }
     })
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => a.officer.localeCompare(b.officer))
   const langs = {}
-  for (const s of list) langs[s.lang] = (langs[s.lang] || 0) + 1
+  const byLang = {}
+  for (const s of list) {
+    langs[s.lang] = (langs[s.lang] || 0) + 1
+    const L = (byLang[s.lang] ||= { lang: s.lang, sessions: 0, sealed: 0, facts: 0, firstTry: 0, unclear: 0, speech: 0, approx: 0 })
+    L.sessions++
+    if (s.outcome === "sealed") L.sealed++
+    if (speechIssue(s)) L.speech++
+    L.unclear += unclearOf(s)
+    for (const f of s.facts) {
+      L.facts++
+      if (f.firstTry) L.firstTry++
+      if (gradeOf(f) === "approx") L.approx++
+    }
+  }
+  const languages = Object.values(byLang)
+    .map((L) => ({ lang: L.lang, sessions: L.sessions, sealedRate: L.sealed / L.sessions, firstTry: L.facts ? L.firstTry / L.facts : 0, approx: L.facts ? L.approx / L.facts : 0, unclearPerSession: L.unclear / L.sessions, speechIssues: L.speech }))
+    .sort((a, b) => b.sessions - a.sessions)
   return {
     sessions: n,
     samples: all.filter((s) => s.sample).length,
     sealed: sealed.length,
     sealedRate: n ? sealed.length / n : 0,
+    // P12: the five counts the lender watches
+    completed: sealed.length,
+    needingHelp: handback.length,
+    incomplete: incomplete.length,
+    unresolvedGaps: list.filter((s) => s.outcome !== "sealed").reduce((a, s) => a + s.facts.filter((f) => !f.passed).length, 0),
+    speechIssues: list.filter(speechIssue).length,
     avgMinutes: minutes.length ? minutes.reduce((a, b) => a + b, 0) / minutes.length : 0,
     vouchers: sealed.filter((s) => s.voucher).length,
     perFact,
@@ -276,7 +345,30 @@ export function stats(all, includeSamples = true) {
     flagged: flagged.map((s) => ({ id: s.id, loanId: s.loanId, officer: s.officer, medianMs: medianMs(s) })),
     officers: board,
     langs,
-    recent: [...list].sort((a, b) => b.ended - a.ended).slice(0, 8).map((s) => ({ id: s.id, loanId: s.loanId, borrower: s.borrower, officer: s.officer, outcome: s.outcome, lang: s.lang, ended: s.ended, sample: s.sample, signed: !!s.signature })),
+    languages,
+    recent: [...list]
+      .sort((a, b) => b.ended - a.ended)
+      .slice(0, 12)
+      .map((s) => ({
+        id: s.id,
+        loanId: s.loanId,
+        borrower: s.borrower,
+        officer: s.officer,
+        outcome: s.outcome,
+        lang: s.lang,
+        ended: s.ended,
+        sample: s.sample,
+        signed: !!s.signature,
+        consent: s.consentVoice ? (s.keepAudio ? "voice+audio" : "voice") : "no voice",
+        disclosed: s.facts.filter((f) => f.disclosed !== false).length,
+        exact: s.facts.filter((f) => gradeOf(f) === "exact").length,
+        approx: s.facts.filter((f) => gradeOf(f) === "approx").length,
+        open: s.facts.filter((f) => !f.passed).length,
+        helped: s.facts.filter((f) => f.helped || f.askedOfficer).length,
+        unclear: unclearOf(s),
+        needsReview: s.outcome !== "sealed" || s.facts.some((f) => !f.passed),
+        qr: s.outcome === "sealed" && !!s.hash,
+      })),
   }
 }
 function medianMs(s) {
@@ -290,9 +382,23 @@ function coaching(s) {
 }
 
 function csv(res) {
-  const rows = [["session", "loan_id", "borrower", "officer", "branch", "language", "outcome", "minutes", "first_try_facts", "signed", "voucher", "sample"]]
+  const rows = [
+    ["session", "loan_id", "borrower", "officer", "branch", "language", "started", "outcome", "needs_review", "minutes", "consent_voice", "keep_audio", "consent_at", "kfs", "facts_disclosed", "exact", "approx", "unresolved", "officer_helped", "unclear_answers", "first_try_facts", "signed", "voucher", "sample"],
+  ]
   for (const s of sessions)
-    rows.push([s.id, s.loanId, s.borrower, s.officer, s.branch, s.lang, s.outcome, ((s.ended - s.started) / 60000).toFixed(1), s.facts.filter((f) => f.firstTry).length, s.signature ? "yes" : "no", s.voucher || "", s.sample ? "yes" : "no"])
+    rows.push([
+      s.id, s.loanId, s.borrower, s.officer, s.branch, s.lang, new Date(s.started).toISOString(), s.outcome,
+      s.outcome !== "sealed" || s.facts.some((f) => !f.passed) ? "yes" : "no",
+      ((s.ended - s.started) / 60000).toFixed(1),
+      s.consentVoice ? "yes" : "no", s.keepAudio ? "yes" : "no", s.consentAt || "", s.kfs || (s.record?.kfs ?? ""),
+      s.facts.filter((f) => f.disclosed !== false).length,
+      s.facts.filter((f) => gradeOf(f) === "exact").length,
+      s.facts.filter((f) => gradeOf(f) === "approx").length,
+      s.facts.filter((f) => !f.passed).length,
+      s.facts.filter((f) => f.helped || f.askedOfficer).length,
+      unclearOf(s),
+      s.facts.filter((f) => f.firstTry).length, s.signature ? "yes" : "no", s.voucher || "", s.sample ? "yes" : "no",
+    ])
   const body = rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n")
   res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="samjha-sessions.csv"' })
   res.end(body)
@@ -332,6 +438,20 @@ function serveStatic(req, res, url) {
 // the Android app (Capacitor) serves its pages from these; more can be added with APP_ORIGINS=a,b
 const APP_ORIGINS = new Set(["http://localhost", "https://localhost", "capacitor://localhost", ...(process.env.APP_ORIGINS || "").split(",").map((o) => o.trim()).filter(Boolean)])
 
+/**
+  The dashboard, lookup and CSV show borrowers' names and results. Set DASHBOARD_KEY and only
+  callers that send it (header x-dashboard-key, or ?key= for the CSV download) can read them.
+  Without it (the public demo) they are open, and hold only sample or demo sessions.
+*/
+const DASHBOARD_KEY = process.env.DASHBOARD_KEY || ""
+function dashboardAllowed(req, url) {
+  if (!DASHBOARD_KEY) return true
+  const given = String(req.headers["x-dashboard-key"] || url.searchParams.get("key") || "")
+  const a = Buffer.from(given)
+  const b = Buffer.from(DASHBOARD_KEY)
+  return a.length === b.length && crypto.timingSafeEqual(a, b)
+}
+
 // ---------------------------------------------------------------- routes
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost")
@@ -363,16 +483,21 @@ const server = http.createServer(async (req, res) => {
         case "GET /api/verify":
           return verify(res, url)
         case "GET /api/lookup":
+          if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
           return lookup(res, url)
         case "GET /api/stats":
+          if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
           return json(res, 200, stats(sessions, url.searchParams.get("samples") !== "0"))
         case "GET /api/export.csv":
+          if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
           return csv(res)
         case "POST /api/demo/clear-samples":
+          if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
           sessions = sessions.filter((s) => !s.sample)
           save()
           return json(res, 200, { ok: true, sessions: sessions.length })
         case "POST /api/demo/reseed":
+          if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
           sessions = [...sessions.filter((s) => !s.sample), ...sampleSessions()]
           save()
           return json(res, 200, { ok: true, sessions: sessions.length })

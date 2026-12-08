@@ -48,17 +48,17 @@ const DICTATE_LANGS: Array<[Lang, string]> = [
 ]
 /** The first screen's own words, in the agent's language. */
 const HELLO: Record<Lang, { title: string; talk: string; start: string }> = {
-  hi: { title: "नमस्ते, मैं समझा हूँ", talk: "मैं आपसे बात करूँगी", start: "शुरू करें" },
-  mr: { title: "नमस्कार, मी समझा", talk: "मी तुमच्याशी बोलेन", start: "सुरू करूया" },
-  ta: { title: "வணக்கம், நான் சம்ஜா", talk: "நான் உங்ககிட்ட பேசுற மொழி", start: "தொடங்கலாம்" },
-  kn: { title: "ನಮಸ್ಕಾರ, ನಾನು ಸಮ್ಜಾ", talk: "ನಾನು ನಿಮ್ಮ ಜೊತೆ ಮಾತಾಡುವ ಭಾಷೆ", start: "ಶುರು ಮಾಡೋಣ" },
-  bn: { title: "নমস্কার, আমি সমঝা", talk: "আমি আপনার সঙ্গে যে ভাষায় কথা বলব", start: "শুরু করি" },
-  te: { title: "నమస్కారం, నేను సమ్ఝా", talk: "నేను మీతో మాట్లాడే భాష", start: "మొదలుపెడదాం" },
-  gu: { title: "નમસ્તે, હું સમજા છું", talk: "હું તમારી સાથે આ ભાષામાં વાત કરીશ", start: "શરૂ કરીએ" },
-  pa: { title: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਮੈਂ ਸਮਝਾ ਹਾਂ", talk: "ਮੈਂ ਤੁਹਾਡੇ ਨਾਲ ਇਸ ਭਾਸ਼ਾ ਵਿੱਚ ਗੱਲ ਕਰਾਂਗੀ", start: "ਸ਼ੁਰੂ ਕਰੀਏ" },
-  ml: { title: "നമസ്കാരം, ഞാൻ സമ്ഝാ", talk: "ഞാൻ നിങ്ങളോട് സംസാരിക്കുന്ന ഭാഷ", start: "തുടങ്ങാം" },
-  or: { title: "ନମସ୍କାର, ମୁଁ ସମଝା", talk: "ମୁଁ ଆପଣଙ୍କ ସହ କହିବା ଭାଷା", start: "ଆରମ୍ଭ କରିବା" },
-  en: { title: "Hi, I'm Samjha", talk: "I'll talk to you in", start: "Let's start" },
+  hi: { title: "नमस्ते, मैं सखी हूँ", talk: "मैं आपसे बात करूँगी", start: "शुरू करें" },
+  mr: { title: "नमस्कार, मी सखी", talk: "मी तुमच्याशी बोलेन", start: "सुरू करूया" },
+  ta: { title: "வணக்கம், நான் சகி", talk: "நான் உங்ககிட்ட பேசுற மொழி", start: "தொடங்கலாம்" },
+  kn: { title: "ನಮಸ್ಕಾರ, ನಾನು ಸಖಿ", talk: "ನಾನು ನಿಮ್ಮ ಜೊತೆ ಮಾತಾಡುವ ಭಾಷೆ", start: "ಶುರು ಮಾಡೋಣ" },
+  bn: { title: "নমস্কার, আমি সখী", talk: "আমি আপনার সঙ্গে যে ভাষায় কথা বলব", start: "শুরু করি" },
+  te: { title: "నమస్కారం, నేను సఖి", talk: "నేను మీతో మాట్లాడే భాష", start: "మొదలుపెడదాం" },
+  gu: { title: "નમસ્તે, હું સખી છું", talk: "હું તમારી સાથે આ ભાષામાં વાત કરીશ", start: "શરૂ કરીએ" },
+  pa: { title: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਮੈਂ ਸਖੀ ਹਾਂ", talk: "ਮੈਂ ਤੁਹਾਡੇ ਨਾਲ ਇਸ ਭਾਸ਼ਾ ਵਿੱਚ ਗੱਲ ਕਰਾਂਗੀ", start: "ਸ਼ੁਰੂ ਕਰੀਏ" },
+  ml: { title: "നമസ്കാരം, ഞാൻ സഖി", talk: "ഞാൻ നിങ്ങളോട് സംസാരിക്കുന്ന ഭാഷ", start: "തുടങ്ങാം" },
+  or: { title: "ନମସ୍କାର, ମୁଁ ସଖୀ", talk: "ମୁଁ ଆପଣଙ୍କ ସହ କହିବା ଭାଷା", start: "ଆରମ୍ଭ କରିବା" },
+  en: { title: "Hi, I'm Sakhi", talk: "I'll talk to you in", start: "Let's start" },
 }
 
 const fmt = (n: number) => (Number.isFinite(n) ? n.toLocaleString("en-IN") : "")
@@ -154,17 +154,17 @@ const STEPS: Step[] = ["hello", "who", "loan", "check"]
 /** What Samjha says to the loan agent at each step, in the agent's language. */
 const GUIDE: Record<Step, Partial<Record<Lang, string>> & { en: string }> = {
   hello: {
-    hi: "नमस्ते, मैं समझा हूँ। लोन पर साइन होने से पहले मैं पक्का करूँगी कि उन्होंने लोन समझ लिया है।",
-    mr: "नमस्कार, मी समझा. कर्जावर सही होण्याआधी, त्यांना कर्ज समजलं आहे हे मी पक्कं करेन.",
-    ta: "வணக்கம், நான் சம்ஜா. கடனுக்கு கையெழுத்து போடுறதுக்கு முன்னாடி, அவங்க கடனை புரிஞ்சுக்கிட்டாங்களான்னு நான் உறுதி பண்ணுவேன்.",
-    kn: "ನಮಸ್ಕಾರ, ನಾನು ಸಮ್ಜಾ. ಸಾಲಕ್ಕೆ ಸಹಿ ಹಾಕುವ ಮೊದಲು, ಅವರಿಗೆ ಸಾಲ ಅರ್ಥವಾಗಿದೆಯಾ ಅಂತ ನಾನು ಖಚಿತ ಮಾಡುತ್ತೇನೆ.",
-    bn: "নমস্কার, আমি সমঝা। লোনে সই করার আগে আমি নিশ্চিত করব যে উনি লোনটা বুঝেছেন।",
-    te: "నమస్కారం, నేను సమ్ఝా. లోన్‌పై సంతకం చేసే ముందు, ఆమెకు లోన్ అర్థమైందని నేను నిర్ధారిస్తాను.",
-    gu: "નમસ્તે, હું સમજા છું. લોન પર સહી થાય એ પહેલાં હું ખાતરી કરીશ કે એમને લોન સમજાઈ છે.",
-    pa: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਮੈਂ ਸਮਝਾ ਹਾਂ। ਲੋਨ ਤੇ ਦਸਤਖ਼ਤ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਪੱਕਾ ਕਰਾਂਗੀ ਕਿ ਉਨ੍ਹਾਂ ਨੇ ਲੋਨ ਸਮਝ ਲਿਆ ਹੈ।",
-    ml: "നമസ്കാരം, ഞാൻ സമ്ഝാ. ലോണിൽ ഒപ്പിടുന്നതിന് മുൻപ്, അവർക്ക് ലോൺ മനസ്സിലായെന്ന് ഞാൻ ഉറപ്പാക്കും.",
-    or: "ନମସ୍କାର, ମୁଁ ସମଝା। ଲୋନରେ ଦସ୍ତଖତ ପୂର୍ବରୁ ମୁଁ ନିଶ୍ଚିତ କରିବି ଯେ ସେ ଲୋନ ବୁଝିଛନ୍ତି।",
-    en: "Hi, I'm Samjha. Before she signs, I'll make sure she has understood her loan.",
+    hi: "नमस्ते, मैं सखी हूँ। लोन पर साइन होने से पहले मैं पक्का करूँगी कि उन्होंने लोन समझ लिया है।",
+    mr: "नमस्कार, मी सखी. कर्जावर सही होण्याआधी, त्यांना कर्ज समजलं आहे हे मी पक्कं करेन.",
+    ta: "வணக்கம், நான் சகி. கடனுக்கு கையெழுத்து போடுறதுக்கு முன்னாடி, அவங்க கடனை புரிஞ்சுக்கிட்டாங்களான்னு நான் உறுதி பண்ணுவேன்.",
+    kn: "ನಮಸ್ಕಾರ, ನಾನು ಸಖಿ. ಸಾಲಕ್ಕೆ ಸಹಿ ಹಾಕುವ ಮೊದಲು, ಅವರಿಗೆ ಸಾಲ ಅರ್ಥವಾಗಿದೆಯಾ ಅಂತ ನಾನು ಖಚಿತ ಮಾಡುತ್ತೇನೆ.",
+    bn: "নমস্কার, আমি সখী। লোনে সই করার আগে আমি নিশ্চিত করব যে উনি লোনটা বুঝেছেন।",
+    te: "నమస్కారం, నేను సఖి. లోన్‌పై సంతకం చేసే ముందు, ఆమెకు లోన్ అర్థమైందని నేను నిర్ధారిస్తాను.",
+    gu: "નમસ્તે, હું સખી છું. લોન પર સહી થાય એ પહેલાં હું ખાતરી કરીશ કે એમને લોન સમજાઈ છે.",
+    pa: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਮੈਂ ਸਖੀ ਹਾਂ। ਲੋਨ ਤੇ ਦਸਤਖ਼ਤ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਪੱਕਾ ਕਰਾਂਗੀ ਕਿ ਉਨ੍ਹਾਂ ਨੇ ਲੋਨ ਸਮਝ ਲਿਆ ਹੈ।",
+    ml: "നമസ്കാരം, ഞാൻ സഖി. ലോണിൽ ഒപ്പിടുന്നതിന് മുൻപ്, അവർക്ക് ലോൺ മനസ്സിലായെന്ന് ഞാൻ ഉറപ്പാക്കും.",
+    or: "ନମସ୍କାର, ମୁଁ ସଖୀ। ଲୋନରେ ଦସ୍ତଖତ ପୂର୍ବରୁ ମୁଁ ନିଶ୍ଚିତ କରିବି ଯେ ସେ ଲୋନ ବୁଝିଛନ୍ତି।",
+    en: "Hi, I'm Sakhi. Before she signs, I'll make sure she has understood her loan.",
   },
   who: {
     hi: "लोन किसके लिए है? उनका नाम और भाषा चुनिए।",
@@ -463,7 +463,7 @@ function Check({ lang }: { lang: Lang }) {
       <section className="card mt-5 overflow-hidden rounded-2xl">
         <div className="border-b border-line px-4 py-3">
           <div className="text-[16px] font-semibold">{s.loan.borrower.name}</div>
-          <div className="text-[13px] text-forest/65">Samjha will explain in {PACKS[s.lang].native}</div>
+          <div className="text-[13px] text-forest/65">Sakhi will explain in {PACKS[s.lang].native}</div>
         </div>
         <ol className="divide-y divide-line">
           {facts.map(([k, val], n) => (
@@ -514,7 +514,7 @@ function More() {
               <BarChart3 className="size-4" /> Lender dashboard
             </Link>
             <p className="mt-3 text-center text-[13px] leading-relaxed text-forest/65">
-              She is asked before Samjha listens. Fixed rules check every answer, and nothing is recorded as understood until she has said all five back.
+              She is asked before Sakhi listens. Fixed rules check every answer, and nothing is recorded as understood until she has said all five back.
             </p>
           </motion.div>
         ) : null}
@@ -547,7 +547,7 @@ function VoicePanel() {
   return (
     <section className="card mt-4 rounded-2xl p-4">
       <div className="flex items-center justify-between gap-3">
-        <div className="text-[14px] font-semibold">Samjha's voice</div>
+        <div className="text-[14px] font-semibold">Sakhi's voice</div>
         <div className="flex gap-1" role="group" aria-label="Voice engine">
           {(["natural", "phone"] as const).map((e) => (
             <button key={e} type="button" onClick={() => flow.setVoiceEngine(e)} className={cn("rounded-full px-2.5 py-1 text-[13px] font-medium", s.voiceEngine === e ? "bg-forest text-cream" : "text-forest/70 ring-1 ring-line")}>

@@ -1,7 +1,8 @@
 /*
-  Teach-back questions built from the Key Facts Statement. Late-fee counts and payoff months
-  are drawn fresh every session (and again after a wrong answer), so an agent can't coach
-  her to recite answers; the fixed facts are the things she should simply know.
+  Teach-back questions built from the Key Facts Statement. Payoff months are drawn fresh every
+  session (and again after a wrong answer), so an agent can't coach her to recite answers; the
+  fixed facts are the things she should simply know. The late fee is asked for one instalment:
+  we check that she knows the charge, not that she can multiply.
 */
 import { KIND, type FactId, type Terms } from "./kfs"
 import { shuffle } from "./utils"
@@ -68,7 +69,8 @@ export function makeQuestion(fact: FactId, t: Terms, rnd: () => number = Math.ra
       return { ...base, expected: t.total, exclude: [t.months], choices: shuffle([t.total, ...wrong], rnd) }
     }
     case "lateFee": {
-      const n = pickOther([1, 2, 3], prev?.n, rnd)
+      // one late instalment: she is asked what it costs, never to multiply in her head
+      const n = 1
       const right = t.lateFee * n
       const wrong = wrongChoices(right, n === 1 ? [t.lateFee * 2, t.lateFee * 3] : [t.lateFee, right + t.lateFee])
       return { ...base, n, expected: right, exclude: [n], choices: shuffle([right, ...wrong], rnd) }

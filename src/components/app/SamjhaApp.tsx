@@ -20,6 +20,8 @@ import { OfficerSummary } from "./OfficerSummary"
 import { OfficerSetup } from "./OfficerSetup"
 import { Stamp } from "./indian"
 import { AskCard, RewardCard } from "./AfterSeal"
+import { SAKHI } from "@/lib/sakhi"
+import { groupSum } from "@/lib/numeracy"
 
 const BUDDY_H: Record<FlowState["phase"], number> = {
   officer: 0,
@@ -65,6 +67,7 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
   return (
     <div className={cn("relative flex h-full w-full flex-col overflow-hidden bg-paper text-forest", lite && "lite")}>
       {showTop ? <TopBar /> : null}
+      {showTop && s.consent ? <RecordingPill s={s} /> : null}
       <motion.div className="relative z-10 shrink-0" initial={false} animate={{ height: BUDDY_H[s.phase] }} transition={{ type: "spring", stiffness: 140, damping: 22 }}>
         <OrbBuddy mood={mood} level={v.level} className="absolute inset-0" />
       </motion.div>
@@ -130,6 +133,11 @@ function ConsentScreen({ s, pack }: { s: FlowState; pack: Pack }) {
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
         <div className="display text-[30px] font-semibold leading-tight">{pack.ui.consentTitle}</div>
         <p className="mt-3 max-w-[18rem] text-[16px] leading-snug text-forest/80">{pack.ui.consentBody(keep)}</p>
+        <p className="mt-3 max-w-[19rem] text-[14px] leading-snug text-forest/70">{SAKHI[s.lang].consentDetail}</p>
+        <div className="mt-3 flex items-center gap-2 text-[13px] font-medium text-forest/70">
+          <span className="rounded-full bg-cream px-2.5 py-1">{pack.native}</span>
+          <span className="flex items-center gap-1.5 rounded-full bg-cream px-2.5 py-1"><span className="size-2 rounded-full bg-forest/30" />{SAKHI[s.lang].notRecording}</span>
+        </div>
       </div>
       {/* she can say हाँ / नहीं (Samjha listens on its own after asking), hold the mic, or tap */}
       <MicButton size={72} className="mb-3" />
@@ -145,6 +153,18 @@ function ConsentScreen({ s, pack }: { s: FlowState; pack: Pack }) {
   )
 }
 
+/** Always visible after consent: whether her voice is being kept, so it is never a secret. */
+function RecordingPill({ s }: { s: FlowState }) {
+  const lines = SAKHI[s.lang]
+  const on = s.consent?.keepAudio === true
+  return (
+    <div className="pointer-events-none absolute right-3 top-12 z-20 flex items-center gap-1.5 rounded-full bg-cream/90 px-2.5 py-1 text-[12px] font-medium text-forest/80 shadow-sm" role="status">
+      {on ? <motion.span className="size-2 rounded-full bg-rose" animate={{ opacity: [1, 0.35, 1] }} transition={{ duration: 1.4, repeat: Infinity }} /> : <span className="size-2 rounded-full bg-forest/30" />}
+      {on ? lines.recording : lines.notRecording}
+    </div>
+  )
+}
+
 // ---------------- explanation ----------------
 
 function ExplainScreen({ s, pack }: { s: FlowState; pack: Pack }) {
@@ -155,6 +175,11 @@ function ExplainScreen({ s, pack }: { s: FlowState; pack: Pack }) {
       <Caption className="mb-2" />
       <div className="flex min-h-0 flex-1 flex-col justify-center">
         {s.phase === "explain" ? <FactSwatch fact={FACTS[s.explainIndex]} pack={pack} t={s.t} /> : null}
+        {s.phase === "explain" ? (
+          <button type="button" onClick={() => flow.example()} className="clay clay-press mx-auto mt-3 rounded-full px-3.5 py-1.5 text-[13px] font-medium">
+            {SAKHI[s.lang].exampleLabel}
+          </button>
+        ) : null}
         {s.phase === "intro" ? (
           <div className="flex flex-col items-center gap-4">
             <div className="display text-[24px] font-semibold">{pack.ui.explainTitle}</div>
@@ -268,8 +293,35 @@ function CorrectCard({ s, pack }: { s: FlowState; pack: Pack }) {
         <Check className="size-11 text-forest" strokeWidth={2.8} />
       </motion.div>
       <div className="mt-4 text-[17px] font-semibold text-forest/80">{pack.facts(s.t)[q.fact].title}</div>
-      {last && typeof last.value === "number" ? <div className="display tabular text-[38px] font-semibold">{rupees(last.value)}</div> : null}
+      {last && typeof last.value === "number" && last.grade === "approx" ? (
+        <>
+          <span className="mt-1 rounded-full bg-haldi/35 px-2.5 py-0.5 text-[13px] font-semibold">{SAKHI[s.lang].close}</span>
+          <div className="display tabular mt-1 text-[38px] font-semibold">{rupees(q.expected as number)}</div>
+          <div className="text-[14px] text-forest/65">
+            {pack.ui.youSaid} {rupees(last.value)}
+          </div>
+        </>
+      ) : null}
+      {last && typeof last.value === "number" && last.grade !== "approx" ? <div className="display tabular text-[38px] font-semibold">{rupees(last.value)}</div> : null}
       {last && typeof last.value === "boolean" ? <div className="display text-[34px] font-semibold">{last.value ? pack.ui.yes : pack.ui.no}</div> : null}
+    </div>
+  )
+}
+
+/** The total, added up in groups so she never multiplies: three blocks of ₹10,000, not 2,000 × 15. */
+function GroupBars({ emi, months, pack }: { emi: number; months: number; pack: Pack }) {
+  const groups = groupSum(emi, months)
+  if (groups.length > 6) return null
+  return (
+    <div className="mt-3 flex gap-1.5" aria-label="instalments added up in groups">
+      {groups.map((g, i) => (
+        <motion.div key={i} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 * i }} className="flex-1 rounded-xl bg-cream px-1.5 py-2 text-center" style={{ flexGrow: g.months }}>
+          <div className="tabular text-[15px] font-semibold">{rupees(g.sum)}</div>
+          <div className="text-[11.5px] text-forest/65">
+            {g.months} {pack.v.months}
+          </div>
+        </motion.div>
+      ))}
     </div>
   )
 }
@@ -290,10 +342,21 @@ function TeachScreen({ s, pack }: { s: FlowState; pack: Pack }) {
             {s.phase === "pictures" ? <PicturesCard q={q} pack={pack} /> : null}
             {s.phase === "correct" ? <CorrectCard s={s} pack={pack} /> : null}
             {s.phase === "reexplain" ? <FactSwatch fact={q.fact} pack={pack} t={s.t} n={q.n} month={q.month} reveal /> : null}
+            {s.phase === "reexplain" && q.fact === "total" ? <GroupBars emi={s.t.emi} months={s.t.months} pack={pack} /> : null}
           </motion.div>
         </AnimatePresence>
       </div>
       <Transcript />
+      {s.phase === "ask" || s.phase === "pictures" ? (
+        <div className="mb-1 flex justify-center gap-2">
+          <button type="button" onClick={() => flow.example()} className="clay clay-press rounded-full px-3 py-1.5 text-[13px] font-medium">
+            {SAKHI[s.lang].exampleLabel}
+          </button>
+          <button type="button" onClick={() => void flow.needHelp()} className="clay clay-press rounded-full px-3 py-1.5 text-[13px] font-medium">
+            {SAKHI[s.lang].helpLabel}
+          </button>
+        </div>
+      ) : null}
       {micOn ? (
         <div className="flex items-end justify-center gap-4">
           <div className="w-11" />
@@ -348,7 +411,9 @@ function SealStack({ s, pack }: { s: FlowState; pack: Pack }) {
       <div className="flex flex-col gap-1.5">
         {FACTS.map((f, i) => {
           const last = [...s.facts[f].attempts].reverse().find((a) => a.ok)
-          const said = last ? (typeof last.value === "number" ? rupees(last.value) : last.value ? pack.ui.yes : pack.ui.no) : headline(f, s.t)
+          // a close answer is understood, but the figure shown is always the Key Facts Statement's own
+          const approx = last?.grade === "approx"
+          const said = !last || approx ? headline(f, s.t) : typeof last.value === "number" ? rupees(last.value) : last.value ? pack.ui.yes : pack.ui.no
           return (
             <motion.div
               key={f}
@@ -361,7 +426,10 @@ function SealStack({ s, pack }: { s: FlowState; pack: Pack }) {
               <span className="text-[14px] font-semibold" style={{ color: FACT_TONE[f].sub }}>
                 {fx[f].title}
               </span>
-              <span className="display tabular text-[19px] font-semibold">{said}</span>
+              <span className="flex items-center gap-2">
+                {approx ? <span className="rounded-full bg-cream/80 px-2 py-0.5 text-[11.5px] font-semibold text-forest">{SAKHI[s.lang].close}</span> : null}
+                <span className="display tabular text-[19px] font-semibold">{said}</span>
+              </span>
             </motion.div>
           )
         })}

@@ -20,17 +20,20 @@
 import { useSyncExternalStore } from "react"
 import { DEMO_LOAN, FACTS, firstNameOf, loanProblems, terms, type FactId, type Loan, type Terms } from "@/lib/kfs"
 import { LANGS, PACKS, herName } from "@/lib/i18n"
-import { makeQuestion, isCorrect, type Question } from "@/lib/questions"
+import { makeQuestion, payoffMonths, type Question } from "@/lib/questions"
+import { factStatus, gradeQuestion, understood, type Grade } from "@/lib/grade"
+import { totalSteps, lateSteps } from "@/lib/numeracy"
 import { pickFromAlternatives, type Lang } from "@/lib/numbers"
 import { command, saysDontKnow, yesNo } from "@/lib/intent"
 import { applyDictated, bestDictation, type Field } from "@/lib/dictation"
-import { buildRecord, canonical, sha256, type Attempt, type Consent, type FactRecord, type SealedRecord, type Via } from "@/lib/record"
+import { buildRecord, canonical, kfsFingerprint, sha256, snapshot, type Attempt, type Consent, type FactRecord, type SealedRecord, type Via } from "@/lib/record"
 import { abortListening, canListen, DEFAULT_SPEAKER, hush, listen, mic, say, setVoicePrefs, setVoiceRate, stopListening, usingNaturalVoice, voiceIssue, voiceStore, type Heard } from "@/voice/speech"
 import { checkCloud } from "@/voice/cloud"
 import { answerFor, matchIntent, EXTRA, type Intent } from "@/lib/ask"
 import { flushOutbox, sendSession, type SessionPayload } from "@/lib/sync"
 import { issueFromError, type VoiceIssue } from "@/voice/support"
 import { shuffle } from "@/lib/utils"
+import { SAKHI } from "@/lib/sakhi"
 import { isAndroid } from "@/lib/device"
 
 export type Phase =
@@ -72,7 +75,11 @@ export type FlowState = {
   asked: Intent[]
   answer: { intent: Intent | null; text: string } | null
   consent: Consent | null
+  /** when she answered the consent question (ISO) */
+  consentAt: string | null
   explainIndex: number
+  /** the facts whose explanation she has been shown (a fact is never checked before it is disclosed) */
+  disclosed: FactId[]
   order: FactId[]
   qIndex: number
   q: Question | null
@@ -127,12 +134,14 @@ const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? c
 const session = () => ({
   phase: "officer" as Phase,
   consent: null,
+  consentAt: null,
   sessionId: newId(),
   signed: null,
   sync: "idle" as const,
   asked: [] as Intent[],
   answer: null,
   explainIndex: 0,
+  disclosed: [] as FactId[],
   order: [...FACTS],
   qIndex: 0,
   q: null,
@@ -308,7 +317,7 @@ class Flow {
   /** Let the officer hear the chosen voice. */
   previewVoice() {
     const id = this.newScene()
-    void this.speak(this.pack.say.intro(this.name).split(/(?<=[।.!?])\s+/)[0], id)
+    void this.speak(SAKHI[this.s.lang].intro(this.name).split(/(?<=[।.!?])\s+/)[0], id)
   }
 
   setLang(lang: Lang) {
@@ -355,6 +364,9 @@ class Flow {
   }
 
   restart() {
+    // she had started and it stopped partway: the lender sees an incomplete session, never a completed one
+    const ph = this.s.phase
+    if (this.s.consent && !["officer", "handover", "sealed", "handback"].includes(ph)) void this.postSession("incomplete")
     this.newScene()
     this.micSeq++
     this.listening = false
@@ -379,7 +391,7 @@ class Flow {
 
   consentAnswer(yes: boolean) {
     if (this.s.phase !== "consent") return
-    this.patch({ consent: { voice: yes, keepAudio: yes && this.keepsAudio } })
+    this.patch({ consent: { voice: yes, keepAudio: yes && this.keepsAudio }, consentAt: new Date().toISOString() })
     if (yes) void this.runIntro()
     else void this.declined()
   }
@@ -392,13 +404,13 @@ class Flow {
   private async runIntro() {
     const id = this.newScene()
     this.patch({ phase: "intro" })
-    if (await this.speak(this.pack.say.intro(this.name), id)) void this.showCard(0)
+    if (await this.speak(SAKHI[this.s.lang].intro(this.name), id)) void this.showCard(0)
   }
 
   async showCard(i: number) {
     const id = this.newScene()
-    this.patch({ phase: "explain", explainIndex: i })
     const f = FACTS[i]
+    this.patch({ phase: "explain", explainIndex: i, disclosed: this.s.disclosed.includes(f) ? this.s.disclosed : [...this.s.disclosed, f] })
     if (await this.speak(this.fx[f].explain + (i === 0 ? " " + this.pack.say.hint : ""), id)) this.autoListen(id)
   }
 
@@ -458,8 +470,17 @@ class Flow {
     if (await this.speak(line, id)) this.autoListen(id)
   }
 
+  /** Her answer couldn't be made out: a speech problem, counted apart from her understanding. */
+  private markUnclear() {
+    const q = this.s.q
+    if (!q) return
+    const r = this.s.facts[q.fact]
+    this.patch({ facts: { ...this.s.facts, [q.fact]: { ...r, unclear: (r.unclear ?? 0) + 1 } } })
+  }
+
   private async notHeard(line: string) {
     const fails = this.s.hearFails + 1
+    this.markUnclear()
     this.patch({ hearFails: fails })
     if (fails >= 2) return this.pictures("mic")
     await this.prompt(line)
@@ -498,6 +519,7 @@ class Flow {
   }
 
   private async sayAgain() {
+    this.markUnclear()
     this.patch({ phase: "ask", heardValue: null })
     this.silences = 0
     await this.prompt(this.pack.say.sayAgain)
@@ -517,25 +539,77 @@ class Flow {
     const s = this.s
     const q = s.q
     if (!q) return
-    const ok = isCorrect(q, value)
+    const grade = this.gradeOf(q, value)
+    // nothing clear was heard: ask again, it never counts against her
+    if (grade === "ambiguous") return this.notHeard(this.pack.say.louder)
+    const ok = understood(grade)
     const prev = s.facts[q.fact]
-    const attempt: Attempt = { q: q.id, heard, value, ok, via, at: Date.now() - s.started, ms: Math.round(performance.now() - this.askedAt) }
+    const attempt: Attempt = { q: q.id, heard, value, ok, grade, via, at: Date.now() - s.started, ms: Math.round(performance.now() - this.askedAt) }
     const rec: FactRecord = { ...prev, tries: prev.tries + 1, attempts: [...prev.attempts, attempt] }
     const roundTries = rec.tries - (this.roundStart[q.fact] ?? 0)
-    rec.status = ok ? "passed" : roundTries >= 3 ? "help" : "pending"
+    // two tries a round, then the officer explains in person: no endless loop
+    rec.status = factStatus(grade, roundTries)
     const clips = clip ? { ...s.clips, [clipKey(q.fact, rec.attempts.length - 1)]: clip } : s.clips
     const id = this.newScene()
     this.patch({ facts: { ...s.facts, [q.fact]: rec }, clips, lastOk: ok, phase: ok ? "correct" : "reexplain" })
     const p = this.pack
     const re = this.fx[q.fact].re({ n: q.n, month: q.month })
     if (ok) {
-      const line = p.say.correct[Math.floor(Math.random() * p.say.correct.length)]
+      // close counts as understood, but she always hears the exact amount
+      const line = grade === "approx" && typeof value === "number" ? SAKHI[s.lang].approx(value, q.expected as number) : p.say.correct[Math.floor(Math.random() * p.say.correct.length)]
       if (await this.speak(line, id)) this.nextQuestion()
     } else if (rec.status === "help") {
-      if (await this.speak(p.say.wrong + " " + re + " " + p.say.needsOfficer, id)) this.nextQuestion()
+      if (await this.speak(p.say.wrong + " " + re + " " + SAKHI[s.lang].officerNoted, id)) this.nextQuestion()
     } else {
-      if (await this.speak(p.say.wrong + " " + re, id)) void this.ask(s.qIndex, q)
+      // a different way of saying it, with the sums done for her
+      if (await this.speak(p.say.wrong + " " + this.simpler(q), id)) void this.ask(s.qIndex, q)
     }
+  }
+
+  private gradeOf(q: Question, value: number | boolean | null): Grade {
+    return gradeQuestion(q, value, this.s.t)
+  }
+
+  /** The second way of explaining a fact: the total added up in groups, the rest in plain words. */
+  private simpler(q: Question) {
+    const t = this.s.t
+    if (q.fact === "total") return totalSteps(this.s.lang, t.emi, t.months).join(" ")
+    return this.fx[q.fact].re({ n: q.n, month: q.month })
+  }
+
+  /** "Give me an example": a worked example from her own loan's numbers. */
+  exampleFor(f: FactId) {
+    const t = this.s.t
+    if (f === "total") return totalSteps(this.s.lang, t.emi, t.months).join(" ")
+    if (f === "lateFee") return lateSteps(this.s.lang, t.lateFee).join(" ")
+    const { before, after } = payoffMonths(t)
+    return this.fx[f].re({ n: 2, month: before[Math.floor(before.length / 2)] ?? after[0] })
+  }
+
+  example() {
+    const ph = this.s.phase
+    if (ph === "explain") {
+      const id = this.newScene()
+      const f = FACTS[this.s.explainIndex]
+      void this.speak(this.exampleFor(f), id).then((ok) => ok && this.autoListen(id))
+      return
+    }
+    const q = this.s.q
+    if (q && (ph === "ask" || ph === "pictures" || ph === "reexplain")) {
+      const id = this.newScene()
+      if (ph === "reexplain") this.patch({ phase: "ask" })
+      void this.speak(this.exampleFor(q.fact) + " " + this.questionText(q), id).then((ok) => ok && this.autoListen(id))
+    }
+  }
+
+  /** She asks for the officer: noted, never counted as wrong, and she moves on. */
+  async needHelp() {
+    const q = this.s.q
+    if (!q || !["ask", "pictures", "confirm", "reexplain"].includes(this.s.phase)) return
+    const prev = this.s.facts[q.fact]
+    const id = this.newScene()
+    this.patch({ facts: { ...this.s.facts, [q.fact]: { ...prev, status: "help", askedOfficer: true } }, phase: "reexplain", lastOk: false })
+    if (await this.speak(SAKHI[this.s.lang].officerNoted, id)) this.nextQuestion()
   }
 
   private nextQuestion() {
@@ -552,7 +626,14 @@ class Flow {
       await this.speak(this.pack.say.handback, id)
       return
     }
-    const record = buildRecord(this.s.lang, this.s.started, this.s.facts, this.s.loan, this.s.consent ?? { voice: true, keepAudio: false })
+    const kfs = await kfsFingerprint(snapshot(this.s.loan))
+    if (!this.live(id)) return
+    const record = buildRecord(this.s.lang, this.s.started, this.s.facts, this.s.loan, this.s.consent ?? { voice: true, keepAudio: false }, {
+      sid: this.s.sessionId,
+      kfs,
+      consentAt: this.s.consentAt ? Date.parse(this.s.consentAt) : null,
+      disclosed: this.s.disclosed,
+    })
     const hash = await sha256(canonical(record))
     if (!this.live(id)) return
     this.patch({ phase: "sealed", record, sealHash: hash })
@@ -568,11 +649,26 @@ class Flow {
   }
 
   /** Send this session to the lender's server: sealed ones come back signed, with her reward. */
-  private async postSession(outcome: "sealed" | "handback") {
+  private async postSession(outcome: "sealed" | "handback" | "incomplete") {
     const s = this.s
+    const kfs = await kfsFingerprint(snapshot(s.loan))
     const facts = FACTS.map((f) => {
       const r = s.facts[f]
-      return { f, tries: r.tries, firstTry: r.attempts[0]?.ok === true, passed: r.status === "passed", ms: r.attempts.map((a) => a.ms), via: r.attempts.map((a) => a.via) }
+      const accepted = [...r.attempts].reverse().find((a) => a.ok)
+      return {
+        f,
+        tries: r.tries,
+        firstTry: r.attempts[0]?.ok === true && !r.helped,
+        passed: r.status === "passed",
+        grade: r.status === "passed" ? (accepted?.grade === "approx" ? ("approx" as const) : ("exact" as const)) : null,
+        grades: r.attempts.map((a) => (a.ok ? (a.grade === "approx" ? ("approx" as const) : ("exact" as const)) : ("incorrect" as const))),
+        disclosed: s.disclosed.includes(f),
+        unclear: r.unclear ?? 0,
+        askedOfficer: !!r.askedOfficer,
+        helped: !!r.helped,
+        ms: r.attempts.map((a) => a.ms),
+        via: r.attempts.map((a) => a.via),
+      }
     })
     const payload: SessionPayload = {
       id: s.sessionId,
@@ -584,6 +680,9 @@ class Flow {
       lang: s.lang,
       voice: usingNaturalVoice() ? "sarvam" : "browser",
       consentVoice: s.consent?.voice !== false,
+      keepAudio: s.consent?.keepAudio === true,
+      consentAt: s.consentAt,
+      kfs,
       outcome,
       started: s.started,
       ended: Date.now(),
@@ -613,7 +712,7 @@ class Flow {
     const left = FACTS.filter((f) => this.s.facts[f].status !== "passed")
     const facts = { ...this.s.facts }
     for (const f of left) {
-      facts[f] = { ...facts[f], status: "pending" }
+      facts[f] = { ...facts[f], status: "pending", helped: true }
       this.roundStart[f] = facts[f].tries
     }
     this.newScene()
@@ -748,6 +847,7 @@ class Flow {
         const c = command(alts[0])
         if (c?.cmd === "switchLang" && c.lang) return this.setLang(c.lang)
         if (c?.cmd === "next") return this.nextCard()
+        if (c?.cmd === "example" && this.s.phase === "explain") return this.example()
         if (c) return this.s.phase === "intro" ? void this.showCard(0) : this.repeatCard()
         return auto ? this.nextCard() : undefined
       }
@@ -773,13 +873,14 @@ class Flow {
     const c = command(alts[0])
     if (c?.cmd === "switchLang" && c.lang) return this.setLang(c.lang)
     if (c?.cmd === "repeat") return this.reAsk()
+    if (c?.cmd === "example") return this.example()
     if (c?.cmd === "notUnderstood") return this.explainAgain()
     if (q.kind === "number") {
       const hit = pickFromAlternatives(alts, this.s.lang, q.exclude)
       if (!hit) return this.notHeard(this.pack.say.louder)
       // a right answer needs no "did you say…?"; a wrong-looking one is read back first,
       // so a number the recogniser misheard is never marked against her
-      if (isCorrect(q, hit.value) || via === "typed") return this.evaluate(hit.value, hit.text, via, clip)
+      if (understood(this.gradeOf(q, hit.value)) || via === "typed") return this.evaluate(hit.value, hit.text, via, clip)
       return this.confirm(hit.value, hit.text, via, clip)
     }
     for (const a of alts) {
@@ -798,7 +899,7 @@ class Flow {
     const other = pickFromAlternatives(alts, this.s.lang, q.exclude)
     if (yn === true || (other && other.value === heardValue)) return this.evaluate(heardValue, this.s.heardText, this.pending.via, this.pending.clip)
     if (other && other.value !== heardValue) {
-      if (isCorrect(q, other.value)) return this.evaluate(other.value, other.text, via, clip ?? this.pending.clip)
+      if (understood(this.gradeOf(q, other.value))) return this.evaluate(other.value, other.text, via, clip ?? this.pending.clip)
       return this.confirm(other.value, other.text, via, clip ?? this.pending.clip)
     }
     if (yn === false) return this.sayAgain()

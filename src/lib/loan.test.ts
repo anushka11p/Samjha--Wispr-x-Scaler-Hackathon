@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest"
 import { parseDictation, applyDictated } from "./dictation"
 import { DEMO_LOAN, apr, loanProblems, terms, type Loan } from "./kfs"
 import { isCorrect, makeQuestion, payoffMonths } from "./questions"
-import { buildRecord, canonical, decodeCopy, encodeCopy, loanFromRecord, sha256, verify, type FactRecord } from "./record"
+import { buildRecord, canonical, decodeCopy, encodeCopy, loanFromRecord, sha256, snapshot, verify, type FactRecord } from "./record"
 import { PACKS } from "./i18n"
 import { FACTS, type FactId } from "./kfs"
 import { mulberry32 } from "./utils"
 
 const DEMO = { amount: 30000, fee: 600, months: 12, emi: 2860, lateFee: 250, pct: 2, within: 6 }
+
+const META = { sid: "s1", kfs: "abcd", consentAt: 5, disclosed: [...FACTS] }
 
 describe("officer dictation", () => {
   const cases: Array<[string, string, Partial<typeof DEMO>]> = [
@@ -127,21 +129,49 @@ describe("the record and her copy", () => {
   const facts = Object.fromEntries(FACTS.map((f) => [f, passed(f, f === "earlyPayoff" ? true : 1)])) as Record<FactId, FactRecord>
 
   it("keeps only her first name, the loan's numbers and her consent", () => {
-    const r = buildRecord("hi", 1, facts, DEMO_LOAN, { voice: true, keepAudio: false }, 2)
+    const r = buildRecord("hi", 1, facts, DEMO_LOAN, { voice: true, keepAudio: false }, META, 2)
     expect(r.borrower).toBe("Sunita")
     expect(r.loan.emi).toBe(2860)
-    expect(r.consent).toEqual({ voice: 1, keepAudio: 0 })
+    expect(r.consent).toEqual({ voice: 1, keepAudio: 0, at: 5 })
     expect(loanFromRecord(r).foreclosure).toEqual(DEMO_LOAN.foreclosure)
   })
 
   it("round-trips through the QR link, and any edit breaks the integrity code", async () => {
-    const r = buildRecord("ta", 1, facts, CUSTOM, { voice: true, keepAudio: true }, 2)
+    const r = buildRecord("ta", 1, facts, CUSTOM, { voice: true, keepAudio: true }, META, 2)
     const h = await sha256(canonical(r))
     const back = decodeCopy(encodeCopy(r, h))
     expect(back).not.toBeNull()
     expect(await verify(back!.r, back!.h)).toBe(true)
     const edited = { ...back!.r, loan: { ...back!.r.loan, late: 100 } }
     expect(await verify(edited, back!.h)).toBe(false)
+  })
+
+  it("v3 carries no transcript, only grades, disclosure and the KFS fingerprint", () => {
+    const withApprox = { ...facts, monthly: { ...facts.monthly, attempts: [{ ...facts.monthly.attempts[0], value: 2850, grade: "approx" as const }] } }
+    const r = buildRecord("hi", 1, withApprox, DEMO_LOAN, { voice: true, keepAudio: false }, META, 2)
+    expect(r.v).toBe(3)
+    expect(JSON.stringify(r)).not.toContain('"heard"')
+    expect(r.kfs).toBe("abcd")
+    expect(r.facts.find((f) => f.f === "monthly")?.g).toBe("approx")
+    expect(r.facts.find((f) => f.f === "inHand")?.g).toBe("exact")
+    expect(r.facts.every((f) => f.d === 1)).toBe(true)
+  })
+
+  it("old v2 copies still verify", async () => {
+    const v2 = {
+      v: 2 as const,
+      loan: snapshot(DEMO_LOAN),
+      borrower: "Sunita",
+      lang: "hi" as const,
+      consent: { voice: 1 as const, keepAudio: 0 as const },
+      started: 1,
+      sealed: 2,
+      facts: FACTS.map((f) => ({ f, ok: 1 as const, n: 1, heard: "x", val: 1, via: "voice" as const })),
+    }
+    const h = await sha256(canonical(v2))
+    const back = decodeCopy(encodeCopy(v2, h))
+    expect(back).not.toBeNull()
+    expect(await verify(back!.r, h)).toBe(true)
   })
 
   it("rejects links from the old format or garbage", () => {

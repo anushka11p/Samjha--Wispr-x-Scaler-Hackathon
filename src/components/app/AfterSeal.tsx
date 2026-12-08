@@ -1,7 +1,7 @@
 /*
   What she gets once all five are understood: her "Samjhdaar" badge, a small recharge reward from
   the lender's customer-education budget (never tied to borrowing), the lender's signature, and
-  "Ask Samjha" to ask anything about her loan, answered only from its own numbers.
+  "Ask Sakhi" to ask anything about her loan, answered only from its own numbers.
 */
 import { motion } from "motion/react"
 import { Award, BadgeCheck, Gift, MessageCircleQuestion } from "lucide-react"

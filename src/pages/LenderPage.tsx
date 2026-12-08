@@ -1,25 +1,53 @@
 /*
   The lender's view. Why a lender pays for Samjha, on one page:
-  - which fees borrowers don't understand (so branches can fix how they explain them)
-  - which officers' borrowers really understand, and a flag when answers look coached
-  - "dispute shield": type a loan ID and see exactly what the borrower said back, signed
-  - every session exportable as CSV for audits
+  - completed, needing help, incomplete, unresolved gaps and speech issues, counted apart
+  - which facts borrowers don't understand (so branches can fix how they explain them)
+  - per language: how sessions went, with speech-recognition trouble shown as ours, not hers
+  - officer coaching: what each officer should explain better, and a flag when answers look coached
+  - "dispute shield": type a loan ID and see how each fact was understood, signed
+  - every session exportable as CSV for audits (behind DASHBOARD_KEY when the server sets one)
 */
 import * as React from "react"
 import { Link } from "react-router-dom"
-import { AlertTriangle, ArrowLeft, BadgeCheck, Check, Download, Search, ShieldCheck, Trophy, X } from "lucide-react"
+import { AlertTriangle, ArrowLeft, BadgeCheck, Check, Download, GraduationCap, Languages, Lock, Search, ShieldCheck, X } from "lucide-react"
 import { Logo } from "@/components/app/parts"
 import { API } from "@/voice/cloud"
 import { cn, rupees } from "@/lib/utils"
 import type { FactId } from "@/lib/kfs"
 
-type FactStat = { fact: FactId; asked: number; firstTry: number; needsOfficer: number }
-type Officer = { officer: string; branch: string; sessions: number; sealed: number; firstTry: number; facts: number; flags: number; avgMinutes: number; score: number }
+type FactStat = { fact: FactId; asked: number; firstTry: number; needsOfficer: number; approx: number; clarified: number; unclearPer: number; open: number }
+type Officer = { officer: string; branch: string; sessions: number; sealed: number; firstTry: number; facts: number; flags: number; avgMinutes: number; sealedRate: number; firstTryRate: number; focus: FactId | null }
+type LangRow = { lang: string; sessions: number; sealedRate: number; firstTry: number; approx: number; unclearPerSession: number; speechIssues: number }
+type Recent = {
+  id: string
+  loanId: string
+  borrower: string
+  officer: string
+  outcome: string
+  lang: string
+  ended: number
+  sample: boolean
+  signed: boolean
+  consent: string
+  disclosed: number
+  exact: number
+  approx: number
+  open: number
+  helped: number
+  unclear: number
+  needsReview: boolean
+  qr: boolean
+}
 type Stats = {
   sessions: number
   samples: number
   sealed: number
   sealedRate: number
+  completed: number
+  needingHelp: number
+  incomplete: number
+  unresolvedGaps: number
+  speechIssues: number
   avgMinutes: number
   vouchers: number
   perFact: FactStat[]
@@ -27,7 +55,8 @@ type Stats = {
   flagged: Array<{ id: string; loanId: string; officer: string; medianMs: number | null }>
   officers: Officer[]
   langs: Record<string, number>
-  recent: Array<{ id: string; loanId: string; borrower: string; officer: string; outcome: string; lang: string; ended: number; sample: boolean; signed: boolean }>
+  languages: LangRow[]
+  recent: Recent[]
 }
 type Lookup = {
   sessions: Array<{
@@ -42,14 +71,29 @@ type Lookup = {
     signatureValid: boolean | null
     hash?: string
     voucher?: string
-    record?: { facts: Array<{ f: FactId; ok: 0 | 1; n: number; heard: string; val: number | boolean | null; via: string }> }
-    facts: Array<{ f: FactId; tries: number; firstTry: boolean; passed: boolean }>
+    record?: { v: number; kfs?: string; facts: Array<{ f: FactId; ok: 0 | 1; n: number; heard?: string; g?: "exact" | "approx"; val: number | boolean | null; via: string; h?: 0 | 1 }> }
+    facts: Array<{ f: FactId; tries: number; firstTry: boolean; passed: boolean; grade?: "exact" | "approx" | null; helped?: boolean; askedOfficer?: boolean; unclear?: number }>
   }>
 }
 
 const FACT_NAME: Record<FactId, string> = { inHand: "Money in hand", monthly: "Monthly instalment", total: "Total to pay back", lateFee: "Late fee", earlyPayoff: "Early payoff charge" }
 const LANG_NAME: Record<string, string> = { hi: "Hindi", mr: "Marathi", ta: "Tamil", kn: "Kannada", bn: "Bengali", te: "Telugu", gu: "Gujarati", pa: "Punjabi", ml: "Malayalam", or: "Odia", en: "English" }
 const pct = (x: number) => `${Math.round(x * 100)}%`
+const OUTCOME: Record<string, string> = { sealed: "Completed", handback: "Needs officer", incomplete: "Incomplete" }
+
+const KEY_STORE = "samjha.dashboardKey"
+const readKey = () => {
+  try {
+    return localStorage.getItem(KEY_STORE) ?? ""
+  } catch {
+    return ""
+  }
+}
+
+function GradeBadge({ g, ok }: { g?: "exact" | "approx" | null; ok: boolean }) {
+  if (!ok) return <span className="rounded-full bg-rose/25 px-2 py-0.5 text-[12.5px] font-semibold">Unresolved</span>
+  return g === "approx" ? <span className="rounded-full bg-haldi/35 px-2 py-0.5 text-[12.5px] font-semibold">Approximate</span> : <span className="rounded-full bg-moss/35 px-2 py-0.5 text-[12.5px] font-semibold">Exact</span>
+}
 
 export default function LenderPage() {
   const [stats, setStats] = React.useState<Stats | null>(null)
@@ -57,17 +101,26 @@ export default function LenderPage() {
   const [samples, setSamples] = React.useState(true)
   const [q, setQ] = React.useState("")
   const [found, setFound] = React.useState<Lookup | null>(null)
+  const [key, setKey] = React.useState(readKey)
+  const [locked, setLocked] = React.useState(false)
+  const headers = React.useMemo(() => (key ? { "x-dashboard-key": key } : undefined), [key])
 
   const load = React.useCallback(async () => {
     try {
-      const r = await fetch(`${API}/stats?samples=${samples ? 1 : 0}`, { cache: "no-store" })
+      const r = await fetch(`${API}/stats?samples=${samples ? 1 : 0}`, { cache: "no-store", headers })
+      if (r.status === 401) {
+        setLocked(true)
+        setOffline(false)
+        return
+      }
       if (!r.ok) throw new Error()
       setStats(await r.json())
+      setLocked(false)
       setOffline(false)
     } catch {
       setOffline(true)
     }
-  }, [samples])
+  }, [samples, headers])
   React.useEffect(() => {
     void load()
     const t = setInterval(load, 5000) // new sessions show up live during a demo
@@ -77,17 +130,31 @@ export default function LenderPage() {
   const search = async (e?: React.FormEvent) => {
     e?.preventDefault()
     if (!q.trim()) return
-    const r = await fetch(`${API}/lookup?loan=${encodeURIComponent(q.trim())}`)
-    setFound(r.ok ? await r.json() : { sessions: [] })
+    lookup(q.trim())
   }
+  const lookup = (loan: string) =>
+    void fetch(`${API}/lookup?loan=${encodeURIComponent(loan)}`, { headers })
+      .then((r) => (r.ok ? r.json() : { sessions: [] }))
+      .then(setFound)
   const clearSamples = async () => {
-    await fetch(`${API}/demo/clear-samples`, { method: "POST" })
+    await fetch(`${API}/demo/clear-samples`, { method: "POST", headers })
     void load()
   }
   const reseed = async () => {
-    await fetch(`${API}/demo/reseed`, { method: "POST" })
+    await fetch(`${API}/demo/reseed`, { method: "POST", headers })
     void load()
   }
+  const saveKey = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const k = String(new FormData(e.currentTarget).get("key") || "").trim()
+    try {
+      localStorage.setItem(KEY_STORE, k)
+    } catch {
+      /* private mode: kept for this visit */
+    }
+    setKey(k)
+  }
+  const csvHref = `${API}/export.csv${key ? `?key=${encodeURIComponent(key)}` : ""}`
 
   return (
     <div className="min-h-svh bg-paper text-forest">
@@ -109,6 +176,17 @@ export default function LenderPage() {
       <main className="mx-auto max-w-6xl px-5 pb-16 pt-10">
         <h1 className="h-section max-w-3xl">Did your borrowers understand their loans?</h1>
         <p className="mt-4 max-w-[62ch] text-[17px] leading-relaxed text-forest/72">Every session from every branch, live. Right or wrong is decided by fixed rules against each borrower's own Key Facts Statement.</p>
+
+        {locked ? (
+          <form onSubmit={saveKey} className="card mt-6 flex max-w-xl flex-wrap items-center gap-3 rounded-2xl p-5 text-[15px]">
+            <Lock className="size-5 text-teal" />
+            <span className="flex-1">This dashboard is protected. Enter the dashboard key your administrator set on the server.</span>
+            <input name="key" type="password" autoComplete="off" className="min-w-0 flex-1 rounded-full bg-forest/[0.06] px-4 py-2.5 text-[14px] outline-none" placeholder="Dashboard key" />
+            <button type="submit" className="rounded-full bg-forest px-4 py-2.5 text-[14px] font-medium text-cream">
+              Open
+            </button>
+          </form>
+        ) : null}
 
         {offline ? (
           <div className="card mt-6 rounded-2xl p-5 text-[15px]">
@@ -139,40 +217,63 @@ export default function LenderPage() {
             )}
 
             {/* ---------- headline numbers ---------- */}
-            <section className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-5">
-              {[
-                ["Sessions", String(stats.sessions), "borrowers taken through Samjha"],
-                ["Understood", pct(stats.sealedRate), `${stats.sealed} said all 5 facts back`],
-                ["Time per borrower", `${stats.avgMinutes.toFixed(1)} min`, "from handover to stamp"],
-                ["Rewards issued", String(stats.vouchers), `₹20 recharges, ${rupees(stats.vouchers * 20)} in total`],
-                ["Coaching flags", String(stats.flagged.length), "instant, perfect answers"],
-              ].map(([k, v, d], i) => (
+            <section className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+              {(
+                [
+                  ["Completed", String(stats.completed), `${pct(stats.sealedRate)} of ${stats.sessions} sessions: all five facts said back`, false],
+                  ["Needing help", String(stats.needingHelp), "officer is explaining in person", stats.needingHelp > 0],
+                  ["Incomplete", String(stats.incomplete), "stopped partway; never counted as done", stats.incomplete > 0],
+                  ["Unresolved gaps", String(stats.unresolvedGaps), "facts still to be understood", stats.unresolvedGaps > 0],
+                  ["Speech issues", String(stats.speechIssues), "sessions where we often couldn't hear the answer", false],
+                  ["Coaching flags", String(stats.flagged.length), "instant, perfect answers", stats.flagged.length > 0],
+                ] as const
+              ).map(([k, v, d, warn]) => (
                 <div key={k} className="card rounded-2xl p-5">
                   <div className="text-[14px] font-semibold text-forest/70">{k}</div>
-                  <div className={cn("display tabular mt-2 text-[38px] font-semibold leading-none tracking-tight", i === 4 && Number(v) > 0 ? "text-haldi-ink" : "")}>{v}</div>
-                  <div className="mt-2 text-[14.5px] leading-snug text-forest/70">{d}</div>
+                  <div className={cn("display tabular mt-2 text-[38px] font-semibold leading-none tracking-tight", warn ? "text-haldi-ink" : "")}>{v}</div>
+                  <div className="mt-2 text-[14px] leading-snug text-forest/70">{d}</div>
                 </div>
               ))}
             </section>
+            <p className="mt-2 text-[13.5px] text-forest/60">
+              {stats.avgMinutes.toFixed(1)} min per borrower on average. {stats.vouchers} rewards issued ({rupees(stats.vouchers * 20)} in ₹20 recharges).
+            </p>
 
             {/* ---------- what confuses borrowers ---------- */}
             <section className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1.2fr_0.8fr] [&>*]:min-w-0">
               <div className="card rounded-2xl p-5">
-                <h2 className="text-[20px] font-semibold tracking-[-0.01em]">Which facts borrowers understand on the first try</h2>
-                <div className="mt-4 space-y-3">
-                  {[...stats.perFact]
-                    .sort((a, b) => a.firstTry - b.firstTry)
-                    .map((f) => (
-                      <div key={f.fact}>
-                        <div className="flex justify-between text-[14px]">
-                          <span className="font-medium">{FACT_NAME[f.fact]}</span>
-                          <span className="tabular font-semibold">{pct(f.firstTry)}</span>
-                        </div>
-                        <div className="mt-1 h-3 rounded-full bg-forest/[0.08]">
-                          <div className={cn("h-full rounded-full", f.fact === stats.confusing?.fact ? "bg-haldi" : "bg-moss")} style={{ width: `${Math.max(2, f.firstTry * 100)}%` }} />
-                        </div>
-                      </div>
-                    ))}
+                <h2 className="text-[20px] font-semibold tracking-[-0.01em]">Fact by fact</h2>
+                <p className="mt-1 text-[14px] text-forest/70">First try, close-but-not-exact answers, facts that needed a second explanation, and those left for the officer.</p>
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full min-w-[520px] text-left text-[14px]">
+                    <thead className="text-forest/65">
+                      <tr>
+                        <th className="py-2 font-semibold">Fact</th>
+                        <th className="font-semibold">First try</th>
+                        <th className="font-semibold">Approximate</th>
+                        <th className="font-semibold">Clarified</th>
+                        <th className="font-semibold">Officer</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...stats.perFact]
+                        .sort((a, b) => a.firstTry - b.firstTry)
+                        .map((f) => (
+                          <tr key={f.fact} className="border-t border-line">
+                            <td className="py-2.5 font-medium">
+                              <span className="flex items-center gap-2">
+                                <span className={cn("size-2.5 shrink-0 rounded-full", f.fact === stats.confusing?.fact ? "bg-haldi" : "bg-moss")} />
+                                {FACT_NAME[f.fact]}
+                              </span>
+                            </td>
+                            <td className="tabular font-semibold">{pct(f.firstTry)}</td>
+                            <td className="tabular">{pct(f.approx)}</td>
+                            <td className="tabular">{pct(f.clarified)}</td>
+                            <td className="tabular">{pct(f.needsOfficer)}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
               <div className="card flex flex-col rounded-2xl p-5">
@@ -186,23 +287,51 @@ export default function LenderPage() {
                 ) : (
                   <p className="mt-3 text-[15px] text-forest/70">Not enough sessions yet.</p>
                 )}
-                <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-5 text-[14px] text-forest/70">
-                  <span className="mr-1">Languages</span>
-                  {Object.entries(stats.langs).map(([l, n]) => (
-                    <span key={l} className="rounded-full bg-forest/[0.06] px-2.5 py-1 font-medium text-forest/80">
-                      {LANG_NAME[l] ?? l} <span className="tabular text-forest/60">{n}</span>
-                    </span>
-                  ))}
-                </div>
               </div>
+            </section>
+
+            {/* ---------- languages ---------- */}
+            <section className="card mt-4 overflow-x-auto rounded-2xl p-5">
+              <h2 className="flex items-center gap-2 text-[20px] font-semibold tracking-[-0.01em]">
+                <Languages className="size-5 text-teal" /> By language
+              </h2>
+              <p className="mt-1 max-w-[70ch] text-[14px] text-forest/70">
+                Speech issues count answers our recogniser couldn't make out. They measure how well Samjha hears that language, not how well borrowers understand. Small numbers in a language are not a pattern.
+              </p>
+              <table className="mt-3 w-full min-w-[600px] text-left text-[14px]">
+                <thead className="text-forest/65">
+                  <tr>
+                    <th className="py-2 font-semibold">Language</th>
+                    <th className="font-semibold">Sessions</th>
+                    <th className="font-semibold">Completed</th>
+                    <th className="font-semibold">First try</th>
+                    <th className="font-semibold">Approximate</th>
+                    <th className="font-semibold">Unclear answers / session</th>
+                    <th className="font-semibold">Speech issues</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.languages.map((l) => (
+                    <tr key={l.lang} className="border-t border-line">
+                      <td className="py-2.5 font-semibold">{LANG_NAME[l.lang] ?? l.lang}</td>
+                      <td className="tabular">{l.sessions}</td>
+                      <td className="tabular">{pct(l.sealedRate)}</td>
+                      <td className="tabular">{pct(l.firstTry)}</td>
+                      <td className="tabular">{pct(l.approx)}</td>
+                      <td className="tabular">{l.unclearPerSession.toFixed(1)}</td>
+                      <td className="tabular">{l.speechIssues}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </section>
 
             {/* ---------- officers ---------- */}
             <section className="card mt-4 overflow-x-auto rounded-2xl p-5">
               <h2 className="flex items-center gap-2 text-[20px] font-semibold tracking-[-0.01em]">
-                <Trophy className="size-5 text-teal" /> Officer leaderboard
+                <GraduationCap className="size-5 text-teal" /> Officer coaching
               </h2>
-              <p className="mt-1 text-[14px] text-forest/70">Score = borrowers who understood (40%), first-try answers (30%), and no coaching flags (30%). It is recognition for explaining well, never a loan target.</p>
+              <p className="mt-1 max-w-[72ch] text-[14px] text-forest/70">What each officer's borrowers found hardest, so training goes where it helps. This is not a ranking, and time per borrower is shown only to spot rushing: a faster session is never a better one.</p>
               <table className="mt-3 w-full min-w-[640px] text-left text-[14px]">
                 <thead className="text-[14px] text-forest/65">
                   <tr>
@@ -211,27 +340,22 @@ export default function LenderPage() {
                     <th className="font-semibold">Sessions</th>
                     <th className="font-semibold">Understood</th>
                     <th className="font-semibold">First try</th>
+                    <th className="font-semibold">Explain better</th>
                     <th className="font-semibold">Avg time</th>
-                    <th className="font-semibold">Flags</th>
-                    <th className="text-right font-semibold">Score</th>
+                    <th className="text-right font-semibold">Coaching flags</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {stats.officers.map((o, i) => (
+                  {stats.officers.map((o) => (
                     <tr key={o.officer} className="border-t border-line">
-                      <td className="py-3 font-semibold">
-                        <span className="flex items-center gap-2.5">
-                          <span className={cn("grid size-6 shrink-0 place-items-center rounded-full text-[12px] font-bold", i === 0 ? "bg-haldi text-forest" : i < 3 ? "bg-moss/35 text-forest" : "bg-forest/[0.07] text-forest/70")}>{i + 1}</span>
-                          {o.officer}
-                        </span>
-                      </td>
+                      <td className="py-3 font-semibold">{o.officer}</td>
                       <td>{o.branch}</td>
                       <td className="tabular">{o.sessions}</td>
-                      <td className="tabular">{pct(o.sessions ? o.sealed / o.sessions : 0)}</td>
-                      <td className="tabular">{pct(o.facts ? o.firstTry / o.facts : 0)}</td>
+                      <td className="tabular">{pct(o.sealedRate)}</td>
+                      <td className="tabular">{pct(o.firstTryRate)}</td>
+                      <td>{o.focus ? FACT_NAME[o.focus] : "—"}</td>
                       <td className="tabular">{o.avgMinutes.toFixed(1)} min</td>
-                      <td className={cn("tabular", o.flags ? "font-semibold text-haldi-ink" : "")}>{o.flags}</td>
-                      <td className="tabular text-right text-[16px] font-semibold">{o.score}</td>
+                      <td className={cn("tabular text-right", o.flags ? "font-semibold text-haldi-ink" : "")}>{o.flags}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -252,7 +376,7 @@ export default function LenderPage() {
                 <h2 className="flex items-center gap-2 text-[20px] font-semibold tracking-[-0.01em]">
                   <ShieldCheck className="size-5 text-teal" /> Dispute shield
                 </h2>
-                <p className="mt-1 text-[14.5px] text-forest/72">A borrower says she was never told about a fee? Look up her loan and hear what she said back, with the lender's signature.</p>
+                <p className="mt-1 text-[14.5px] text-forest/72">A borrower says she was never told about a fee? Look up her loan: each fact, how close her answer was, and the lender's signature on the record.</p>
                 <form onSubmit={search} className="mt-3 flex gap-2">
                   <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Loan ID, e.g. DHR-2026-0417" className="min-w-0 flex-1 rounded-full bg-forest/[0.06] px-4 py-2.5 text-[14px] outline-none" />
                   <button type="submit" className="flex items-center gap-1.5 rounded-full bg-forest px-4 text-[14px] font-medium text-cream">
@@ -275,28 +399,35 @@ export default function LenderPage() {
                                 <BadgeCheck className="size-4" /> Signed, untouched
                               </span>
                             ) : (
-                              <span className="text-forest/65">{s.outcome === "sealed" ? "not signed" : "not finished: officer explained in person"}</span>
+                              <span className="text-forest/65">{s.outcome === "sealed" ? "not signed" : s.outcome === "incomplete" ? "incomplete: stopped partway" : "not finished: officer explaining in person"}</span>
                             )}
                           </div>
                           {s.record ? (
                             <ul className="mt-2 space-y-0.5">
                               {s.record.facts.map((f) => (
-                                <li key={f.f} className="flex gap-2">
-                                  {f.ok ? <Check className="mt-0.5 size-4 shrink-0 text-teal" strokeWidth={3} /> : <X className="mt-0.5 size-4 shrink-0 text-haldi-ink" strokeWidth={3} />}
-                                  <span>
-                                    {FACT_NAME[f.f]}: she said <b>“{f.heard}”</b>
-                                    {typeof f.val === "number" ? ` (${rupees(f.val)})` : ""}, {f.n} {f.n === 1 ? "try" : "tries"}
+                                <li key={f.f} className="flex flex-wrap items-center gap-2">
+                                  {f.ok ? <Check className="size-4 shrink-0 text-teal" strokeWidth={3} /> : <X className="size-4 shrink-0 text-haldi-ink" strokeWidth={3} />}
+                                  <span>{FACT_NAME[f.f]}</span>
+                                  <GradeBadge g={f.g} ok={!!f.ok} />
+                                  <span className="text-forest/65">
+                                    {typeof f.val === "number" ? `${rupees(f.val)}, ` : ""}
+                                    {f.n} {f.n === 1 ? "try" : "tries"}
+                                    {f.h ? ", officer explained first" : ""}
                                   </span>
+                                  {f.heard ? <span className="text-forest/60">(older record: “{f.heard}”)</span> : null}
                                 </li>
                               ))}
                             </ul>
                           ) : (
                             <ul className="mt-2 space-y-0.5">
                               {s.facts.map((f) => (
-                                <li key={f.f} className="flex gap-2">
-                                  {f.passed ? <Check className="mt-0.5 size-4 shrink-0 text-teal" strokeWidth={3} /> : <X className="mt-0.5 size-4 shrink-0 text-haldi-ink" strokeWidth={3} />}
-                                  <span>
-                                    {FACT_NAME[f.f]}, {f.tries} {f.tries === 1 ? "try" : "tries"}
+                                <li key={f.f} className="flex flex-wrap items-center gap-2">
+                                  {f.passed ? <Check className="size-4 shrink-0 text-teal" strokeWidth={3} /> : <X className="size-4 shrink-0 text-haldi-ink" strokeWidth={3} />}
+                                  <span>{FACT_NAME[f.f]}</span>
+                                  <GradeBadge g={f.grade} ok={f.passed} />
+                                  <span className="text-forest/65">
+                                    {f.tries} {f.tries === 1 ? "try" : "tries"}
+                                    {f.askedOfficer ? ", she asked for the officer" : ""}
                                   </span>
                                 </li>
                               ))}
@@ -314,20 +445,35 @@ export default function LenderPage() {
               <div className="card rounded-2xl p-5">
                 <div className="flex items-center justify-between">
                   <h2 className="text-[20px] font-semibold tracking-[-0.01em]">Latest sessions</h2>
-                  <a href={`${API}/export.csv`} className="flex items-center gap-1.5 text-[14px] font-semibold text-teal">
+                  <a href={csvHref} className="flex items-center gap-1.5 text-[14px] font-semibold text-teal">
                     <Download className="size-4" /> Export CSV
                   </a>
                 </div>
                 <ul className="mt-3 divide-y divide-line text-[14.5px]">
                   {stats.recent.map((r) => (
-                    <li key={r.id} className="flex items-center justify-between gap-2 py-2">
-                      <button type="button" className="min-w-0 truncate text-left" onClick={() => (setQ(r.loanId), void fetch(`${API}/lookup?loan=${encodeURIComponent(r.loanId)}`).then((x) => x.json()).then(setFound))}>
-                        <span className="font-semibold">{r.borrower}</span>
-                        <span className="mono ml-2 text-[13px] text-forest/65">{r.loanId}</span>
-                        <span className="ml-2 text-forest/65">{r.officer}</span>
-                        {r.sample ? <span className="ml-1 rounded bg-haldi/25 px-1 text-[12px]">sample</span> : null}
-                      </button>
-                      <span className={cn("shrink-0 font-semibold", r.outcome === "sealed" ? "text-teal" : "text-haldi-ink")}>{r.outcome === "sealed" ? (r.signed ? "Understood, signed" : "Understood") : "Officer explained"}</span>
+                    <li key={r.id} className="py-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <button type="button" className="min-w-0 truncate text-left" onClick={() => (setQ(r.loanId), lookup(r.loanId))}>
+                          <span className="font-semibold">{r.borrower}</span>
+                          <span className="mono ml-2 text-[13px] text-forest/65">{r.loanId}</span>
+                          <span className="ml-2 text-forest/65">{r.officer}</span>
+                          {r.sample ? <span className="ml-1 rounded bg-haldi/25 px-1 text-[12px]">sample</span> : null}
+                        </button>
+                        <span className={cn("shrink-0 font-semibold", r.outcome === "sealed" ? "text-teal" : "text-haldi-ink")}>
+                          {OUTCOME[r.outcome] ?? r.outcome}
+                          {r.outcome === "sealed" && r.signed ? ", signed" : ""}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-1.5 text-[12.5px] text-forest/75">
+                        <span className="rounded-full bg-forest/[0.06] px-2 py-0.5">{LANG_NAME[r.lang] ?? r.lang}</span>
+                        <span className="rounded-full bg-forest/[0.06] px-2 py-0.5">Consent: {r.consent}</span>
+                        <span className="rounded-full bg-forest/[0.06] px-2 py-0.5">Disclosed {r.disclosed}/5</span>
+                        <span className="rounded-full bg-moss/30 px-2 py-0.5">{r.exact} exact</span>
+                        {r.approx ? <span className="rounded-full bg-haldi/30 px-2 py-0.5">{r.approx} approximate</span> : null}
+                        {r.open ? <span className="rounded-full bg-rose/25 px-2 py-0.5">{r.open} unresolved</span> : null}
+                        {r.unclear >= 2 ? <span className="rounded-full bg-forest/[0.06] px-2 py-0.5">speech issue</span> : null}
+                        {r.sample ? null : <span className="rounded-full bg-forest/[0.06] px-2 py-0.5">{r.qr ? "QR copy issued" : "No QR copy"}</span>}
+                      </div>
                     </li>
                   ))}
                 </ul>

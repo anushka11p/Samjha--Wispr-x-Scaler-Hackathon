@@ -1,3 +1,7 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function stats(all: any[], includeSamples?: boolean): any
 export const VOICES: string[]
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function normalizeSession(s: any): any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function upsertSession(list: any[], entry: any): any[]

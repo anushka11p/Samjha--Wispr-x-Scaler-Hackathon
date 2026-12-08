@@ -8,7 +8,23 @@ import type { FactId } from "./kfs"
 import type { SealedRecord, Via } from "./record"
 import type { Intent } from "./ask"
 
-export type SessionFact = { f: FactId; tries: number; firstTry: boolean; passed: boolean; ms: number[]; via: Via[] }
+export type SessionFact = {
+  f: FactId
+  tries: number
+  firstTry: boolean
+  passed: boolean
+  /** how close the accepted answer was; approximate is never sent as exact */
+  grade: "exact" | "approx" | null
+  /** every graded attempt, in order */
+  grades: Array<"exact" | "approx" | "incorrect">
+  disclosed: boolean
+  /** answers that couldn't be made out: speech recognition, tracked apart from understanding */
+  unclear: number
+  askedOfficer: boolean
+  helped: boolean
+  ms: number[]
+  via: Via[]
+}
 
 export type SessionPayload = {
   id: string
@@ -20,7 +36,12 @@ export type SessionPayload = {
   lang: string
   voice: "sarvam" | "browser"
   consentVoice: boolean
-  outcome: "sealed" | "handback"
+  keepAudio: boolean
+  /** ISO time she answered the consent question */
+  consentAt: string | null
+  /** fingerprint of the Key Facts Statement that was explained */
+  kfs: string
+  outcome: "sealed" | "handback" | "incomplete"
   started: number
   ended: number
   facts: SessionFact[]
