@@ -119,7 +119,7 @@ export function Transcript() {
       ) : v.thinking ? (
         <div className="animate-pulse rounded-full bg-teal/15 px-3 py-1 text-center text-[15px] text-forest">{EXTRA[s.lang].thinking}</div>
       ) : s.voiceIssue ? (
-        <div className="max-w-[20rem] text-center text-[12px] leading-snug text-forest/72">{ISSUE_TEXT[s.voiceIssue]}</div>
+        <div className="max-w-[20rem] text-center text-[13px] leading-snug text-forest/72">{ISSUE_TEXT[s.voiceIssue]}</div>
       ) : null}
     </div>
   )

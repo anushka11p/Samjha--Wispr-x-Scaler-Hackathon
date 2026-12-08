@@ -316,7 +316,7 @@ export default function ConfusedCrowdFooter({
           <nav className="grid grid-cols-2 gap-6 sm:grid-cols-3" aria-label="Footer">
             {columns.map((col) => (
               <div key={col.title}>
-                <p className="mono text-[10px] text-forest/50">{col.title}</p>
+                <p className="text-[14px] font-semibold text-forest">{col.title}</p>
                 <ul className="mt-3 space-y-2.5">
                   {col.links.map((l) => (
                     <li key={l.label}>

@@ -284,7 +284,7 @@ const STYLE = CSS.replace("NOISE_URL", NOISE)
 export function FrostedFolderLookbook({
   title = "File 01",
   subtitle = "Capsule wardrobe lookbook",
-  line = "Studio archive · 2027",
+  line = "Studio archive, 2027",
   footer = "Handle with care",
   wordmark = "Folio",
   sheets = DEFAULT_SHEETS,

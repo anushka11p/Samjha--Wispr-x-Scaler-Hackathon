@@ -89,7 +89,7 @@ export default function AppPage() {
       </header>
       <main className="mx-auto flex max-w-[1320px] items-center justify-center gap-12 px-6 pb-6 pt-2">
         <aside className="hidden w-[360px] shrink-0 xl:block">
-          <span className="inline-flex items-center gap-2 rounded-full bg-teal/10 px-3 py-1.5 text-[13px] font-semibold text-teal">
+          <span className="inline-flex items-center gap-2 rounded-full bg-teal/10 px-3 py-1.5 text-[14px] font-semibold text-teal">
             <span className="size-2 rounded-full bg-teal" />
             Live prototype
           </span>
@@ -103,7 +103,7 @@ export default function AppPage() {
               "All five right: the lender signs the record and her copy is a QR.",
             ].map((t, i) => (
               <li key={i} className="flex gap-3.5">
-                <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-forest text-[12px] font-semibold text-cream">{i + 1}</span>
+                <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-forest text-[13px] font-semibold text-cream">{i + 1}</span>
                 <span>{t}</span>
               </li>
             ))}
@@ -120,7 +120,7 @@ export default function AppPage() {
         <aside className="hidden w-[380px] shrink-0 lg:block">
           <div className="flex items-center justify-between">
             <h2 className="text-[18px] font-semibold tracking-[-0.01em]">What the lender sees</h2>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-moss/15 px-2.5 py-1 text-[12px] font-semibold text-forest">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-moss/15 px-2.5 py-1 text-[13px] font-semibold text-forest">
               <span className="relative flex size-2">
                 <span className="absolute inline-flex size-full animate-ping rounded-full bg-moss opacity-60" />
                 <span className="relative inline-flex size-2 rounded-full bg-moss" />

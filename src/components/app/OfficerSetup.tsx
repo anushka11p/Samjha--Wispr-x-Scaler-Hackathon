@@ -60,7 +60,7 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
     <div className="flex items-center justify-between gap-3 px-4 py-2">
       <div className="min-w-0">
         <div className="text-[13.5px] font-medium leading-tight">{label}</div>
-        {hint ? <div className="text-[11.5px] leading-tight text-forest/60">{hint}</div> : null}
+        {hint ? <div className="text-[12.5px] leading-tight text-forest/60">{hint}</div> : null}
       </div>
       {children}
     </div>
@@ -72,7 +72,7 @@ function Toggle({ label, sub, checked, onChange }: { label: string; sub: string;
     <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
       <div>
         <div className="text-[14px] font-semibold">{label}</div>
-        <div className="text-[12px] leading-snug text-forest/65">{sub}</div>
+        <div className="text-[13px] leading-snug text-forest/65">{sub}</div>
       </div>
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
       <span className="relative h-6 w-10 shrink-0 rounded-full bg-forest/15 transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-cream after:shadow after:transition-transform peer-checked:bg-teal peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-forest/40" />
@@ -169,22 +169,23 @@ export function OfficerSetup() {
     <div className="noscroll h-full overflow-y-auto px-5 pb-8 pt-3">
       <div className="flex items-center justify-between">
         <Logo />
-        <span className="rounded-full border border-line px-3 py-1 text-[11.5px] font-medium text-forest/75">Officer · {s.loan.officer}</span>
+        <span className="rounded-full bg-forest/[0.06] px-3 py-1 text-[13px] font-medium text-forest/80">Officer {s.loan.officer}</span>
       </div>
 
-      <h1 className="mt-5 text-[25px] font-semibold leading-[1.1] tracking-[-0.02em]">Before she signs</h1>
-      <p className="mt-1.5 text-[13px] leading-snug text-forest/72">Enter her Key Facts Statement, or read it aloud. Samjha teaches exactly these numbers, in her language.</p>
+      <h1 className="mt-5 text-[28px] font-semibold leading-[1.08] tracking-[-0.025em]">Before she signs</h1>
+      <p className="mt-2 text-[14px] leading-snug text-forest/72">Enter her Key Facts Statement, or read it aloud. Samjha teaches exactly these numbers, in her language.</p>
 
       {/* ---------- the KFS ---------- */}
       <section className="card mt-4 overflow-hidden rounded-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
           <div className="min-w-0">
-            <div className="mono text-[10.5px] text-forest/70">Key Facts Statement</div>
-            <div className="mt-0.5 truncate text-[12px] text-forest/70">
-              {s.loan.id} · {s.loan.product}
+            <div className="text-[15px] font-semibold">Key Facts Statement</div>
+            <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] text-forest/70">
+              <span className="mono shrink-0 rounded-full bg-forest/[0.06] px-2 py-0.5 text-[12px]">{s.loan.id}</span>
+              <span className="truncate">{s.loan.product}</span>
             </div>
           </div>
-          <button type="button" onClick={() => flow.resetLoan()} className="flex shrink-0 items-center gap-1 text-[12px] font-medium text-teal">
+          <button type="button" onClick={() => flow.resetLoan()} className="flex shrink-0 items-center gap-1 text-[13px] font-medium text-teal">
             <RotateCcw className="size-3.5" /> Demo loan
           </button>
         </div>
@@ -232,7 +233,7 @@ export function OfficerSetup() {
       </section>
 
       {problems.length && !listening ? (
-        <ul className="mt-2 space-y-0.5 px-1 text-[12px] leading-snug text-[#8a3b30]" role="alert">
+        <ul className="mt-2 space-y-0.5 px-1 text-[13px] leading-snug text-[#8a3b30]" role="alert">
           {problems.map((p) => (
             <li key={p}>· {p}</li>
           ))}
@@ -245,7 +246,7 @@ export function OfficerSetup() {
           <DictateButton />
           <div className="min-w-0 flex-1">
             <div className="text-[14px] font-semibold">{listening ? "Listening…" : "Read it aloud"}</div>
-            <div className={cn("text-[12px] leading-snug", listening ? "text-forest" : "text-forest/68")}>{status}</div>
+            <div className={cn("text-[13px] leading-snug", listening ? "text-forest" : "text-forest/68")}>{status}</div>
           </div>
         </div>
         <div className="mt-3 flex items-center justify-between gap-2">
@@ -255,18 +256,18 @@ export function OfficerSetup() {
                 key={l}
                 type="button"
                 onClick={() => flow.setOfficerLang(l)}
-                className={cn("rounded-full px-2.5 py-1 text-[12px] font-medium", offeredLangs === l ? "bg-forest text-cream" : "text-forest/70 ring-1 ring-line")}
+                className={cn("rounded-full px-2.5 py-1 text-[13px] font-medium", offeredLangs === l ? "bg-forest text-cream" : "text-forest/70 ring-1 ring-line")}
               >
                 {name}
               </button>
             ))}
           </div>
         </div>
-        {!listening ? <div className="mt-2 rounded-lg bg-forest/[0.04] px-3 py-2 text-[12px] leading-snug text-forest/72">Try: {EXAMPLE[offeredLangs]}</div> : null}
+        {!listening ? <div className="mt-2 rounded-lg bg-forest/[0.04] px-3 py-2 text-[13px] leading-snug text-forest/72">Try: {EXAMPLE[offeredLangs]}</div> : null}
       </section>
 
       {/* ---------- her language ---------- */}
-      <div className="mono mt-6 text-[10.5px] text-forest/70">Her language</div>
+      <div className="mt-6 text-[15px] font-semibold">Her language</div>
       <div className="mt-2 grid grid-cols-4 gap-1.5">
         {LANGS.map((l) => (
           <button
@@ -307,7 +308,7 @@ export function OfficerSetup() {
       <Link to="/lender" target="_top" className="mt-4 flex items-center justify-center gap-1.5 text-[13px] font-semibold text-teal">
         <BarChart3 className="size-4" /> Lender dashboard
       </Link>
-      <p className="mt-3 text-center text-[12px] leading-relaxed text-forest/68">
+      <p className="mt-3 text-center text-[13px] leading-relaxed text-forest/68">
         She is asked before Samjha listens. Fixed rules check every answer, and nothing is recorded as understood until she has said all five back.
       </p>
     </div>
@@ -339,17 +340,17 @@ function VoicePanel() {
         <div className="text-[14px] font-semibold">Samjha's voice</div>
         <div className="flex gap-1" role="group" aria-label="Voice engine">
           {(["natural", "phone"] as const).map((e) => (
-            <button key={e} type="button" onClick={() => flow.setVoiceEngine(e)} className={cn("rounded-full px-2.5 py-1 text-[12px] font-medium", s.voiceEngine === e ? "bg-forest text-cream" : "text-forest/70 ring-1 ring-line")}>
+            <button key={e} type="button" onClick={() => flow.setVoiceEngine(e)} className={cn("rounded-full px-2.5 py-1 text-[13px] font-medium", s.voiceEngine === e ? "bg-forest text-cream" : "text-forest/70 ring-1 ring-line")}>
               {e === "natural" ? "Natural" : "Phone"}
             </button>
           ))}
         </div>
       </div>
-      <div className={cn("mt-1.5 text-[12px] leading-snug", ready ? "text-teal" : "text-forest/70")}>{status}</div>
+      <div className={cn("mt-1.5 text-[13px] leading-snug", ready ? "text-teal" : "text-forest/70")}>{status}</div>
       {ready ? (
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {c.voices.map((v) => (
-            <button key={v} type="button" onClick={() => flow.setSpeaker(v)} className={cn("rounded-full px-2.5 py-1 text-[12px] font-medium", s.speaker === v ? "bg-teal text-cream" : "text-forest/75 ring-1 ring-line")}>
+            <button key={v} type="button" onClick={() => flow.setSpeaker(v)} className={cn("rounded-full px-2.5 py-1 text-[13px] font-medium", s.speaker === v ? "bg-teal text-cream" : "text-forest/75 ring-1 ring-line")}>
               {VOICE_NAMES[v] ?? v}
             </button>
           ))}

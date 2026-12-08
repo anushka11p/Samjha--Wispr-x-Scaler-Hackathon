@@ -134,7 +134,7 @@ export function LateFeeVisual({ pack, t, n, reveal = true }: VProps) {
           transition={{ delay: 0.15 * i, type: "spring", stiffness: 380, damping: 16 }}
           className={cn(
             "tabular grid size-11 place-items-center rounded-full",
-            small ? "text-[10px]" : "text-[12px]",
+            small ? "text-[12px]" : "text-[13px]",
             reveal ? "bg-current/15 ring-1 ring-current/40" : "border border-dashed border-current/60",
           )}
         >
@@ -152,7 +152,7 @@ export function EarlyPayoffVisual({ pack, t, month, reveal = true }: VProps) {
   const cells = t.months <= 24 ? t.months : 0
   const at = month ? Math.min(92, Math.max(8, ((month - 0.5) / t.months) * 100)) : 0
   return (
-    <div className="text-[12px]">
+    <div className="text-[13px]">
       <div className="relative pt-6">
         {month ? (
           <motion.span

@@ -25,7 +25,7 @@ export function OfficerSummary({ className }: { className?: string }) {
   const passed = FACTS.filter((f) => s.facts[f].status === "passed").length
   const elapsed = Math.max(0, Math.round((Date.now() - s.started) / 1000))
   const consent = s.consent ? (s.consent.voice ? `Voice consent given${s.consent.keepAudio ? ", audio kept" : ""}` : "No voice consent: pictures used") : "Consent not asked yet"
-  const chip = "inline-flex items-center gap-1 rounded-full bg-forest/[0.06] px-2.5 py-1 text-[12px] font-medium text-forest/80"
+  const chip = "inline-flex items-center gap-1 rounded-full bg-forest/[0.06] px-2.5 py-1 text-[13px] font-medium text-forest/80"
   return (
     <div className={className}>
       <div className="flex items-start justify-between gap-3">
@@ -38,7 +38,7 @@ export function OfficerSummary({ className }: { className?: string }) {
             {passed}
             <span className="text-forest/40">/5</span>
           </div>
-          <div className="mt-1 text-[12px] font-medium text-forest/65">understood</div>
+          <div className="mt-1 text-[13px] font-medium text-forest/65">understood</div>
         </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -65,7 +65,7 @@ export function OfficerSummary({ className }: { className?: string }) {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 text-[15px] font-semibold">
                   {EN_TITLE[f]}
-                  {r.tries ? <span className="rounded-full bg-forest/[0.07] px-2 py-0.5 text-[11px] font-medium text-forest/70">{r.tries} {r.tries === 1 ? "try" : "tries"}</span> : null}
+                  {r.tries ? <span className="rounded-full bg-forest/[0.07] px-2 py-0.5 text-[12px] font-medium text-forest/70">{r.tries} {r.tries === 1 ? "try" : "tries"}</span> : null}
                 </div>
                 <div className="mt-0.5 truncate text-[13px] text-forest/72">
                   {last ? (
@@ -107,7 +107,7 @@ export function OfficerSummary({ className }: { className?: string }) {
         <div className="mt-3 text-[13px] text-forest/65">{s.sync === "queued" ? "Saved on this phone; it will be sent and signed when there's a connection." : "Sending to the lender for signing…"}</div>
       ) : null}
       {s.sealHash ? (
-        <div className="mt-3 flex items-center justify-between rounded-2xl bg-forest px-3.5 py-3 text-[12px] text-cream">
+        <div className="mt-3 flex items-center justify-between rounded-2xl bg-forest px-3.5 py-3 text-[13px] text-cream">
           <span className="tabular font-semibold tracking-wide">{sealCode(s.sealHash)}</span>
           <span className="opacity-80">Integrity code (SHA-256)</span>
         </div>

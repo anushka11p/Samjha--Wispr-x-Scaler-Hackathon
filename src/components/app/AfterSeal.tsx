@@ -27,11 +27,11 @@ export function RewardCard({ s }: { s: FlowState }) {
           <Gift className="size-5 text-teal" /> {x.voucher}
         </div>
         {s.signed?.voucher ? (
-          <div className="mono mt-1.5 text-[13px] text-forest">{s.signed.voucher}</div>
+          <div className="mono mt-2 inline-block rounded-lg border border-dashed border-forest/35 bg-paper px-3 py-1.5 text-[15px] font-medium tracking-wide text-forest">{s.signed.voucher}</div>
         ) : (
           <div className="mt-1.5 text-[13px] text-forest/70">{s.sync === "sending" ? "…" : x.voucherPending}</div>
         )}
-        <div className="mt-1 text-[12px] leading-snug text-forest/65">{x.voucherNote}</div>
+        <div className="mt-1 text-[13px] leading-snug text-forest/65">{x.voucherNote}</div>
         {s.signed ? (
           <div className="mt-2 flex items-center gap-1.5 text-[12.5px] font-semibold text-teal">
             <BadgeCheck className="size-4" /> {x.verifiedLender(s.loan.lender.replace(/\s*\(demo\)$/, ""))}

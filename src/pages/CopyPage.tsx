@@ -52,28 +52,34 @@ export default function CopyPage() {
       <div className="mx-auto max-w-md px-5 pb-12 pt-6">
         <div className="flex items-center justify-between">
           <Logo />
-          <span className={cn("flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-semibold", ok === false ? "border-haldi text-[#8a3b30]" : "border-line text-forest")}>
+          <span className={cn("flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold", ok === false ? "border-haldi text-[#8a3b30]" : "border-line text-forest")}>
             {ok === false ? <ShieldAlert className="size-4" /> : <ShieldCheck className="size-4" />}
             {ok === false ? "Code doesn't match" : pack.ui.verified}
           </span>
         </div>
 
-        <h1 className="display mt-7 text-[32px] font-semibold leading-tight">{pack.ui.yourCopyTitle}</h1>
-        <p className="mt-1 text-[13px] text-forest/72">
-          {r.borrower} · {r.loan.id} · {new Date(r.sealed).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
-        </p>
+        <h1 className="display mt-7 text-[36px] font-semibold leading-tight tracking-[-0.01em]">{pack.ui.yourCopyTitle}</h1>
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[14px]">
+          <span className="font-semibold">{r.borrower}</span>
+          <span className="mono rounded-full bg-forest/[0.06] px-2.5 py-0.5 text-[13px] text-forest/80">{r.loan.id}</span>
+          <span className="text-forest/70">{new Date(r.sealed).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span>
+        </div>
 
         {lender?.found && lender.valid ? (
-          <div className="card mt-4 space-y-1.5 rounded-2xl p-3.5 text-[14px]">
+          <div className="card mt-5 space-y-2 rounded-2xl p-4 text-[15px]">
             <div className="flex items-center gap-1.5 font-semibold text-teal">
               <BadgeCheck className="size-4" /> {EXTRA[r.lang].verifiedLender(r.loan.lender.replace(/\s*\(demo\)$/, ""))}
             </div>
             <div className="flex items-center gap-1.5">
-              <Award className="size-4 text-[#7a5410]" /> <b>{EXTRA[r.lang].badge}</b> · {EXTRA[r.lang].badgeSub}
+              <Award className="size-4 shrink-0 text-haldi-ink" />
+              <span>
+                <b>{EXTRA[r.lang].badge}</b>
+                <span className="ml-1.5 text-forest/75">{EXTRA[r.lang].badgeSub}</span>
+              </span>
             </div>
             {lender.voucher ? (
-              <div className="text-[13px] text-forest/75">
-                {EXTRA[r.lang].voucher}: <span className="mono text-[12px]">{lender.voucher}</span>
+              <div className="text-[14px] text-forest/75">
+                {EXTRA[r.lang].voucher}: <span className="mono text-[13px]">{lender.voucher}</span>
               </div>
             ) : null}
           </div>
@@ -98,7 +104,7 @@ export default function CopyPage() {
                   <Play className="size-4 fill-forest" />
                 </button>
                 {rec ? (
-                  <div className="mt-1.5 px-2 text-[14px] text-forest/80">
+                  <div className="mt-2 px-2 text-[15px] text-forest/80">
                     {pack.ui.yourAnswer}: <span className="font-semibold text-forest">“{rec.heard}”</span>
                     {typeof rec.val === "number" ? <span className="text-forest/60"> = {rupees(rec.val)}</span> : null}
                   </div>
@@ -112,14 +118,14 @@ export default function CopyPage() {
           <div className="flex items-center gap-2 text-[14px] font-semibold">
             <Phone className="size-4 text-teal" /> {pack.ui.help}
           </div>
-          <div className="mt-1 text-[13px] text-forest/75">
+          <div className="mt-1 text-[14px] text-forest/75">
             {r.loan.lender}: {r.loan.grievance}
           </div>
-          <div className="mt-1 text-[12px] text-forest/65">A fee that isn't in your Key Facts Statement cannot be charged (RBI, Oct 2024).</div>
+          <div className="mt-1 text-[13px] text-forest/65">A fee that isn't in your Key Facts Statement cannot be charged (RBI, Oct 2024).</div>
         </div>
         <div className="mt-4 text-center">
-          <div className="mono text-[10px] text-forest/60">{sealCode(parsed.h)}</div>
-          <div className="mt-1 text-[11px] leading-snug text-forest/55">Integrity code: the lender's record carries the same code, and changing any word of this copy changes it.</div>
+          <div className="mono text-[12px] text-forest/60">{sealCode(parsed.h)}</div>
+          <div className="mt-1 text-[12px] leading-snug text-forest/55">Integrity code: the lender's record carries the same code, and changing any word of this copy changes it.</div>
         </div>
       </div>
     </div>

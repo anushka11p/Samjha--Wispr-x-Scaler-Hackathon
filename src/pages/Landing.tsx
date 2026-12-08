@@ -2,12 +2,12 @@ import * as React from "react"
 import { Link } from "react-router-dom"
 import { motion } from "motion/react"
 import QRCode from "qrcode"
-import { ArrowRight, Mic } from "lucide-react"
+import { ArrowRight, Check, Mic } from "lucide-react"
 import ConfusedCrowdFooter from "@/components/ui/confused-crowd-footer"
 import { FrostedFolderLookbook } from "@/components/ui/frosted-folder-lookbook"
 import { Logo } from "@/components/app/parts"
 import { FACT_TONE, headline, swatchStyle } from "@/components/app/visuals"
-import { ButiStrip, Eyebrow, KolamField, Stamp } from "@/components/app/indian"
+import { Buti, ButiStrip, Eyebrow, KolamField, Stamp } from "@/components/app/indian"
 import { PhoneFrame } from "./AppPage"
 import { pickAnswer, type Lang } from "@/lib/numbers"
 import { DEMO_LOAN, FACTS, terms, type FactId } from "@/lib/kfs"
@@ -97,7 +97,7 @@ export default function Landing() {
       <header className="sticky top-0 z-40 px-3 pt-3">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between rounded-full border border-line bg-cream/85 pl-5 pr-2.5 backdrop-blur-md">
           <Logo />
-          <nav className="hidden items-center gap-7 text-[14px] text-forest/75 md:flex">
+          <nav className="hidden items-center gap-7 text-[15px] text-forest/75 md:flex">
             <a href="#facts" className="hover:text-forest">
               The five facts
             </a>
@@ -122,19 +122,22 @@ export default function Landing() {
         <KolamField />
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-5 pb-20 pt-14 lg:grid-cols-[1.15fr_0.85fr] lg:pt-20">
           <div>
-            <Eyebrow en="India Runs on Voice · Round 2" />
-            <h1 className="display mt-4 text-[96px] font-semibold leading-[0.9] tracking-[-0.03em] sm:text-[132px]">samjha</h1>
-            <div className="mt-3 text-[15px] text-forest/72">
-              <span lang="hi">समझा</span> · proof of understanding, in her own voice
+            <span className="inline-flex items-center gap-2 rounded-full border border-line bg-cream/80 py-1.5 pl-2 pr-3.5 text-[14px] font-medium text-forest/80">
+              <Buti className="size-4" />
+              Finalist, India Runs on Voice
+            </span>
+            <h1 className="display mt-5 text-[96px] font-semibold leading-[0.9] tracking-[-0.03em] sm:text-[132px]">samjha</h1>
+            <div className="mt-3 text-[17px] text-forest/75">
+              <span lang="hi" className="font-semibold text-rose-ink">समझा</span> means “understood”.
             </div>
 
-            <p className="mt-9 max-w-xl text-[30px] font-semibold leading-[1.15] tracking-[-0.02em] sm:text-[36px]">
-              A thumbprint proves you were there. <span className="text-teal">Samjha proves you understood.</span>
+            <p className="mt-9 max-w-[34rem] text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] [text-wrap:balance] sm:text-[44px]">
+              A thumbprint proves you were there. <span className="haldi-swipe">Samjha proves you understood.</span>
             </p>
-            <p lang="hi" className="mt-3 max-w-xl text-[19px] font-medium leading-snug text-forest/75">
+            <p lang="hi" className="mt-4 max-w-xl text-[20px] font-medium leading-snug text-forest/75">
               अँगूठा बताता है कि आप वहाँ थीं। समझा बताता है कि आपने समझा।
             </p>
-            <p className="mt-5 max-w-lg text-[16px] leading-relaxed text-forest/78">
+            <p className="mt-5 max-w-lg text-[17px] leading-relaxed text-forest/78">
               Before a loan is signed, the borrower hears her RBI Key Facts Statement in her own language, then explains it back in her own words. Fixed rules check every answer. Only then does it go on record, and she keeps a copy.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -145,7 +148,14 @@ export default function Landing() {
                 How it works
               </a>
             </div>
-            <div className="mt-6 text-[14px] text-forest/70">हिंदी · मराठी · தமிழ் · English &nbsp;·&nbsp; runs in Chrome, nothing to install</div>
+            <div className="mt-7 flex flex-wrap items-center gap-2 text-[14px] text-forest/70">
+              {["हिंदी", "मराठी", "தமிழ்", "English"].map((l) => (
+                <span key={l} className="rounded-full bg-forest/[0.06] px-3 py-1 font-medium text-forest/80">
+                  {l}
+                </span>
+              ))}
+              <span className="ml-1">Runs in Chrome, nothing to install</span>
+            </div>
           </div>
 
           <div className="mx-auto hidden lg:block">
@@ -161,12 +171,19 @@ export default function Landing() {
       {/* ---------------- what she can say ---------------- */}
       <section>
         <div className="mx-auto max-w-6xl px-5 py-14">
-          <Eyebrow en="She answers the way she talks · live output of our parser" hi="जैसे वो बोलती हैं" />
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Eyebrow hi="जैसे वो बोलती हैं" />
+          <div className="mt-4 flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
+            <h2 className="h-section max-w-2xl">She answers the way she talks.</h2>
+            <p className="max-w-xs text-[15px] leading-relaxed text-forest/70">Live output of Samjha's number grammar: the same words always give the same number.</p>
+          </div>
+          <div className="mt-9 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {SAID.map(([t, l]) => (
-              <div key={t} className="card flex items-baseline justify-between rounded-2xl px-5 py-4">
-                <span className="text-[20px] font-medium">“{t}”</span>
-                <span className="mono text-[13px] text-teal">→ {rupees(pickAnswer(t, l) ?? 0)}</span>
+              <div key={t} className="card flex items-center justify-between gap-4 rounded-2xl px-5 py-4">
+                <span className="text-[21px] font-medium">“{t}”</span>
+                <span className="flex shrink-0 items-center gap-1.5 text-[18px] font-semibold text-teal">
+                  <ArrowRight className="size-4 opacity-60" />
+                  <span className="tabular">{rupees(pickAnswer(t, l) ?? 0)}</span>
+                </span>
               </div>
             ))}
           </div>
@@ -176,24 +193,24 @@ export default function Landing() {
       {/* ---------------- the problem ---------------- */}
       <section id="problem" className="mx-auto grid max-w-6xl scroll-mt-20 items-center gap-10 px-5 py-20 lg:grid-cols-2">
         <motion.div {...up}>
-          <Eyebrow en="The problem" hi="समस्या" />
-          <h2 className="mt-3 text-[34px] font-semibold leading-[1.12] tracking-[-0.02em]">Every loan comes with a Key Facts Statement. Almost nobody reads it.</h2>
-          <p className="mt-5 text-[16px] leading-relaxed text-forest/75">
+          <Eyebrow hi="समस्या" />
+          <h2 className="h-section mt-4">Every loan comes with a Key Facts Statement. Almost nobody reads it.</h2>
+          <p className="mt-6 max-w-[60ch] text-[17px] leading-relaxed text-forest/75">
             Since October 2024 the RBI requires one for every retail and MSME loan, and a fee that isn't in it can't be charged. For a first-time borrower it's one more paper, explained in one rushed sentence, then thumbprinted.
           </p>
-          <div className="mt-9 grid grid-cols-3 gap-3">
+          <dl className="mt-10 grid grid-cols-3 divide-x divide-line border-y border-line">
             {[
               ["~6 crore", "microfinance borrowers, almost all women"],
               ["1", "thumbprint on a paper she can't read"],
               ["0", "proof that she understood it"],
-            ].map(([n, l]) => (
-              <div key={n} className="card rounded-2xl p-4">
-                <div className="tabular text-[30px] font-semibold leading-none tracking-tight">{n}</div>
-                <div className="mt-2 text-[12px] leading-snug text-forest/70">{l}</div>
+            ].map(([n, l], i) => (
+              <div key={n} className={cn("py-5", i === 0 ? "pr-4" : "px-4")}>
+                <dt className="display tabular text-[40px] font-semibold leading-none tracking-tight">{n}</dt>
+                <dd className="mt-2.5 text-[14px] leading-snug text-forest/72">{l}</dd>
               </div>
             ))}
-          </div>
-          <div className="mt-4 text-[11px] text-forest/55">Borrower count: MFIN Micrometer, mid-2026, as reported.</div>
+          </dl>
+          <div className="mt-3 text-[14px] text-forest/60">Borrower count: MFIN Micrometer, mid-2026, as reported.</div>
         </motion.div>
         <div>
           <FrostedFolderLookbook
@@ -206,7 +223,7 @@ export default function Landing() {
             paper="#fbf9e8"
             title="Key Facts Statement"
             subtitle={DEMO_LOAN.id}
-            line={`${DEMO_LOAN.borrower.name} · ${rupees(DEMO_LOAN.amount)}`}
+            line={`${DEMO_LOAN.borrower.name}, ${rupees(DEMO_LOAN.amount)}`}
             footer="RBI format"
             wordmark="KFS"
             sheets={sheets}
@@ -219,21 +236,21 @@ export default function Landing() {
       {/* ---------------- the five facts ---------------- */}
       <section id="facts" className="mx-auto grid max-w-6xl scroll-mt-20 gap-12 px-5 pb-24 pt-6 lg:grid-cols-[0.85fr_1.15fr]">
         <motion.div {...up}>
-          <Eyebrow en="The five facts" hi="पाँच बातें" />
-          <h2 className="mt-3 text-[34px] font-semibold leading-[1.12] tracking-[-0.02em]">Five facts she says back before she signs.</h2>
-          <p className="mt-5 text-[16px] leading-relaxed text-forest/75">
+          <Eyebrow hi="पाँच बातें" />
+          <h2 className="h-section mt-4">Five facts she says back before she signs.</h2>
+          <p className="mt-6 text-[17px] leading-relaxed text-forest/75">
             What she gets, what she pays each month and in total, what paying late costs, and what paying early costs. Any loan works: the officer types or reads out its Key Facts Statement, and every sentence, in all four languages, is built from those numbers.
           </p>
         </motion.div>
         <div className="flex flex-col gap-2">
           {FACTS.map((f, i) => (
             <motion.div key={f} {...up} transition={{ ...up.transition, delay: i * 0.06 }} className="rounded-[26px] px-6 py-5" style={swatchStyle(f)}>
-              <div className="text-[13px] font-semibold" style={{ color: FACT_TONE[f].sub }}>
+              <div className="text-[15px] font-semibold" style={{ color: FACT_TONE[f].sub }}>
                 {FACT_EN[f][0]}
               </div>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-                <span className="display tabular text-[40px] font-semibold leading-none">{headline(f, T)}</span>
-                <span className="max-w-[17rem] text-[14px] leading-snug opacity-90">{FACT_EN[f][1]}</span>
+                <span className="display tabular text-[44px] font-semibold leading-none">{headline(f, T)}</span>
+                <span className="max-w-[18rem] text-[15px] leading-snug opacity-90">{FACT_EN[f][1]}</span>
               </div>
             </motion.div>
           ))}
@@ -245,21 +262,21 @@ export default function Landing() {
       {/* ---------------- how it works ---------------- */}
       <section id="how" className="scroll-mt-20">
         <div className="mx-auto max-w-6xl px-5 py-24">
-          <Eyebrow en="How it works" hi="कैसे काम करता है" />
-          <motion.h2 {...up} className="mt-3 max-w-2xl text-[40px] font-semibold leading-[1.05] tracking-[-0.025em]">
+          <Eyebrow hi="कैसे काम करता है" />
+          <motion.h2 {...up} className="h-section mt-4 max-w-2xl">
             Five minutes, one phone, her own words.
           </motion.h2>
-          <div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-14 grid gap-x-8 gap-y-10 md:grid-cols-2 lg:grid-cols-4">
             {[
               ["She's asked first", "Samjha asks, in her language, before it listens. If she says no, she answers by tapping pictures instead."],
               ["It explains, out loud", "The five facts from her Key Facts Statement, one at a time, each with a simple picture. Hands-free: it listens after it speaks."],
               ["She says it back", "In her own words. Wrong? It explains again, gently, and asks a fresh question. Up to three tries, then the officer explains in person."],
               ["On record, and hers", "All five said back: the record gets an integrity code, and she scans a QR to keep a copy that replays in her language."],
             ].map(([t, d], i) => (
-              <motion.div key={t} {...up} transition={{ ...up.transition, delay: i * 0.08 }} className="card rounded-[28px] p-6">
-                <div className="mono text-[11px] text-forest/65">Step 0{i + 1}</div>
-                <h3 className="mt-2 text-[20px] font-semibold">{t}</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-forest/75">{d}</p>
+              <motion.div key={t} {...up} transition={{ ...up.transition, delay: i * 0.08 }} className="border-t-2 border-forest pt-5">
+                <span className="display grid size-9 place-items-center rounded-full bg-forest text-[17px] font-semibold text-cream">{i + 1}</span>
+                <h3 className="mt-4 text-[22px] font-semibold tracking-[-0.01em]">{t}</h3>
+                <p className="mt-2 text-[16px] leading-relaxed text-forest/75">{d}</p>
               </motion.div>
             ))}
           </div>
@@ -270,12 +287,12 @@ export default function Landing() {
       <section className="mx-auto max-w-6xl px-5 pb-24">
         <div className="card grid gap-12 rounded-[32px] p-8 sm:p-12 lg:grid-cols-2">
           <motion.div {...up}>
-            <Eyebrow en="Voice listens. Rules decide." hi="आवाज़ सुनती है, नियम तय करते हैं" />
-            <h2 className="mt-3 text-[34px] font-semibold leading-[1.08] tracking-[-0.025em]">Nothing about her money is left to a model's opinion.</h2>
-            <p className="mt-5 text-[15px] leading-relaxed text-forest/75">
+            <Eyebrow hi="आवाज़ सुनती है, नियम तय करते हैं" />
+            <h2 className="h-section mt-4">Nothing about her money is left to a model's opinion.</h2>
+            <p className="mt-6 text-[17px] leading-relaxed text-forest/75">
               Speech becomes text, text becomes a number through a fixed grammar of Indian number words, and that number is checked against her own Key Facts Statement.
             </p>
-            <ul className="mt-6 space-y-3 text-[15px] leading-relaxed">
+            <ul className="mt-6 space-y-3.5 text-[16px] leading-relaxed">
               {[
                 "A mic that didn't hear her never counts as her not understanding: a wrong-looking number is read back to her first.",
                 "“I didn't understand” means explain again, not a wrong answer.",
@@ -283,12 +300,14 @@ export default function Landing() {
                 "If the mic fails, or she'd rather not speak, she taps a picture instead.",
               ].map((t) => (
                 <li key={t} className="flex gap-3">
-                  <span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-teal" />
+                  <span className="mt-1 grid size-5 shrink-0 place-items-center rounded-full bg-moss/25">
+                    <Check className="size-3 text-forest" strokeWidth={3} />
+                  </span>
                   {t}
                 </li>
               ))}
             </ul>
-            <p className="mt-6 border-t border-line pt-4 text-[13px] leading-relaxed text-forest/70">
+            <p className="mt-7 border-t border-line pt-5 text-[14px] leading-relaxed text-forest/70">
               Where the audio goes: her answers go to Sarvam AI, an Indian speech service, through Samjha's own server, which keeps the key off the phone. Everything after the text (the numbers, right or wrong, the record) happens on the phone, by fixed rules.
             </p>
           </motion.div>
@@ -296,12 +315,12 @@ export default function Landing() {
             {[
               ["She says", "“अगर दो किश्त देर से दूँ तो पांच सौ रुपये लगेंगे”"],
               ["Heard", "अगर दो किश्त देर से दूँ तो पांच सौ रुपये लगेंगे"],
-              ["Number grammar", "2 → part of the question · 500 + रुपये → her answer"],
+              ["Number grammar", "2 belongs to the question; 500 रुपये is her answer"],
               ["Checked against her KFS", "₹250 × 2 = ₹500  ✓"],
             ].map(([k, v], i) => (
               <motion.div key={k} {...up} transition={{ ...up.transition, delay: i * 0.08 }} className="rounded-2xl bg-forest/[0.045] px-5 py-4">
-                <div className="mono text-[10px] text-forest/65">{k}</div>
-                <div className={cn("mt-1 text-[16px]", i === 3 && "font-semibold text-teal")}>{v}</div>
+                <div className="text-[14px] font-semibold text-rose-ink">{k}</div>
+                <div className={cn("mt-1 text-[17px]", i === 3 && "font-semibold text-teal")}>{v}</div>
               </motion.div>
             ))}
           </div>
@@ -312,10 +331,10 @@ export default function Landing() {
       <section id="lenders" className="scroll-mt-20">
         <div className="mx-auto max-w-6xl px-5 py-24">
           <motion.div {...up} className="max-w-2xl">
-            <Eyebrow en="Why lenders adopt it" hi="लेंडर इसे क्यों अपनाएँ" />
-            <h2 className="mt-3 text-[34px] font-semibold leading-[1.12] tracking-[-0.02em]">The lender pays because it protects them. The borrower is protected as a side effect.</h2>
+            <Eyebrow hi="लेंडर इसे क्यों अपनाएँ" />
+            <h2 className="h-section mt-4">The lender pays because it protects them. The borrower is protected as a side effect.</h2>
           </motion.div>
-          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-12 grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
             {[
               ["Compliance you can show", "KFS explained in her language, with her consent and her answers on record, in her own voice."],
               ["Fewer “I was never told”", "Fee disputes are settled by a record both sides heard."],
@@ -324,9 +343,12 @@ export default function Landing() {
               ["About five minutes", "Five facts, one phone, at the moment of signing. No new hardware, nothing to install."],
               ["Works when voice doesn't", "Brave, a blocked mic, a noisy branch, or a borrower who'd rather not speak: pictures and the officer take over."],
             ].map(([t, d], i) => (
-              <motion.div key={t} {...up} transition={{ ...up.transition, delay: i * 0.05 }} className="card rounded-[24px] p-5">
-                <h3 className="text-[17px] font-semibold">{t}</h3>
-                <p className="mt-2 text-[14px] leading-relaxed text-forest/72">{d}</p>
+              <motion.div key={t} {...up} transition={{ ...up.transition, delay: i * 0.05 }} className="border-t border-line py-6">
+                <h3 className="flex items-center gap-2.5 text-[19px] font-semibold tracking-[-0.01em]">
+                  <Buti className="size-4" color="var(--color-moss)" />
+                  {t}
+                </h3>
+                <p className="mt-2 text-[16px] leading-relaxed text-forest/72">{d}</p>
               </motion.div>
             ))}
           </div>
@@ -337,9 +359,9 @@ export default function Landing() {
       <section>
         <div className="mx-auto grid max-w-6xl gap-10 px-5 pb-24 lg:grid-cols-[1fr_1.4fr]">
           <motion.div {...up}>
-            <Eyebrow en="Pilot targets" hi="लक्ष्य" />
-            <h2 className="mt-3 text-[34px] font-semibold leading-[1.12] tracking-[-0.02em]">A pilot with 500 borrowers.</h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-forest/72">
+            <Eyebrow hi="लक्ष्य" />
+            <h2 className="h-section mt-4">A pilot with 500 borrowers.</h2>
+            <p className="mt-5 text-[17px] leading-relaxed text-forest/72">
               A few branches of one lender use Samjha; comparable branches don't. These are the targets we'd hold ourselves to, not results yet.
             </p>
           </motion.div>
@@ -350,9 +372,8 @@ export default function Landing() {
               ["< 5 min", "per session, so branches keep using it", "text-moss"],
             ].map(([n, d, c]) => (
               <motion.div key={n} {...up} className="card rounded-[24px] p-5">
-                <div className="mono text-[10px] text-forest/60">Target</div>
-                <div className={cn("tabular mt-1 whitespace-nowrap text-[clamp(34px,3.3vw,48px)] font-semibold leading-none tracking-tight", c)}>{n}</div>
-                <p className="mt-3 text-[14px] leading-relaxed text-forest/72">{d}</p>
+                <div className={cn("display tabular whitespace-nowrap text-[clamp(34px,3.3vw,48px)] font-semibold leading-none tracking-tight", c)}>{n}</div>
+                <p className="mt-3 text-[15px] leading-relaxed text-forest/72">{d}</p>
               </motion.div>
             ))}
           </div>
@@ -365,7 +386,7 @@ export default function Landing() {
           <Stamp size={200} ink="#f7f4d5" className="pointer-events-none absolute -right-10 -top-12 rotate-[-12deg] opacity-[0.12]" />
           <div className="relative">
             <h2 className="text-[44px] font-semibold leading-[1] tracking-[-0.03em] sm:text-[54px]">Hand her the phone.</h2>
-            <p className="mt-3 text-[16px] text-cream/75">Installable on Android: open it in Chrome and choose “Add to Home screen”.</p>
+            <p className="mt-4 text-[17px] text-cream/75">Installable on Android: open it in Chrome and choose “Add to Home screen”.</p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link to="/app" className="clay clay-press rounded-full px-6 py-3.5 text-[15px] font-medium text-forest">
                 Open the app
@@ -387,14 +408,14 @@ export default function Landing() {
           </div>
           <div className="relative mx-auto text-center">
             <div className="rounded-3xl bg-white p-3">{qr ? <img src={qr} alt="QR code to open Samjha on a phone" className="size-40" /> : <div className="size-40" />}</div>
-            <div className="mt-3 text-[13px] text-cream/70">Scan to open on a phone</div>
+            <div className="mt-3 text-[14px] text-cream/75">Scan to open on a phone</div>
           </div>
         </div>
       </section>
 
       <ConfusedCrowdFooter
         wordmark="samjha"
-        name="samjha · समझा"
+        name="samjha"
         tagline="Millions walk out of a branch not knowing what they just signed. Samjha makes sure they walk out understanding it."
         columns={[
           {
@@ -410,7 +431,7 @@ export default function Landing() {
             links: [
               { label: "India Runs on Voice", href: "https://hackos.scaler.com/wispr/", external: true },
               { label: "Scaler × Wispr Flow", href: "https://wisprflow.ai", external: true },
-              { label: "Round 2 · Nov 2026", href: "#how" },
+              { label: "Finale, December 2026", href: "#how" },
             ],
           },
           {
@@ -422,7 +443,7 @@ export default function Landing() {
           },
         ]}
         legal={[{ label: "RBI KFS circular (Apr 2024)", href: "https://website.rbi.org.in/web/rbi/-/notifications/key-facts-statement-kfs-for-loans-advances", external: true }]}
-        copyright="© 2026 Team Larping24×7 · demo data, no real borrower"
+        copyright="© 2026 Team Larping24×7. Demo data, no real borrower."
       />
     </div>
   )

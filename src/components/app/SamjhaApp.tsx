@@ -91,7 +91,7 @@ function HandoverScreen({ s, pack }: { s: FlowState; pack: Pack }) {
   const name = firstNameOf(s.loan.borrower.name)
   return (
     <div className="flex h-full flex-col items-center justify-between px-6 pb-8 pt-1 text-center">
-      <div className="text-[12px] font-medium text-forest/70">
+      <div className="text-[13px] font-medium text-forest/70">
         Officer: {s.retry ? "hand the phone back to" : "hand the phone to"} {name}
       </div>
       <div className="flex flex-col items-center">
@@ -113,7 +113,7 @@ function HandoverScreen({ s, pack }: { s: FlowState; pack: Pack }) {
           ))}
         </div>
       </div>
-      <button type="button" onClick={() => flow.restart()} className="flex items-center gap-1 text-[12px] text-forest/65">
+      <button type="button" onClick={() => flow.restart()} className="flex items-center gap-1 text-[13px] text-forest/65">
         <ArrowLeft className="size-3.5" /> Officer setup
       </button>
     </div>
@@ -319,7 +319,7 @@ function HandbackScreen() {
     <div className="noscroll h-full overflow-y-auto px-5 pb-8 pt-5">
       <div className="flex items-center justify-between">
         <Logo />
-        <span className="rounded-full bg-haldi/30 px-2.5 py-1 text-[11.5px] font-semibold">Needs you</span>
+        <span className="rounded-full bg-haldi/30 px-2.5 py-1 text-[12.5px] font-semibold">Needs you</span>
       </div>
       <h2 className="mt-6 text-[25px] font-semibold leading-tight tracking-[-0.02em]">
         {left} {left === 1 ? "fact needs" : "facts need"} your explanation
@@ -413,7 +413,7 @@ function SealedScreen({ s, pack }: { s: FlowState; pack: Pack }) {
 
   return (
     <div className="noscroll h-full overflow-y-auto px-5 pb-8 pt-1">
-      {s.sealHash ? <div className="mono text-center text-[10px] text-forest/65">{sealCode(s.sealHash)}</div> : null}
+      {s.sealHash ? <div className="text-center"><span className="mono rounded-full bg-forest/[0.06] px-3 py-1 text-[12px] text-forest/70">{sealCode(s.sealHash)}</span></div> : null}
       <motion.h2 initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="display mt-3 text-center text-[28px] font-semibold leading-tight">
         {pack.ui.understood}
       </motion.h2>
@@ -448,7 +448,7 @@ function SealedScreen({ s, pack }: { s: FlowState; pack: Pack }) {
 
       <AskCard s={s} />
 
-      <button type="button" onClick={() => setShowOfficer((o) => !o)} className="mono mt-5 w-full text-center text-[11px] text-forest/70">
+      <button type="button" onClick={() => setShowOfficer((o) => !o)} className="mt-5 w-full rounded-full py-2.5 text-center text-[14px] font-medium text-forest/75 ring-1 ring-line hover:text-forest">
         {showOfficer ? "Hide officer record" : "Officer record"}
       </button>
       <AnimatePresence>

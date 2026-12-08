@@ -12,7 +12,7 @@ export function Stamp({ size = 104, date = new Date(), ink = "#105666", classNam
   const id = React.useId().replace(/:/g, "")
   const day = date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase()
   return (
-    <svg viewBox="0 0 120 120" width={size} height={size} className={className} role="img" aria-label={`समझा · understood · ${day}`}>
+    <svg viewBox="0 0 120 120" width={size} height={size} className={className} role="img" aria-label={`समझा, understood, ${day}`}>
       <defs>
         <path id={`ring-${id}`} d="M60,60 m-45,0 a45,45 0 1,1 90,0 a45,45 0 1,1 -90,0" />
         {/* stamp-pad ink: slightly uneven edges and a few dry specks */}
@@ -95,16 +95,30 @@ export function KolamField({ className, ink = "#0a3323" }: { className?: string;
   )
 }
 
-/** A section label in English with its Hindi beside it. */
-export function Eyebrow({ en, hi, className, tone = "dark" }: { en: string; hi?: string; className?: string; tone?: "dark" | "light" }) {
+/** A small hand-drawn buti flower, the block-print motif used as a section mark. */
+export function Buti({ className, color = "var(--color-haldi)" }: { className?: string; color?: string }) {
   return (
-    <div className={cn("flex flex-wrap items-baseline gap-x-2", className)}>
-      <span className={cn("mono text-[11px]", tone === "dark" ? "text-forest/70" : "text-cream/70")}>{en}</span>
-      {hi ? (
-        <span lang="hi" className={cn("text-[13px] font-medium", tone === "dark" ? "text-forest/60" : "text-cream/60")}>
-          · {hi}
-        </span>
-      ) : null}
+    <svg viewBox="0 0 24 24" aria-hidden className={cn("size-5 shrink-0", className)}>
+      <g fill={color}>
+        <ellipse cx="12" cy="6.2" rx="3.1" ry="4.6" />
+        <ellipse cx="12" cy="17.8" rx="3.1" ry="4.6" />
+        <ellipse cx="6.2" cy="12" rx="4.6" ry="3.1" />
+        <ellipse cx="17.8" cy="12" rx="4.6" ry="3.1" />
+      </g>
+      <circle cx="12" cy="12" r="3" fill="var(--color-cream)" />
+      <circle cx="12" cy="12" r="1.5" fill="var(--color-rose-ink)" />
+    </svg>
+  )
+}
+
+/** A section's Hindi name beside a buti: the page's Indian voice, not an English kicker. */
+export function Eyebrow({ hi, className, tone = "dark" }: { hi: string; className?: string; tone?: "dark" | "light" }) {
+  return (
+    <div className={cn("flex items-center gap-2", className)}>
+      <Buti />
+      <span lang="hi" className={cn("text-[17px] font-semibold leading-none", tone === "dark" ? "text-rose-ink" : "text-cream/80")}>
+        {hi}
+      </span>
     </div>
   )
 }
