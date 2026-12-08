@@ -4,7 +4,7 @@
   Unusually fast, perfect answers across a branch are the tell-tale of coaching, and
   they're visible here.
 */
-import { Check, CircleDashed, LifeBuoy, Play } from "lucide-react"
+import { Check, CircleDashed, Clock, LifeBuoy, Play, ShieldCheck } from "lucide-react"
 import { useFlow, clipKey } from "@/app/flow"
 import { FACTS, type FactId } from "@/lib/kfs"
 import { PACKS } from "@/lib/i18n"
@@ -24,47 +24,55 @@ export function OfficerSummary({ className }: { className?: string }) {
   const s = useFlow()
   const passed = FACTS.filter((f) => s.facts[f].status === "passed").length
   const elapsed = Math.max(0, Math.round((Date.now() - s.started) / 1000))
-  const consent = s.consent ? (s.consent.voice ? `voice consent: yes${s.consent.keepAudio ? ", audio kept" : ""}` : "voice consent: no, pictures") : "consent: not asked yet"
+  const consent = s.consent ? (s.consent.voice ? `Voice consent given${s.consent.keepAudio ? ", audio kept" : ""}` : "No voice consent: pictures used") : "Consent not asked yet"
+  const chip = "inline-flex items-center gap-1 rounded-full bg-forest/[0.06] px-2.5 py-1 text-[12px] font-medium text-forest/80"
   return (
     <div className={className}>
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="mono text-[10px] text-forest/70">Officer record</div>
-          <div className="mt-1 truncate text-[15px] font-semibold">{s.loan.borrower.name}</div>
-          <div className="text-[12px] text-forest/70">
-            {s.loan.id} · {PACKS[s.lang].native} · {s.phase === "officer" ? "not started" : `${Math.floor(elapsed / 60)}m ${elapsed % 60}s`}
-          </div>
-          <div className="text-[12px] text-forest/70">{consent}</div>
+          <div className="text-[13px] font-medium text-forest/60">Officer record</div>
+          <div className="mt-0.5 truncate text-[20px] font-semibold tracking-[-0.01em]">{s.loan.borrower.name}</div>
         </div>
         <div className="text-right">
-          <div className="tabular text-[30px] font-semibold leading-none tracking-tight">
+          <div className="tabular text-[36px] font-semibold leading-none tracking-tight">
             {passed}
-            <span className="text-forest/45">/5</span>
+            <span className="text-forest/40">/5</span>
           </div>
-          <div className="text-[11px] text-forest/70">understood</div>
+          <div className="mt-1 text-[12px] font-medium text-forest/65">understood</div>
         </div>
       </div>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        <span className={cn(chip, "tabular")}>{s.loan.id}</span>
+        <span className={chip}>{PACKS[s.lang].native}</span>
+        <span className={chip}>
+          <Clock className="size-3.5" />
+          {s.phase === "officer" ? "Not started" : `${Math.floor(elapsed / 60)}m ${elapsed % 60}s`}
+        </span>
+      </div>
+      <div className="mt-2.5 flex items-center gap-1.5 text-[13px] text-forest/70">
+        <ShieldCheck className="size-4 shrink-0 text-teal" />
+        {consent}
+      </div>
 
-      <div className="mt-3 space-y-1.5">
+      <div className="mt-4 space-y-2">
         {FACTS.map((f) => {
           const r = s.facts[f]
           const last = r.attempts[r.attempts.length - 1]
           const clip = s.clips[clipKey(f, r.attempts.length - 1)]
           return (
-            <div key={f} className="flex items-center gap-3 rounded-2xl bg-forest/[0.045] px-3 py-2.5">
+            <div key={f} className="flex items-center gap-3 rounded-2xl bg-forest/[0.045] px-3.5 py-3">
               <span className="h-8 w-1.5 shrink-0 rounded-full" style={{ background: FACT_TONE[f].bg === "#fbf9e8" ? "#c9c7a6" : FACT_TONE[f].bg }} />
               <div className="min-w-0 flex-1">
-                <div className="text-[13px] font-semibold">
+                <div className="flex items-center gap-2 text-[15px] font-semibold">
                   {EN_TITLE[f]}
-                  {r.tries ? <span className="font-normal text-forest/60"> · {r.tries} {r.tries === 1 ? "try" : "tries"}</span> : null}
+                  {r.tries ? <span className="rounded-full bg-forest/[0.07] px-2 py-0.5 text-[11px] font-medium text-forest/70">{r.tries} {r.tries === 1 ? "try" : "tries"}</span> : null}
                 </div>
-                <div className="truncate text-[12px] text-forest/72">
+                <div className="mt-0.5 truncate text-[13px] text-forest/72">
                   {last ? (
                     <>
                       “{last.heard}”{typeof last.value === "number" ? <span className="text-forest/60"> → {rupees(last.value)}</span> : null}
-                      <span className="text-forest/55">
-                        {" "}
-                        · {last.via} · {(last.ms / 1000).toFixed(1)}s
+                      <span className="ml-2 text-forest/55">
+                        by {last.via}, {(last.ms / 1000).toFixed(1)}s
                       </span>
                     </>
                   ) : (
@@ -92,16 +100,16 @@ export function OfficerSummary({ className }: { className?: string }) {
       </div>
 
       {s.signed ? (
-        <div className="mt-3 rounded-2xl bg-teal/10 px-3 py-2.5 text-[12px] leading-snug">
-          <b>Signed by the lender</b> and stored on its server{ s.signed.voucher ? <> · reward {s.signed.voucher}</> : null}. If she ever says she wasn't told, look up {s.loan.id} in the lender dashboard.
+        <div className="mt-3 rounded-2xl bg-teal/10 px-3.5 py-3 text-[13px] leading-snug">
+          <b>Signed by the lender</b> and stored on its server. {s.signed.voucher ? <>Reward code {s.signed.voucher}. </> : null}If she ever says she wasn't told, look up {s.loan.id} in the lender dashboard.
         </div>
       ) : s.phase === "sealed" ? (
-        <div className="mt-3 text-[12px] text-forest/65">{s.sync === "queued" ? "Saved on this phone; it will be sent and signed when there's a connection." : "Sending to the lender for signing…"}</div>
+        <div className="mt-3 text-[13px] text-forest/65">{s.sync === "queued" ? "Saved on this phone; it will be sent and signed when there's a connection." : "Sending to the lender for signing…"}</div>
       ) : null}
       {s.sealHash ? (
-        <div className="mt-3 flex items-center justify-between rounded-2xl bg-forest px-3 py-2.5 text-[11px] text-cream">
-          <span className="mono">{sealCode(s.sealHash)}</span>
-          <span className="opacity-80">Integrity code · SHA-256</span>
+        <div className="mt-3 flex items-center justify-between rounded-2xl bg-forest px-3.5 py-3 text-[12px] text-cream">
+          <span className="tabular font-semibold tracking-wide">{sealCode(s.sealHash)}</span>
+          <span className="opacity-80">Integrity code (SHA-256)</span>
         </div>
       ) : null}
     </div>

@@ -88,25 +88,28 @@ export default function AppPage() {
         </nav>
       </header>
       <main className="mx-auto flex max-w-[1320px] items-center justify-center gap-12 px-6 pb-6 pt-2">
-        <aside className="hidden w-[290px] shrink-0 xl:block">
-          <div className="mono text-[11px] text-forest/70">Live prototype</div>
-          <h1 className="mt-3 text-[34px] font-semibold leading-[1.05] tracking-[-0.025em]">The borrower's phone, running for real.</h1>
-          <ol className="mt-7 space-y-4 text-[14px] leading-relaxed text-forest/75">
+        <aside className="hidden w-[360px] shrink-0 xl:block">
+          <span className="inline-flex items-center gap-2 rounded-full bg-teal/10 px-3 py-1.5 text-[13px] font-semibold text-teal">
+            <span className="size-2 rounded-full bg-teal" />
+            Live prototype
+          </span>
+          <h1 className="mt-4 text-[42px] font-semibold leading-[1.06] tracking-[-0.03em]">The borrower's phone, running for real.</h1>
+          <ol className="mt-8 space-y-5 text-[16px] leading-[1.55] text-forest/80">
             {[
               "Officer: type her Key Facts Statement, or hold the mic and read it out.",
               "Pick her language and hand the phone over. She's asked before it listens.",
               "Samjha explains the five facts out loud, then listens on its own after each question.",
               "Answer in your own words: “ढाई सौ”, “two fifty”, “दोनशे पन्नास”. Get one wrong to see it re-explain.",
-              "All five right: the record gets an integrity code and her copy is a QR.",
+              "All five right: the lender signs the record and her copy is a QR.",
             ].map((t, i) => (
-              <li key={i} className="flex gap-3">
-                <span className="mono pt-0.5 text-[11px] text-forest/60">0{i + 1}</span>
+              <li key={i} className="flex gap-3.5">
+                <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-forest text-[12px] font-semibold text-cream">{i + 1}</span>
                 <span>{t}</span>
               </li>
             ))}
           </ol>
-          <p className="mt-7 border-t border-line pt-4 text-[12px] leading-relaxed text-forest/70">
-            Best in Chrome; allow the microphone when asked. Samjha's voice and her answers go through Sarvam AI, an Indian speech service, via Samjha's own server, which keeps the key off the phone. Right or wrong is decided on the phone, by fixed rules.
+          <p className="mt-8 border-t border-line pt-5 text-[14px] leading-relaxed text-forest/70">
+            Best in Chrome; allow the microphone when asked. Samjha's voice and her answers go through Sarvam AI, an Indian speech service, via Samjha's own server, which keeps the key off the phone.
           </p>
         </aside>
 
@@ -114,13 +117,22 @@ export default function AppPage() {
           <SamjhaApp lite={lite} />
         </PhoneFrame>
 
-        <aside className="hidden w-[340px] shrink-0 lg:block">
-          <div className="mono text-[11px] text-forest/70">What the lender sees · live</div>
-          <div className="card mt-3 rounded-[28px] p-5">
+        <aside className="hidden w-[380px] shrink-0 lg:block">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[18px] font-semibold tracking-[-0.01em]">What the lender sees</h2>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-moss/15 px-2.5 py-1 text-[12px] font-semibold text-forest">
+              <span className="relative flex size-2">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-moss opacity-60" />
+                <span className="relative inline-flex size-2 rounded-full bg-moss" />
+              </span>
+              Live
+            </span>
+          </div>
+          <div className="card mt-4 rounded-[28px] p-6">
             <OfficerSummary />
           </div>
-          <p className="mt-4 text-[12px] leading-relaxed text-forest/70">
-            Right or wrong is decided by fixed rules against her Key Facts Statement, never by an AI. A mic that didn't hear her is never counted as her not understanding. The record carries a SHA-256 integrity code (in production the lender signs it on its server); her copy travels inside the QR.
+          <p className="mt-5 text-[14px] leading-relaxed text-forest/70">
+            Right or wrong is decided by fixed rules against her Key Facts Statement, never by an AI. A mic that didn't hear her is never counted as her not understanding. Every finished record carries a SHA-256 integrity code and is signed by the lender's server; her copy travels inside the QR.
           </p>
         </aside>
       </main>
