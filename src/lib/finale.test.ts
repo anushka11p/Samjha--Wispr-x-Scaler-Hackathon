@@ -62,3 +62,14 @@ describe("the lender's server", () => {
     expect(st.officers[0].score).toBeGreaterThan(0)
   })
 })
+
+describe("Ask Samjha in Kannada", () => {
+  it("matches the five questions", () => {
+    expect(matchIntent("ಕಂತು ತಪ್ಪಿದರೆ ಏನಾಗುತ್ತೆ")).toBe("missPayment")
+    expect(matchIntent("ಕಂತು ಕಟ್ಟಲು ಆಗದಿದ್ದರೆ")).toBe("missPayment")
+    expect(matchIntent("ಮೊದಲೇ ತೀರಿಸಬಹುದಾ")).toBe("repayEarly")
+    expect(matchIntent("ಒಟ್ಟು ಖರ್ಚು ಎಷ್ಟು")).toBe("totalCost")
+    expect(matchIntent("ಶುಲ್ಕ ಯಾಕೆ ಕಡಿತ ಆಯ್ತು")).toBe("fee")
+    expect(matchIntent("ದೂರು ಎಲ್ಲಿ ಕೊಡಬೇಕು")).toBe("complaint")
+  })
+})

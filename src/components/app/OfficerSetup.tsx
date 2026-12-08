@@ -23,13 +23,25 @@ import { isNativeApp, serverAddress, setServer, useCloud } from "@/voice/cloud"
 const EXAMPLE: Partial<Record<Lang, string>> = {
   hi: "“तीस हज़ार का लोन, छह सौ फीस, बारह महीने, अट्ठाईस सौ साठ की किश्त, लेट फीस ढाई सौ, छह महीने से पहले दो प्रतिशत”",
   mr: "“तीस हजार कर्ज, सहाशे फी, बारा महिने, अठ्ठावीसशे साठ हप्ता, उशिरा भरल्यास अडीचशे, सहा महिन्यांच्या आधी दोन टक्के”",
+  ta: "“முப்பதாயிரம் கடன், அறுநூறு கட்டணம், பன்னிரண்டு மாசம், இரண்டாயிரத்து எண்ணூற்று அறுபது தவணை, தாமதக் கட்டணம் இருநூற்று ஐம்பது, ஆறு மாசத்துக்குள்ள இரண்டு சதவீதம்”",
+  kn: "“ಮೂವತ್ತು ಸಾವಿರ ಸಾಲ, ಆರುನೂರು ಶುಲ್ಕ, ಹನ್ನೆರಡು ತಿಂಗಳು, ಎರಡು ಸಾವಿರದ ಎಂಟುನೂರ ಅರವತ್ತು ಕಂತು, ತಡವಾದರೆ ಇನ್ನೂರ ಐವತ್ತು, ಆರು ತಿಂಗಳೊಳಗೆ ಎರಡು ಶೇಕಡಾ”",
   en: "“Loan 30,000, fee 600, 12 months, EMI 2,860, late fee 250, 2% foreclosure within 6 months”",
 }
 const DICTATE_LANGS: Array<[Lang, string]> = [
   ["hi", "हिंदी"],
   ["mr", "मराठी"],
+  ["ta", "தமிழ்"],
+  ["kn", "ಕನ್ನಡ"],
   ["en", "English"],
 ]
+/** The first screen's own words, in the agent's language. */
+const HELLO: Record<Lang, { title: string; talk: string; start: string }> = {
+  hi: { title: "नमस्ते, मैं समझा हूँ", talk: "मैं आपसे बात करूँगी", start: "शुरू करें" },
+  mr: { title: "नमस्कार, मी समझा", talk: "मी तुमच्याशी बोलेन", start: "सुरू करूया" },
+  ta: { title: "வணக்கம், நான் சம்ஜா", talk: "நான் உங்ககிட்ட பேசுற மொழி", start: "தொடங்கலாம்" },
+  kn: { title: "ನಮಸ್ಕಾರ, ನಾನು ಸಮ್ಜಾ", talk: "ನಾನು ನಿಮ್ಮ ಜೊತೆ ಮಾತಾಡುವ ಭಾಷೆ", start: "ಶುರು ಮಾಡೋಣ" },
+  en: { title: "Hi, I'm Samjha", talk: "I'll talk to you in", start: "Let's start" },
+}
 
 const fmt = (n: number) => (Number.isFinite(n) ? n.toLocaleString("en-IN") : "")
 
@@ -126,21 +138,29 @@ const GUIDE: Record<Step, Partial<Record<Lang, string>> & { en: string }> = {
   hello: {
     hi: "नमस्ते, मैं समझा हूँ। लोन पर साइन होने से पहले मैं पक्का करूँगी कि उन्होंने लोन समझ लिया है।",
     mr: "नमस्कार, मी समझा. कर्जावर सही होण्याआधी, त्यांना कर्ज समजलं आहे हे मी पक्कं करेन.",
+    ta: "வணக்கம், நான் சம்ஜா. கடனுக்கு கையெழுத்து போடுறதுக்கு முன்னாடி, அவங்க கடனை புரிஞ்சுக்கிட்டாங்களான்னு நான் உறுதி பண்ணுவேன்.",
+    kn: "ನಮಸ್ಕಾರ, ನಾನು ಸಮ್ಜಾ. ಸಾಲಕ್ಕೆ ಸಹಿ ಹಾಕುವ ಮೊದಲು, ಅವರಿಗೆ ಸಾಲ ಅರ್ಥವಾಗಿದೆಯಾ ಅಂತ ನಾನು ಖಚಿತ ಮಾಡುತ್ತೇನೆ.",
     en: "Hi, I'm Samjha. Before she signs, I'll make sure she has understood her loan.",
   },
   who: {
     hi: "लोन किसके लिए है? उनका नाम और भाषा चुनिए।",
     mr: "कर्ज कोणासाठी आहे? त्यांचं नाव आणि भाषा निवडा.",
+    ta: "கடன் யாருக்கு? அவங்க பேரையும் மொழியையும் தேர்ந்தெடுங்க.",
+    kn: "ಸಾಲ ಯಾರಿಗೆ? ಅವರ ಹೆಸರು ಮತ್ತು ಭಾಷೆ ಆರಿಸಿ.",
     en: "Who is the loan for? Her name, and her language.",
   },
   loan: {
     hi: "बटन दबाकर रखिए और लोन का कागज़ पढ़कर सुनाइए।",
     mr: "बटण दाबून ठेवा आणि कर्जाचा कागद वाचून दाखवा.",
+    ta: "பொத்தான அழுத்தி பிடிச்சு, கடன் காகிதத்த படிச்சு சொல்லுங்க.",
+    kn: "ಬಟನ್ ಒತ್ತಿ ಹಿಡಿದು, ಸಾಲದ ಕಾಗದವನ್ನು ಓದಿ ಹೇಳಿ.",
     en: "Hold the button and read me her loan paper.",
   },
   check: {
     hi: "ये पाँच बातें मैं उन्हें समझाऊँगी। सब ठीक है तो फ़ोन उन्हें दीजिए।",
     mr: "या पाच गोष्टी मी त्यांना समजावेन. सगळं बरोबर असेल तर फोन त्यांना द्या.",
+    ta: "இந்த அஞ்சு விஷயங்களை நான் அவங்களுக்கு விளக்குவேன். எல்லாம் சரின்னா போனை அவங்ககிட்ட கொடுங்க.",
+    kn: "ಈ ಐದು ವಿಷಯಗಳನ್ನು ನಾನು ಅವರಿಗೆ ವಿವರಿಸುತ್ತೇನೆ. ಎಲ್ಲಾ ಸರಿ ಇದ್ದರೆ ಫೋನ್ ಅವರಿಗೆ ಕೊಡಿ.",
     en: "These are the five things I'll teach her. If they're right, hand her the phone.",
   },
 }
@@ -233,10 +253,10 @@ function Hello({ lang, onStart, speaking, level }: { lang: Lang; onStart: () => 
       <div className="relative size-44">
         <OrbBuddy mood={speaking ? "talk" : "happy"} level={level} className="absolute inset-0" />
       </div>
-      <h1 className="mt-4 text-[30px] font-semibold leading-[1.1] tracking-[-0.02em]">{lang === "en" ? "Hi, I'm Samjha" : lang === "mr" ? "नमस्कार, मी समझा" : "नमस्ते, मैं समझा हूँ"}</h1>
+      <h1 className="mt-4 text-[30px] font-semibold leading-[1.1] tracking-[-0.02em]">{HELLO[lang].title}</h1>
       <p className="mt-3 max-w-[19rem] text-[16px] leading-snug text-forest/75">{guide("hello", lang).split(/(?<=[।.!?])\s+/).slice(1).join(" ")}</p>
-      <div className="mt-6 text-[13px] font-semibold text-forest/65">{lang === "en" ? "I'll talk to you in" : lang === "mr" ? "मी तुमच्याशी बोलेन" : "मैं आपसे बात करूँगी"}</div>
-      <div className="mt-2 flex gap-1.5" role="group" aria-label="Language the loan agent speaks">
+      <div className="mt-6 text-[13px] font-semibold text-forest/65">{HELLO[lang].talk}</div>
+      <div className="mt-2 flex flex-wrap justify-center gap-1.5" role="group" aria-label="Language the loan agent speaks">
         {DICTATE_LANGS.map(([l, name]) => (
           <button key={l} type="button" onClick={() => flow.setOfficerLang(l)} className={cn("clay-press rounded-full px-4 py-2 text-[15px] font-semibold", lang === l ? "clay-tone bg-forest text-cream" : "clay text-forest/80")}>
             {name}
@@ -250,7 +270,7 @@ function Hello({ lang, onStart, speaking, level }: { lang: Lang; onStart: () => 
       ) : null}
       <div className="mt-auto w-full pt-6">
         <Primary onClick={onStart}>
-          {lang === "en" ? "Let's start" : lang === "mr" ? "सुरू करूया" : "शुरू करें"} <ArrowRight className="size-5" />
+          {HELLO[lang].start} <ArrowRight className="size-5" />
         </Primary>
       </div>
     </div>
@@ -275,7 +295,7 @@ function Who({ lang, onNext }: { lang: Lang; onNext: () => void }) {
       <div className="mt-6 text-[14px] font-semibold">Her language</div>
       <div className="mt-2 grid grid-cols-2 gap-2">
         {LANGS.map((l) => (
-          <button key={l} type="button" onClick={() => flow.setLang(l)} className={cn("clay-press rounded-2xl px-3 py-4 text-center text-[18px] font-semibold", s.lang === l ? "clay-tone bg-forest text-cream" : "clay")}>
+          <button key={l} type="button" onClick={() => flow.setLang(l)} className={cn("clay-press rounded-2xl px-3 py-4 text-center text-[18px] font-semibold last:odd:col-span-2", s.lang === l ? "clay-tone bg-forest text-cream" : "clay")}>
             {PACKS[l].native}
           </button>
         ))}

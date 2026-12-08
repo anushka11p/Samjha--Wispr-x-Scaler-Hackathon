@@ -3,6 +3,7 @@
 @import "@fontsource-variable/fredoka";
 @import "@fontsource-variable/baloo-2";
 @import "@fontsource-variable/baloo-thambi-2";
+@import "@fontsource-variable/baloo-tamma-2";
 @import "@fontsource/mukta/400.css";
 @import "@fontsource/mukta/500.css";
 @import "@fontsource/mukta/600.css";
@@ -10,6 +11,9 @@
 @import "@fontsource/hind-madurai/400.css";
 @import "@fontsource/hind-madurai/500.css";
 @import "@fontsource/hind-madurai/600.css";
+@import "@fontsource/hind-mysuru/400.css";
+@import "@fontsource/hind-mysuru/500.css";
+@import "@fontsource/hind-mysuru/600.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 
@@ -19,12 +23,12 @@
   One meaning per colour: rose is Samjha's voice and listening, moss is understood,
   haldi is retry / needs the officer, teal is the action, forest is the ink.
   The rounded display face (Fredoka, Baloo for Indic scripts) is for the wordmark, the stamp
-  and the big numbers she reads; everything else is plain Inter / Mukta / Hind Madurai.
+  and the big numbers she reads; everything else is plain Inter / Mukta / Hind Madurai / Hind Mysuru.
   Paper surfaces are flat; only things you can press are puffy clay.
 */
 @theme {
-  --font-sans: "Inter Variable", "Mukta", "Hind Madurai", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Fredoka Variable", "Baloo 2 Variable", "Baloo Thambi 2 Variable", ui-rounded, ui-sans-serif, sans-serif;
+  --font-sans: "Inter Variable", "Mukta", "Hind Madurai", "Hind Mysuru", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fredoka Variable", "Baloo 2 Variable", "Baloo Thambi 2 Variable", "Baloo Tamma 2 Variable", ui-rounded, ui-sans-serif, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-paper: #f7f4d5;

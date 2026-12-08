@@ -37,7 +37,7 @@ On the loan officer's phone, at the moment of signing:
 
 1. **Any loan, typed or read aloud**: the officer enters her KFS (amount, fee, instalment, months, late fee, early-payoff charge and window) or holds the mic and reads it out in Hindi, Marathi or English; the form fills itself as they speak. In-hand amount, total, cost and APR are worked out from those numbers, and every sentence Samjha says, in all four languages, is built from them.
 2. **She's asked first**: before Samjha listens, it asks her consent in her language. If she says no, she answers every question by tapping pictures instead, and nothing of her voice is kept.
-3. **Explains, out loud**: five facts from *her* KFS, one at a time, in Hindi, Marathi, Tamil or English, each with a picture (the fee taken out of the loan, a dot per instalment, the real cost highlighted, late-fee coins, the early-payoff window).
+3. **Explains, out loud**: five facts from *her* KFS, one at a time, in Hindi, Marathi, Tamil, Kannada or English, each with a picture (the fee taken out of the loan, a dot per instalment, the real cost highlighted, late-fee coins, the early-payoff window).
 4. **She says it back, hands-free**: after each question Samjha listens on its own; pressing the mic turns it into push-to-talk. A right answer goes straight through. A wrong-looking number is read back first (*“आपने कहा ₹500, सही है?”*), so a misheard number is never marked against her.
 5. **Checked by rules, not AI**: her words go through a deterministic grammar of Indian number words and are compared with the KFS. Wrong: a gentle re-explanation and a *fresh* question (2 late instalments become 3; a payoff month before the window becomes one after it), up to three tries.
 6. **On record, and hers**: when all five are right, the record (the loan's numbers, her consent, her exact words, tries, timing, how she answered) gets a SHA-256 integrity code and a rubber-stamp मुहर. She scans a QR code and keeps a copy that replays in her language, rebuilt from the record alone, with the code re-checked on her phone.
@@ -84,7 +84,7 @@ flowchart LR
 |---|---|
 | `src/lib/kfs.ts` | The loan as data: any KFS, its derived terms (in hand, total, cost) and the APR worked out as the internal rate of return of what she receives against what she pays, plus plain-language checks on numbers that can't be taught. |
 | `src/lib/dictation.ts` | The officer reads the KFS aloud and the form fills itself. Field words (लोन, फीस, महीने, किश्त, लेट फीस, प्रतिशत, loan, fee, EMI…) are paired with the number spoken just before or after them, choosing the reading where the most fields make sense together; it also splits numbers the recogniser runs together (“छह सौ बारह महीने” is ₹600 and 12 months). |
-| `src/lib/numbers.ts` | Spoken numbers in Hindi, Marathi, Tamil, English and Hinglish: `ढाई सौ`, `साढ़े सात सौ`, `अट्ठाईस सौ साठ`, `दोनशे पन्नास`, `இரண்டாயிரத்து எண்ணூற்று அறுபது`, `two fifty`, `₹29,400`, Devanagari digits. It also skips numbers that belong to the question (the “2” in “2 किश्त देर से”). |
+| `src/lib/numbers.ts` | Spoken numbers in Hindi, Marathi, Tamil, Kannada, English and Hinglish: `ढाई सौ`, `साढ़े सात सौ`, `अट्ठाईस सौ साठ`, `दोनशे पन्नास`, `இரண்டாயிரத்து எண்ணூற்று அறுபது`, `two fifty`, `₹29,400`, Devanagari digits. It also skips numbers that belong to the question (the “2” in “2 किश्त देर से”). |
 | `src/lib/intent.ts` | Yes/no in four languages (with “I don't know” treated as unsure, not no), plus again / next / didn't understand / “Marathi में बोलिए”. |
 | `src/lib/questions.ts` | Teach-back questions from her KFS, randomised per session, with picture fallbacks. |
 | `src/lib/i18n.ts` | Everything Samjha says, with the five facts written as functions of the loan's numbers. |
@@ -127,6 +127,12 @@ It builds the app and serves it on **http://localhost:8080**; open that in **Chr
 If the key is missing or runs out, the app still starts: it shows "key not set" and uses the phone's own voice and Chrome's recogniser.
 
 `/` is the website, `/#/app` is the officer and borrower app, `/#/copy?d=…` is her copy. A GitHub Actions check runs `docker compose up` from a fresh clone on Intel and ARM Linux on every push.
+
+### Languages
+
+Samjha speaks and listens in **Hindi, Marathi, Tamil, Kannada and English**, for the borrower and for the loan agent (including reading the loan paper aloud). Every language has its own number grammar, so "ಎರಡು ಸಾವಿರದ ಎಂಟುನೂರ ಅರವತ್ತು" and "இரண்டாயிரத்து எண்ணூற்று அறுபது" both become 2,860 by fixed rules.
+
+What Sarvam can do decides what comes next. Its voice (Bulbul) speaks 11 languages: the five above plus Bengali, Telugu, Gujarati, Punjabi, Malayalam and Odia. Its recogniser (Saaras) also writes down Assamese, Urdu, Nepali, Konkani, Maithili, Santali, Bodo, Dogri, Kashmiri, Sindhi, Manipuri and Sanskrit, but Samjha can't speak those back yet. Village languages such as Bhojpuri, Awadhi, Marwari, Chhattisgarhi, Haryanvi and Tulu have no voice or recogniser of their own. Speakers of most of them follow Hindi (Tulu speakers, Kannada), and the recogniser handles their accents in those languages.
 
 ### On an Android phone (the app)
 
@@ -172,7 +178,7 @@ npm run dev
 npm test
 ```
 
-133 tests cover "Ask Samjha" in four languages, what Sarvam's recogniser actually writes (from the 72-answer voice test), the server's record check matching the app's, the dashboard's coaching flag, and the number grammar (round-tripping 0–99 and loan amounts in Hindi and Marathi, colloquial forms, Tamil fused numbers, English), the intents, browser voice support, officer dictation in Hindi, Marathi and English (words and the digits Chrome writes), the APR and loan checks, questions built from a custom loan, and the record's QR round trip and tamper check.
+159 tests cover "Ask Samjha" in five languages, what Sarvam's recogniser actually writes (from the 72-answer voice test), the server's record check matching the app's, the dashboard's coaching flag, and the number grammar (round-tripping 0–99 and loan amounts in Hindi and Marathi, colloquial forms, Tamil and Kannada fused numbers, what Sarvam writes for Kannada, English), the intents, browser voice support, officer dictation in all five languages (words and the digits Chrome writes), the APR and loan checks, questions built from a custom loan, and the record's QR round trip and tamper check.
 
 ```bash
 npm run build

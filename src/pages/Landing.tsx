@@ -30,7 +30,7 @@ const SAID: Array<[string, Lang]> = [
   ["two fifty", "en"],
   ["दोनशे पन्नास", "mr"],
   ["இருநூற்று ஐம்பது", "ta"],
-  ["अट्ठाईस सौ साठ", "hi"],
+  ["ಇನ್ನೂರಾ ಐವತ್ತು", "kn"],
   ["साढ़े सात सौ", "hi"],
 ]
 
@@ -239,7 +239,7 @@ export default function Landing() {
           <Eyebrow hi="पाँच बातें" />
           <h2 className="h-section mt-4">Five facts she says back before she signs.</h2>
           <p className="mt-6 text-[17px] leading-relaxed text-forest/75">
-            What she gets, what she pays each month and in total, what paying late costs, and what paying early costs. Any loan works: the officer types or reads out its Key Facts Statement, and every sentence, in all four languages, is built from those numbers.
+            What she gets, what she pays each month and in total, what paying late costs, and what paying early costs. Any loan works: the officer types or reads out its Key Facts Statement, and every sentence, in all five languages, is built from those numbers.
           </p>
         </motion.div>
         <div className="flex flex-col gap-2">
@@ -339,7 +339,7 @@ export default function Landing() {
               ["Compliance you can show", "KFS explained in her language, with her consent and her answers on record, in her own voice."],
               ["Fewer “I was never told”", "Fee disputes are settled by a record both sides heard."],
               ["Coaching shows up", "Every answer is timed. Instant, perfect answers across a branch stand out."],
-              ["Any KFS, read aloud", "The officer reads the Key Facts Statement out and the form fills itself, in Hindi, Marathi or English."],
+              ["Any KFS, read aloud", "The officer reads the Key Facts Statement out and the form fills itself, in Hindi, Marathi, Tamil, Kannada or English."],
               ["About five minutes", "Five facts, one phone, at the moment of signing. No new hardware, nothing to install."],
               ["Works when voice doesn't", "Brave, a blocked mic, a noisy branch, or a borrower who'd rather not speak: pictures and the officer take over."],
             ].map(([t, d], i) => (

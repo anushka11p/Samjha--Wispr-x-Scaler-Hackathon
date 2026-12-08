@@ -160,3 +160,43 @@ describe("commands", () => {
     expect(command("पांच सौ")).toBeNull()
   })
 })
+
+describe("Kannada", () => {
+  const cases: Array<[string, number]> = [
+    ["ಇಪ್ಪತ್ತೊಂಬತ್ತು ಸಾವಿರದ ನಾನೂರು ರೂಪಾಯಿ", 29400],
+    ["ಎರಡು ಸಾವಿರದ ಎಂಟುನೂರ ಅರವತ್ತು", 2860],
+    ["ಎರಡು ಸಾವಿರ ಎಂಟು ನೂರು ಅರವತ್ತು", 2860],
+    ["ಇನ್ನೂರಾ ಐವತ್ತು", 250],
+    ["ಇನ್ನೂರ ಐವತ್ತು ರೂಪಾಯಿ", 250],
+    ["ಮೂವತ್ತು ಸಾವಿರ", 30000],
+    ["ಆರುನೂರು", 600],
+    ["ಇಪ್ಪತ್ಮೂರು", 23],
+    ["ಇಪ್ಪತ್ತು ಮೂರು", 23],
+    ["ನಲವತ್ತೈದು ಸಾವಿರ", 45000],
+    ["ಒಂದು ಲಕ್ಷದ ಇಪ್ಪತ್ತು ಸಾವಿರ", 120000],
+    ["ಸಾವಿರದ ಐನೂರು", 1500],
+    ["೨೮೬೦ ರೂಪಾಯಿ", 2860],
+  ]
+  for (const [text, value] of cases) it(text, () => expect(pickAnswer(text, "kn")).toBe(value))
+  // exactly what Sarvam's recogniser wrote for Sarvam's own Kannada voice (both of its readings)
+  for (const [text, value] of [["ಇಪ್ಪತ್ತೊಂಬತ್ತು ಸಾವಿರದ ನಾನ್ನೂರು", 29400], ["29,400.", 29400], ["2,860 ರೂಪಾಯಿ.", 2860], ["ಇನ್ನೂರ ಐವತ್ತು ರೂಪಾಯಿ", 250]] as const)
+    it(`Sarvam wrote: ${text}`, () => expect(pickAnswer(text, "kn")).toBe(value))
+  it("hears yes in what Sarvam wrote", () => expect(yesNo("ಹೌದು ಶುಲ್ಕ ಇದೆ")).toBe(true))
+  it("keeps two numbers apart", () => expect(extractNumbers("ಹನ್ನೆರಡು ತಿಂಗಳು ಎರಡು ಸಾವಿರದ ಎಂಟುನೂರ ಅರವತ್ತು", "kn").map((n) => n.value)).toEqual([12, 2860]))
+})
+
+describe("Kannada intents", () => {
+  it("hears yes and no", () => {
+    expect(yesNo("ಹೌದು")).toBe(true)
+    expect(yesNo("ಹೌದು, ಶುಲ್ಕ ಇದೆ")).toBe(true)
+    expect(yesNo("ಇಲ್ಲ")).toBe(false)
+    expect(yesNo("ಶುಲ್ಕ ಇಲ್ಲ")).toBe(false)
+    expect(yesNo("ಗೊತ್ತಿಲ್ಲ")).toBe(null)
+  })
+  it("hears the commands", () => {
+    expect(command("ಮತ್ತೊಮ್ಮೆ")?.cmd).toBe("repeat")
+    expect(command("ಅರ್ಥ ಆಗಲಿಲ್ಲ")?.cmd).toBe("notUnderstood")
+    expect(command("ಮುಂದೆ")?.cmd).toBe("next")
+    expect(command("ಕನ್ನಡದಲ್ಲಿ ಹೇಳಿ")).toEqual({ cmd: "switchLang", lang: "kn" })
+  })
+})

@@ -59,10 +59,10 @@ export function speakable(text: string, lang: Lang) {
     const n = Number(num.replace(/,/g, "") + (dec ?? ""))
     if (!Number.isFinite(n)) return _m
     const whole = Number.isInteger(n)
-    if (pct) return lang === "hi" ? `${whole ? hindiWords(n) : n} प्रतिशत` : lang === "mr" ? `${n} टक्के` : lang === "ta" ? `${n} சதவீதம்` : `${n} percent`
+    if (pct) return lang === "hi" ? `${whole ? hindiWords(n) : n} प्रतिशत` : lang === "mr" ? `${n} टक्के` : lang === "ta" ? `${n} சதவீதம்` : lang === "kn" ? `${n} ಶೇಕಡಾ` : `${n} percent`
     const w = whole ? (lang === "hi" ? hindiWords(n) : lang === "mr" ? marathiWords(n) : String(n)) : String(n)
     if (!cur) return w
-    return lang === "hi" || lang === "mr" ? `${w} रुपये` : lang === "ta" ? `${n} ரூபாய்` : `${n} rupees`
+    return lang === "hi" || lang === "mr" ? `${w} रुपये` : lang === "ta" ? `${n} ரூபாய்` : lang === "kn" ? `${n} ರೂಪಾಯಿ` : `${n} rupees`
   })
   if (lang === "mr") out = out.replace(/रुपये चे/g, "रुपयांचे").replace(/रुपये चा/g, "रुपयांचा")
   return out.replace(/'/g, "")

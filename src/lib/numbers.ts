@@ -1,12 +1,12 @@
 /*
-  Spoken-number understanding for Hindi, Marathi, Tamil, English and Hinglish.
+  Spoken-number understanding for Hindi, Marathi, Tamil, Kannada, English and Hinglish.
 
   This is the deterministic half of Samjha: whatever the speech recogniser hands us
   ("ढाई सौ", "two fifty", "अट्ठाईस सौ साठ", "₹29,400", "दोनशे पन्नास", "இருநூற்று ஐம்பது"),
   the same words always become the same number. No model decides whether she was right.
 */
 
-export type Lang = "hi" | "mr" | "ta" | "en"
+export type Lang = "hi" | "mr" | "ta" | "kn" | "en"
 
 type Item =
   | { t: "num"; v: number; digits?: true }
@@ -116,11 +116,44 @@ const TA_JOINERS = [
   .map(({ word, value }) => ({ base: word.slice(0, -1), word, value }))
   .sort((a, b) => b.base.length - a.base.length)
 
+const KN_UNITS: Array<[number, string]> = [
+  [0, "ಸೊನ್ನೆ"], [1, "ಒಂದು|ಒಂದ"], [2, "ಎರಡು"], [3, "ಮೂರು"], [4, "ನಾಲ್ಕು|ನಾಕು"], [5, "ಐದು"], [6, "ಆರು"],
+  [7, "ಏಳು"], [8, "ಎಂಟು"], [9, "ಒಂಬತ್ತು|ಒಂಭತ್ತು"], [10, "ಹತ್ತು"], [11, "ಹನ್ನೊಂದು"], [12, "ಹನ್ನೆರಡು"],
+  [13, "ಹದಿಮೂರು"], [14, "ಹದಿನಾಲ್ಕು|ಹದಿನಾಕು"], [15, "ಹದಿನೈದು"], [16, "ಹದಿನಾರು"], [17, "ಹದಿನೇಳು"],
+  [18, "ಹದಿನೆಂಟು"], [19, "ಹತ್ತೊಂಬತ್ತು|ಹತ್ತೊಂಭತ್ತು"], [20, "ಇಪ್ಪತ್ತು"], [30, "ಮೂವತ್ತು"], [40, "ನಲವತ್ತು|ನಲ್ವತ್ತು"],
+  [50, "ಐವತ್ತು"], [60, "ಅರವತ್ತು"], [70, "ಎಪ್ಪತ್ತು"], [80, "ಎಂಬತ್ತು|ಎಂಭತ್ತು"], [90, "ತೊಂಬತ್ತು|ತೊಂಭತ್ತು"],
+]
+/** Kannada hundreds are one word (ಇನ್ನೂರು = 200); before more numbers they end in ನೂರ / ನೂರಾ (ಇನ್ನೂರ ಐವತ್ತು). */
+const KN_HUNDREDS: Array<[number, string]> = [
+  [1, "ನೂರು"], [2, "ಇನ್ನೂರು"], [3, "ಮುನ್ನೂರು"], [4, "ನಾನೂರು|ನಾಲ್ಕುನೂರು|ನಾನ್ನೂರು"], [5, "ಐನೂರು|ಐದುನೂರು"],
+  [6, "ಆರುನೂರು|ಆರ್ನೂರು"], [7, "ಏಳುನೂರು|ಏಳ್ನೂರು"], [8, "ಎಂಟುನೂರು|ಎಂಟ್ನೂರು"], [9, "ಒಂಬೈನೂರು|ಒಂಬತ್ತುನೂರು|ಒಂಭೈನೂರು"],
+]
+/** Kannada vowel → its sign after a consonant, for the joined tens: ಇಪ್ಪತ್ತ + ಒಂದು = ಇಪ್ಪತ್ತೊಂದು. */
+const KN_SIGN: Record<string, string> = { "ಅ": "", "ಆ": "ಾ", "ಇ": "ಿ", "ಈ": "ೀ", "ಉ": "ು", "ಎ": "ೆ", "ಏ": "ೇ", "ಐ": "ೈ", "ಒ": "ೊ", "ಓ": "ೋ" }
+/** Every way 21–99 is written: ಇಪ್ಪತ್ತೊಂದು, ಇಪ್ಪತ್ಮೂರು, ಇಪ್ಪತ್ತಮೂರು, ಇಪ್ಪತ್ತುಮೂರು (the spaced form needs no entry). */
+function knCompounds(): Array<[number, string]> {
+  const out: Array<[number, string]> = []
+  for (const [tv, tw] of KN_UNITS.filter(([v]) => v >= 20)) {
+    for (const tens of tw.split("|")) {
+      const stem = tens.slice(0, -1) // ಇಪ್ಪತ್ತು → ಇಪ್ಪತ್ತ
+      for (const [uv, uw] of KN_UNITS.filter(([v]) => v >= 1 && v <= 9)) {
+        for (const unit of uw.split("|")) {
+          const first = unit[0]
+          if (first in KN_SIGN) out.push([tv + uv, stem + KN_SIGN[first] + unit.slice(1)])
+          else out.push([tv + uv, stem.slice(0, -1) + unit], [tv + uv, stem + unit], [tv + uv, tens + unit])
+        }
+      }
+    }
+  }
+  return out
+}
+
 const CURRENCY = [
   "₹", "rs", "inr", "rupee", "rupees", "rupaye", "rupaiya", "rupay", "rupiya", "रुपये", "रुपए", "रुपया", "रुपय",
   "रूपये", "रूपए", "रुपैया", "रुपयांचा", "रुपयांची", "रुपयांना", "रु", "ரூபாய்", "ரூ",
+  "ರೂಪಾಯಿ", "ರೂಪಾಯಿಗಳು", "ರುಪಾಯಿ", "ರೂ",
 ]
-const JOIN = ["and", "aur", "और", "व", "आणि", "மற்றும்", "&"]
+const JOIN = ["and", "aur", "और", "व", "आणि", "மற்றும்", "ಮತ್ತು", "&"]
 
 // ---------- lexicon build ----------
 
@@ -182,6 +215,17 @@ function tamil(lex: Lexicon) {
   addAll(lex, "கோடி", [{ t: "mul", v: 1e7 }])
 }
 
+function kannada(lex: Lexicon) {
+  for (const [v, s] of [...KN_UNITS, ...knCompounds()]) addAll(lex, s, [{ t: "num", v }])
+  for (const [n, s] of KN_HUNDREDS) {
+    const forms = s.split("|").flatMap((w) => [w, w.slice(0, -1), w.slice(0, -1) + "ಾ"]) // ನೂರು, ನೂರ, ನೂರಾ
+    addAll(lex, forms.join("|"), n === 1 ? [{ t: "mul", v: 100 }] : [{ t: "num", v: n }, { t: "mul", v: 100 }])
+  }
+  addAll(lex, "ಸಾವಿರ|ಸಾವಿರದ|ಸಾವಿರಾ|ಸಾವಿರಗಳು", [{ t: "mul", v: 1000 }])
+  addAll(lex, "ಲಕ್ಷ|ಲಕ್ಷದ|ಲಕ್ಷಾ", [{ t: "mul", v: 1e5 }])
+  addAll(lex, "ಕೋಟಿ", [{ t: "mul", v: 1e7 }])
+}
+
 const LEXICONS: Record<Lang, Lexicon> = (() => {
   const build = (...parts: Array<(l: Lexicon) => void>) => {
     const lex: Lexicon = new Map()
@@ -192,6 +236,7 @@ const LEXICONS: Record<Lang, Lexicon> = (() => {
     hi: build(common, hinglish, marathi, hindi),
     mr: build(common, hinglish, hindi, marathi),
     ta: build(common, hinglish, tamil),
+    kn: build(common, hinglish, kannada),
     en: build(common, marathi, hindi, hinglish),
   }
 })()
@@ -202,6 +247,7 @@ function toLatinDigits(s: string) {
   return s
     .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966)) // Devanagari ०–९
     .replace(/[௦-௯]/g, (d) => String(d.charCodeAt(0) - 0x0be6)) // Tamil ௦–௯
+    .replace(/[೦-೯]/g, (d) => String(d.charCodeAt(0) - 0x0ce6)) // Kannada ೦–೯
 }
 
 /** The words of a sentence after normalising script, digits and punctuation (shared with the dictation parser). */

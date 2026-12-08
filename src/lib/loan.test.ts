@@ -148,3 +148,14 @@ describe("the record and her copy", () => {
     expect(decodeCopy("not-a-copy")).toBeNull()
   })
 })
+
+describe("officer dictation in Tamil and Kannada", () => {
+  const all = { amount: 30000, fee: 600, months: 12, emi: 2860, lateFee: 250, within: 6, pct: 2 }
+  const cases: Array<[string, "ta" | "kn"]> = [
+    ["முப்பதாயிரம் கடன், அறுநூறு கட்டணம், பன்னிரண்டு மாசம், இரண்டாயிரத்து எண்ணூற்று அறுபது தவணை, தாமதக் கட்டணம் இருநூற்று ஐம்பது, ஆறு மாசத்துக்குள்ள இரண்டு சதவீதம்", "ta"],
+    ["கடன் 30000, பிராசஸிங் ஃபீஸ் 600, 12 மாசம், தவணை 2860, தாமதம் 250, 6 மாசத்துக்குள் 2 சதவீதம்", "ta"],
+    ["ಮೂವತ್ತು ಸಾವಿರ ಸಾಲ, ಆರುನೂರು ಶುಲ್ಕ, ಹನ್ನೆರಡು ತಿಂಗಳು, ಎರಡು ಸಾವಿರದ ಎಂಟುನೂರ ಅರವತ್ತು ಕಂತು, ತಡವಾದರೆ ಇನ್ನೂರ ಐವತ್ತು, ಆರು ತಿಂಗಳೊಳಗೆ ಎರಡು ಶೇಕಡಾ", "kn"],
+    ["ಸಾಲ 30000, ಪ್ರೊಸೆಸಿಂಗ್ ಫೀ 600, 12 ತಿಂಗಳು, ಕಂತು 2860, ತಡ ಶುಲ್ಕ 250, 6 ತಿಂಗಳ ಮೊದಲು 2 ಶೇಕಡಾ", "kn"],
+  ]
+  for (const [text, lang] of cases) it(`${lang}: ${text.slice(0, 24)}…`, () => expect(parseDictation(text, lang)).toEqual(all))
+})
