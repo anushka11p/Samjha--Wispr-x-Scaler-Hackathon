@@ -9,10 +9,10 @@
 
 RBI mandates that the KFS be provided in a language understood by the borrower. Samjha adds a verifiable understanding check before loan acceptance, rather than treating document delivery as proof of comprehension. Before a loan is signed, the borrower hears her RBI **Key Facts Statement** read aloud in her own language, then **explains it back in her own words**. Fixed rules check every answer. Only when all five facts are understood does it go on record, and she keeps her own copy.
 
-> **Try it:** `docker compose up`, then open **http://localhost:8080** in **Chrome** and allow the microphone. The officer screen takes any loan: type its numbers or hold the mic and read it out (*“तीस हज़ार का लोन, छह सौ फीस, बारह महीने…”*). Then answer the way people actually talk: *“ढाई सौ”*, *“two fifty”*, *“दोनशे पन्नास”*, *“இருநூற்று ஐம்பது”* all become ₹250.
+> **Try it:** put your Sarvam AI key in `.env` ([Run it](#run-it)), run `docker compose up`, then open **http://localhost:8080** in **Chrome** and allow the microphone. The officer screen takes any loan: type its numbers or hold the mic and read it out (*“तीस हज़ार का लोन, छह सौ फीस, बारह महीने…”*). Then answer the way people actually talk: *“ढाई सौ”*, *“two fifty”*, *“दोनशे पन्नास”*, *“இருநூற்று ஐம்பது”* all become ₹250.
 
 ### New for the finale
-- **A natural Indian voice.** Samjha speaks with Sarvam AI's Bulbul voices (Priya by default, five more to choose from) and understands her answers with Sarvam's Saaras speech recognition. The key stays on Samjha's own server; every sentence is cached, so explaining the same loan again costs nothing. No key? It says "key not set" and uses the phone's voice and Chrome's recogniser, so it always starts.
+- **A natural Indian voice.** Samjha speaks with Sarvam AI's Bulbul voices (Priya by default, five more to choose from) and understands her answers with Sarvam's Saaras speech recognition. The key stays on Samjha's own server; every sentence is cached, so explaining the same loan again costs nothing. If the key is missing or runs out, it still starts: it says "key not set" and falls back to the phone's voice and Chrome's recogniser.
 - **Tested on 72 spoken answers, not assumed.** Four Sarvam voices said 18 borrower answers in Hindi, Marathi, Tamil and English, and each went through the app's real hearing path. Three findings changed the code:
   - Sarvam is never given "hints" from her loan. Those hints would be the right answers, and in the test they made the model hear other loan figures in what she said.
   - Her words are written down as words ("अडीच हजार"), and Samjha's own number grammar reads them; Sarvam's digit conversion is only a backup. Sarvam's own digits turned Marathi "अडीच हजार" (2,500) into 25,000.
@@ -68,7 +68,7 @@ flowchart LR
   O[Officer reads the KFS aloud] -->|dictation.ts| L[Loan terms\nkfs.ts: in hand, total, cost, APR]
   L --> X[Every sentence, 4 languages\ni18n.ts]
   K[Her consent] --> A
-  A[Her voice] -->|Web Speech API, hi/mr/ta/en-IN| B[Transcript + alternatives]
+  A[Her voice] -->|Sarvam Saaras via Samjha's server, hi/mr/ta/en-IN| B[Her words + Sarvam's digits]
   B --> C[Number grammar\nnumbers.ts, deterministic]
   B --> D[Intents\nyes/no, again, next, didn't understand]
   C --> E{Check against her KFS\nquestions.ts}
@@ -77,6 +77,7 @@ flowchart LR
   E -->|wrong| G[Read back, re-explain, fresh variant]
   E -->|3 misses| H[Officer explains in person]
   F -->|all 5| I[Integrity code + QR copy for her]
+  I --> S[Signed by the lender's server\ndashboard, ₹20 reward]
 ```
 
 | Piece | What it does |
@@ -88,8 +89,10 @@ flowchart LR
 | `src/lib/questions.ts` | Teach-back questions from her KFS, randomised per session, with picture fallbacks. |
 | `src/lib/i18n.ts` | Everything Samjha says, with the five facts written as functions of the loan's numbers. |
 | `src/app/flow.ts` | The session state machine: consent → explain → ask → correct (or read back) → re-explain → record or hand back; hands-free listening and its quiet-time rules. |
-| `src/voice/speech.ts` | Browser speech synthesis and recognition, with sentence chunking, hands-free and push-to-talk listening, a mic meter and answer recording. Amounts are spoken as words (`उनतीस हज़ार चार सौ रुपये`). |
-| `src/lib/record.ts` | The record (loan numbers, consent, answers), its SHA-256 integrity code, and the QR copy link (the whole record travels inside the link: no server). |
+| `server/index.mjs` | Samjha's own server: holds the Sarvam AI key, turns sentences into speech (Bulbul) and caches them, writes her answers down (Saaras, words and digits at once), signs finished records, and runs the lender dashboard. |
+| `src/voice/cloud.ts` | The phone's side of Sarvam: plays Samjha's sentences (loading the next while one plays) and records her answer, stopping at the first pause. |
+| `src/voice/speech.ts` | Samjha's voice and listening: Sarvam through the server, with sentence chunking, hands-free and push-to-talk listening, a mic meter and answer recording. Amounts are spoken as words (`उनतीस हज़ार चार सौ रुपये`). If the key is missing, the browser's own voice and recogniser take over. |
+| `src/lib/record.ts` | The record (loan numbers, consent, answers), its SHA-256 integrity code, and the QR copy link (the whole record travels inside the link, so her copy opens on any phone). |
 | `src/components/app/OfficerSetup.tsx` | The officer's KFS form, live dictation and session settings (hands-free, keep her voice, faster voice). |
 | `src/components/app/indian.tsx` | The rubber-stamp मुहर, the block-print buti border, the kolam lattice and the bilingual section labels. |
 | `src/components/buddy/OrbBuddy.tsx` | Samjha's face: an orb in the palette's rosy brown that bobs while it talks, leans in and swells with her voice while it listens, hops for a right answer and sways gently for a wrong one. |
@@ -99,7 +102,7 @@ flowchart LR
 
 **Design.** A light palette with one colour per fact (dark green, moss, beige, rosy brown, midnight green): the five facts are literally the five swatches, plus haldi for "needs attention". One meaning per colour: rose is Samjha's voice and listening, moss is understood, haldi is retry or needs the officer. Paper surfaces are flat; only things you can press are soft clay. Plain Inter, Mukta and Hind Madurai for reading and for the officer's screens; rounded display type (Fredoka, Baloo for Indic scripts) only for the wordmark, the stamp and the big numbers she reads. Indian details are drawn, not decorated on: a rubber-stamp मुहर with the date when she's understood, block-print buti borders, a faint kolam lattice behind the hero, and every section labelled in Hindi as well as English.
 
-**A small server, no API keys required.** `server/index.mjs` (Node, no dependencies) serves the app, keeps the Sarvam key, caches voice audio, signs records and runs the dashboard. With a key: Sarvam speaks and listens. Without one: the phone's voices and Chrome's recogniser. Right or wrong is always decided on the phone, by fixed rules. The app is a static site and an installable PWA. No 3D library and no WebGL: everything is CSS, SVG and spring animation, so it stays smooth on budget Android phones.
+**Sarvam AI for voice, fixed rules for right and wrong.** `server/index.mjs` (Node, no dependencies) holds the Sarvam AI key so it never reaches the phone, serves the app, caches voice audio, signs records and runs the dashboard. Sarvam speaks and listens; right or wrong is always decided on the phone, by fixed rules, never by the AI. The app is also an installable PWA. No 3D library and no WebGL: everything is CSS, SVG and spring animation, so it stays smooth on budget Android phones.
 
 The language packs were reviewed for natural, spoken phrasing: Tamil is rewritten in everyday spoken Tamil, Marathi is native-reviewed.
 
@@ -107,13 +110,21 @@ The language packs were reviewed for natural, spoken phrasing: Tamil is rewritte
 
 ### One command (Docker)
 
+First, the Sarvam AI key: copy `.env.example` to `.env` and paste your key (from dashboard.sarvam.ai; new accounts get free credits) after `SARVAM_API_KEY=`.
+
+```bash
+cp .env.example .env
+```
+
+Then:
+
 ```bash
 docker compose up
 ```
 
-That's all: no keys needed, no database to set up. It builds the app and serves it on **http://localhost:8080**; open that in **Chrome** and allow the microphone (`localhost` counts as a secure origin, so the mic works). The terminal prints the address once it's up. Port 8080 taken? Change `"8080:8080"` in `docker-compose.yml` to, say, `"9090:8080"`.
+It builds the app and serves it on **http://localhost:8080**; open that in **Chrome** and allow the microphone (`localhost` counts as a secure origin, so the mic works). The terminal prints the address and "Natural voice: ON" once it's up. No database to set up: sessions, signatures and the voice cache are kept in a Docker volume. Port 8080 taken? Change `"8080:8080"` in `docker-compose.yml` to, say, `"9090:8080"`.
 
-**Optional, for the natural voice:** copy `.env.example` to `.env`, paste a Sarvam AI key (from dashboard.sarvam.ai) after `SARVAM_API_KEY=`, and run `docker compose up --build` again. Without a key the app shows "key not set" and uses the phone's own voice. Sessions, signatures and the voice cache are kept in a Docker volume.
+If the key is missing or runs out, the app still starts: it shows "key not set" and uses the phone's own voice and Chrome's recogniser.
 
 `/` is the website, `/#/app` is the officer and borrower app, `/#/copy?d=…` is her copy. A GitHub Actions check runs `docker compose up` from a fresh clone on Intel and ARM Linux on every push.
 
@@ -123,6 +134,12 @@ Requires Node 20+.
 
 ```bash
 npm install
+```
+
+With the key in `.env`, start Samjha's server (port 8787), then the app in a second terminal:
+
+```bash
+npm run server
 ```
 
 ```bash
@@ -140,11 +157,11 @@ npm run build
 ```
 
 ## Honest limits
-- With a Sarvam key, her voice goes to Sarvam AI (an Indian provider) to become text, and works in any browser with a microphone. Without a key it falls back to Chrome's recogniser, which sends audio to Google, and Brave blocks it; there the app switches to pictures and typing.
+- Her answers go to Sarvam AI (an Indian company) to become text, through Samjha's server; it works in any browser with a microphone. If the key is missing, Samjha falls back to Chrome's recogniser, which sends audio to Google, and Brave blocks it; there the app switches to pictures and typing.
 - Records are signed with one lender secret on Samjha's server. A real deployment would keep that key in the lender's own key vault and sign per branch.
 - The ₹20 recharge is shown as a code; paying it out needs a recharge partner, which the prototype doesn't have.
 - The voice test used Sarvam's own voices as the speakers: clean audio, no village noise, no real borrowers. Each answer is sent to Sarvam twice (words and digits), which doubles a small cost: Sarvam lists speech-to-text at ₹0.49 a minute, and a whole session is under a minute of her talking.
-- Voice quality depends on the device's installed voices. With no Marathi voice installed, Samjha reads Marathi with a Hindi voice (same script).
+- If the key is missing, voice quality depends on the phone's installed voices; with no Marathi voice installed, Samjha reads Marathi with a Hindi voice (same script).
 - Officer dictation is tuned for Hindi, Marathi and English.
 - Demo data only: a sample lender and borrower, not a real loan. The demo is a fixed-rate small business loan, because RBI rules bar prepayment penalties on microfinance and floating-rate loans to individuals, and the demo shows an early-payoff charge.
 - The record proves what she said back. It doesn't prove understanding on its own; the teach-back does that.

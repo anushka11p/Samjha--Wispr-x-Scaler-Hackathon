@@ -106,7 +106,7 @@ export default function AppPage() {
             ))}
           </ol>
           <p className="mt-7 border-t border-line pt-4 text-[12px] leading-relaxed text-forest/70">
-            Best in Chrome; allow the microphone when asked. Chrome's recogniser sends the audio to Google's speech service to become text. Checking and the record happen on the phone: Samjha has no server and no API keys.
+            Best in Chrome; allow the microphone when asked. Samjha's voice and her answers go through Sarvam AI, an Indian speech service, via Samjha's own server, which keeps the key off the phone. Right or wrong is decided on the phone, by fixed rules.
           </p>
         </aside>
 

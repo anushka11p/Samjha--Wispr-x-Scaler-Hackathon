@@ -1,9 +1,11 @@
 /*
-  The voice layer, built only on what the browser already has (no API keys, no backend of ours):
+  The voice layer. Samjha speaks and listens through Sarvam AI on our own server (cloud.ts;
+  the server holds the key). If the server or the key is missing, the browser's own tools take over:
   - speechSynthesis for Samjha's voice, sentence by sentence (Chrome cuts long utterances)
   - SpeechRecognition for hers, hands-free or push-to-talk, with several alternatives per utterance.
-    In Chrome this is Google's speech service: her audio goes to Google to become text. Everything
-    after the text (numbers, right or wrong, the record) happens on the phone, by fixed rules.
+    In Chrome this is Google's speech service.
+  Either way, everything after the text (numbers, right or wrong, the record) happens on the phone,
+  by fixed rules.
   - an optional mic meter + recorder so the officer can replay her own answers
   Every failure has a way out: no voice → captions, no recogniser → pictures or typing.
 */

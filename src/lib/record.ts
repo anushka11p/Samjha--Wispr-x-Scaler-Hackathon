@@ -1,11 +1,11 @@
 /*
   The "Samjha" record: the loan's own numbers, what she was told, what she said back, her
   consent, and when. It carries a SHA-256 integrity code, so any later edit to the record
-  changes the code, and it travels to her phone inside a QR link: no server, no account.
+  changes the code, and it travels to her phone inside a QR link, so she needs no account to open it.
 
   Honest limits: the code proves the copy and the lender's record are the same record. It
-  doesn't prove who made it; anyone holding a record can compute a code. In production the
-  lender signs the code on its server, and her copy shows that signature.
+  doesn't prove who made it; anyone holding a record can compute a code. So the lender's
+  server also signs the code (server/index.mjs), and her copy shows "verified by lender".
 */
 import { FACTS, firstNameOf, type FactId, type Loan } from "./kfs"
 import type { Lang } from "./numbers"

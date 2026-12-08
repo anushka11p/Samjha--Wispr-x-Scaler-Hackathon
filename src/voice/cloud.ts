@@ -3,8 +3,9 @@
   - speakCloud(): Sarvam Bulbul speaks the sentence; the server caches every sentence it has
     made, so the explanations cost nothing after the first borrower
   - listenCloud(): her answer is recorded on the phone, cut at the first pause by a small
-    silence detector, and transcribed by Sarvam Saaras, with her loan's own amounts as hints
-  Without the server (GitHub Pages) or without a key, cloudReady() is false and speech.ts
+    silence detector, and written down by Sarvam Saaras as words and as digits (never hinted
+    with her loan's numbers: those are the answers)
+  If the server can't be reached (GitHub Pages) or the key is missing, cloudReady() is false and speech.ts
   uses the phone's voice and the browser's recogniser instead.
 */
 import { useSyncExternalStore } from "react"

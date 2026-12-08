@@ -1,6 +1,6 @@
 # Samjha: build the app with Node, run it with a small Node server.
 #   docker compose up   →   http://localhost:8080
-# No keys needed to start. Add SARVAM_API_KEY to .env for the natural Indian voice.
+# Samjha's voice is Sarvam AI: SARVAM_API_KEY comes from .env through docker-compose.
 
 # ---- build ----
 FROM node:22-slim AS build

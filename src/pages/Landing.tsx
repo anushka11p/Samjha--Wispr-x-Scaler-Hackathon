@@ -289,7 +289,7 @@ export default function Landing() {
               ))}
             </ul>
             <p className="mt-6 border-t border-line pt-4 text-[13px] leading-relaxed text-forest/70">
-              Where the audio goes: speech-to-text is Chrome's built-in recogniser, which sends her audio to Google's speech service. Everything after the text (the numbers, right or wrong, the record) happens on the phone. Samjha has no server and needs no API keys.
+              Where the audio goes: her answers go to Sarvam AI, an Indian speech service, through Samjha's own server, which keeps the key off the phone. Everything after the text (the numbers, right or wrong, the record) happens on the phone, by fixed rules.
             </p>
           </motion.div>
           <div className="flex flex-col justify-center gap-2.5">

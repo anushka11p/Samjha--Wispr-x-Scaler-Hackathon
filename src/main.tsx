@@ -32,7 +32,7 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>,
 )
 
-// Installable and usable offline once loaded (the app itself needs no server).
+// Installable, and still usable offline once loaded: the phone's voice takes over and sessions wait in an outbox.
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => void navigator.serviceWorker.register("./sw.js"))
 }
