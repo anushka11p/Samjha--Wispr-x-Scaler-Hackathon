@@ -28,7 +28,7 @@ const SARVAM = "https://api.sarvam.ai"
 const TTS_MODEL = process.env.SARVAM_TTS_MODEL || "bulbul:v3"
 const STT_MODEL = process.env.SARVAM_STT_MODEL || "saaras:v4"
 export const VOICES = ["priya", "kavya", "neha", "ritu", "simran", "shreya"] // first = default
-const LANG_CODE = { hi: "hi-IN", mr: "mr-IN", ta: "ta-IN", kn: "kn-IN", en: "en-IN" }
+const LANG_CODE = { hi: "hi-IN", mr: "mr-IN", ta: "ta-IN", kn: "kn-IN", bn: "bn-IN", te: "te-IN", gu: "gu-IN", pa: "pa-IN", ml: "ml-IN", or: "od-IN", en: "en-IN" }
 
 fs.mkdirSync(path.join(DATA, "tts-cache"), { recursive: true })
 

@@ -48,7 +48,7 @@ type Lookup = {
 }
 
 const FACT_NAME: Record<FactId, string> = { inHand: "Money in hand", monthly: "Monthly instalment", total: "Total to pay back", lateFee: "Late fee", earlyPayoff: "Early payoff charge" }
-const LANG_NAME: Record<string, string> = { hi: "Hindi", mr: "Marathi", ta: "Tamil", kn: "Kannada", en: "English" }
+const LANG_NAME: Record<string, string> = { hi: "Hindi", mr: "Marathi", ta: "Tamil", kn: "Kannada", bn: "Bengali", te: "Telugu", gu: "Gujarati", pa: "Punjabi", ml: "Malayalam", or: "Odia", en: "English" }
 const pct = (x: number) => `${Math.round(x * 100)}%`
 
 export default function LenderPage() {

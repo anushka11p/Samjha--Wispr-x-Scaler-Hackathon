@@ -7,6 +7,7 @@ import type { Lang } from "./numbers"
 import { normText } from "./numbers"
 import type { Terms } from "./kfs"
 import { rupees as r } from "./utils"
+import { MORE_ANSWERS, MORE_EXTRA, MORE_WORDS } from "./ask-more"
 
 export type Intent = "missPayment" | "repayEarly" | "totalCost" | "fee" | "complaint"
 export const INTENTS: Intent[] = ["missPayment", "repayEarly", "totalCost", "fee", "complaint"]
@@ -19,6 +20,8 @@ const WORDS: Array<[Intent, string[]]> = [
   ["fee", ["फीस", "फी ", "कट", "processing", "fee", "deduct", "फी", "कापली", "பிடிச்ச", "பிடிக்கும்", "கட்டணம் ஏன்", "ಶುಲ್ಕ ಯಾಕೆ", "ಕಡಿತ", "ಶುಲ್ಕ"]],
   ["totalCost", ["कुल", "ब्याज", "खर्च", "interest", "total", "cost", "apr", "व्याज", "एकूण", "खर्च", "வட்டி", "மொத்தம்", "செலவு", "ಬಡ್ಡಿ", "ಒಟ್ಟು", "ಖರ್ಚು"]],
 ]
+
+for (const entry of WORDS) entry[1].push(...MORE_WORDS[entry[0]])
 
 export function matchIntent(text: string): Intent | null {
   const t = " " + normText(text) + " "
@@ -72,6 +75,7 @@ const ANSWERS: Record<Lang, Answers> = {
     complaint: (t) => `To complain, call ${t.lender} on ${t.grievance}. The number is also in your copy.`,
     unknown: "Sorry, I can't answer that one. Please ask the officer.",
   },
+  ...MORE_ANSWERS,
 }
 
 export function answerFor(intent: Intent | null, lang: Lang, t: Terms): string {
@@ -146,4 +150,5 @@ export const EXTRA: Record<Lang, { askTitle: string; askHint: string; askPrompt:
     verifiedLender: (l) => `Stamped and signed by ${l}`,
     thinking: "Understanding…",
   },
+  ...MORE_EXTRA,
 }

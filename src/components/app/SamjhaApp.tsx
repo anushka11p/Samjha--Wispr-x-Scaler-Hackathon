@@ -105,7 +105,7 @@ function HandoverScreen({ s, pack }: { s: FlowState; pack: Pack }) {
           </motion.button>
         </div>
         <p className="mt-6 max-w-[16rem] text-[17px] leading-snug text-forest/80">{pack.ui.startHint}</p>
-        <div className="mt-4 flex gap-1.5">
+        <div className="mt-4 flex max-w-[20rem] flex-wrap justify-center gap-1.5">
           {LANGS.map((l) => (
             <button key={l} type="button" onClick={() => flow.setLang(l)} className={cn("clay-press rounded-full px-3 py-1.5 text-[13px] font-medium", l === s.lang ? "clay-tone bg-forest text-cream" : "clay text-forest/80")}>
               {PACKS[l].native}

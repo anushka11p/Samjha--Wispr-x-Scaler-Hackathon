@@ -4,6 +4,14 @@
 @import "@fontsource-variable/baloo-2";
 @import "@fontsource-variable/baloo-thambi-2";
 @import "@fontsource-variable/baloo-tamma-2";
+@import "@fontsource-variable/baloo-da-2";
+@import "@fontsource-variable/baloo-tammudu-2";
+@import "@fontsource-variable/baloo-bhai-2";
+@import "@fontsource-variable/baloo-paaji-2";
+@import "@fontsource-variable/baloo-chettan-2";
+@import "@fontsource-variable/baloo-bhaina-2";
+@import "@fontsource-variable/noto-sans-malayalam";
+@import "@fontsource-variable/noto-sans-oriya";
 @import "@fontsource/mukta/400.css";
 @import "@fontsource/mukta/500.css";
 @import "@fontsource/mukta/600.css";
@@ -14,6 +22,18 @@
 @import "@fontsource/hind-mysuru/400.css";
 @import "@fontsource/hind-mysuru/500.css";
 @import "@fontsource/hind-mysuru/600.css";
+@import "@fontsource/hind-siliguri/400.css";
+@import "@fontsource/hind-siliguri/500.css";
+@import "@fontsource/hind-siliguri/600.css";
+@import "@fontsource/hind-guntur/400.css";
+@import "@fontsource/hind-guntur/500.css";
+@import "@fontsource/hind-guntur/600.css";
+@import "@fontsource/hind-vadodara/400.css";
+@import "@fontsource/hind-vadodara/500.css";
+@import "@fontsource/hind-vadodara/600.css";
+@import "@fontsource/mukta-mahee/400.css";
+@import "@fontsource/mukta-mahee/500.css";
+@import "@fontsource/mukta-mahee/600.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 
@@ -23,12 +43,12 @@
   One meaning per colour: rose is Samjha's voice and listening, moss is understood,
   haldi is retry / needs the officer, teal is the action, forest is the ink.
   The rounded display face (Fredoka, Baloo for Indic scripts) is for the wordmark, the stamp
-  and the big numbers she reads; everything else is plain Inter / Mukta / Hind Madurai / Hind Mysuru.
+  and the big numbers she reads; everything else is plain Inter with Mukta, Hind and Noto Sans for each Indian script.
   Paper surfaces are flat; only things you can press are puffy clay.
 */
 @theme {
-  --font-sans: "Inter Variable", "Mukta", "Hind Madurai", "Hind Mysuru", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Fredoka Variable", "Baloo 2 Variable", "Baloo Thambi 2 Variable", "Baloo Tamma 2 Variable", ui-rounded, ui-sans-serif, sans-serif;
+  --font-sans: "Inter Variable", "Mukta", "Hind Madurai", "Hind Mysuru", "Hind Siliguri", "Hind Guntur", "Hind Vadodara", "Mukta Mahee", "Noto Sans Malayalam Variable", "Noto Sans Oriya Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fredoka Variable", "Baloo 2 Variable", "Baloo Thambi 2 Variable", "Baloo Tamma 2 Variable", "Baloo Da 2 Variable", "Baloo Tammudu 2 Variable", "Baloo Bhai 2 Variable", "Baloo Paaji 2 Variable", "Baloo Chettan 2 Variable", "Baloo Bhaina 2 Variable", ui-rounded, ui-sans-serif, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-paper: #f7f4d5;

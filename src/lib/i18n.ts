@@ -1,5 +1,6 @@
 /*
-  Everything Samjha says, in Hindi, Marathi, Tamil, Kannada and English.
+  Everything Samjha says, in Hindi, Marathi, Tamil, Kannada and English
+  (Bengali, Telugu, Gujarati, Punjabi, Malayalam and Odia live in i18n-more.ts).
   The five facts are written as functions of the loan's own numbers, so any Key Facts
   Statement the officer enters (or dictates) is explained in the same words.
   Amounts are written as ₹29,400 here; speech.ts turns them into words for the voice.
@@ -7,6 +8,7 @@
 import { firstNameOf, type FactId, type Terms } from "./kfs"
 import type { Lang } from "./numbers"
 import { rupees as r } from "./utils"
+import { bn, te, gu, pa, ml, or } from "./i18n-more"
 
 export type QParams = { n?: number; month?: number }
 
@@ -21,7 +23,7 @@ export type FactText = {
 export type Pack = {
   native: string
   bcp: string
-  font: "deva" | "tamil" | "kannada" | "latin"
+  font: "deva" | "tamil" | "kannada" | "bengali" | "telugu" | "gujarati" | "gurmukhi" | "malayalam" | "odia" | "latin"
   name: (n: string) => string
   ui: {
     start: string
@@ -823,12 +825,12 @@ const en: Pack = {
   },
 }
 
-export const PACKS: Record<Lang, Pack> = { hi, mr, ta, kn, en }
-export const LANGS: Lang[] = ["hi", "mr", "ta", "kn", "en"]
+export const PACKS: Record<Lang, Pack> = { hi, mr, ta, kn, bn, te, gu, pa, ml, or, en }
+export const LANGS: Lang[] = ["hi", "mr", "ta", "kn", "bn", "te", "gu", "pa", "ml", "or", "en"]
 
 /** The demo borrower's name in each script; any other name is said as the officer typed it. */
 const NATIVE_NAMES: Record<string, Record<Lang, string>> = {
-  sunita: { hi: "सुनीता", mr: "सुनीता", ta: "சுனிதா", kn: "ಸುನೀತಾ", en: "Sunita" },
+  sunita: { hi: "सुनीता", mr: "सुनीता", ta: "சுனிதா", kn: "ಸುನೀತಾ", bn: "সুনীতা", te: "సునీత", gu: "સુનીતા", pa: "ਸੁਨੀਤਾ", ml: "സുനിത", or: "ସୁନୀତା", en: "Sunita" },
 }
 export function herName(fullName: string, lang: Lang) {
   const first = firstNameOf(fullName)

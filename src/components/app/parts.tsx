@@ -170,7 +170,7 @@ export function LangSwitch() {
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            className="clay absolute right-0 top-11 z-50 w-36 overflow-hidden rounded-2xl p-1"
+            className="clay absolute right-0 top-11 z-50 grid w-64 grid-cols-2 gap-0.5 overflow-hidden rounded-2xl p-1"
           >
             {LANGS.map((l) => (
               <button
@@ -180,7 +180,7 @@ export function LangSwitch() {
                   flow.setLang(l)
                   setOpen(false)
                 }}
-                className={cn("flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[15px]", l === s.lang ? "bg-forest/8" : "hover:bg-forest/5")}
+                className={cn("flex w-full items-center justify-between gap-1 rounded-xl px-3 py-2 text-left text-[15px]", l === s.lang ? "bg-forest/8" : "hover:bg-forest/5")}
               >
                 {PACKS[l].native}
                 {l === s.lang ? <Check className="size-4 text-moss" /> : null}

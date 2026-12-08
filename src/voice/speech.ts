@@ -11,7 +11,7 @@
 */
 import { useSyncExternalStore } from "react"
 import { PACKS } from "@/lib/i18n"
-import { hindiWords, marathiWords, type Lang } from "@/lib/numbers"
+import { hindiWords, kannadaWords, marathiWords, type Lang } from "@/lib/numbers"
 import { detectIssue, issueFromError, type VoiceIssue } from "./support"
 import { TextToSpeech } from "@capacitor-community/text-to-speech"
 import { cloudReady, isNativeApp, listenCloud, markCloudFailed, prefetchCloud, speakCloud, stopCloudAudio } from "./cloud"
@@ -53,16 +53,34 @@ export const useVoice = () => useSyncExternalStore(voiceStore.subscribe, voiceSt
 
 // ---------------- speaking ----------------
 
+/** The currency and percent words each voice reads after a number. */
+const MONEY: Record<Lang, { cur: string; pct: string }> = {
+  hi: { cur: "रुपये", pct: "प्रतिशत" },
+  mr: { cur: "रुपये", pct: "टक्के" },
+  ta: { cur: "ரூபாய்", pct: "சதவீதம்" },
+  kn: { cur: "ರೂಪಾಯಿ", pct: "ಶೇಕಡಾ" },
+  bn: { cur: "টাকা", pct: "শতাংশ" },
+  te: { cur: "రూపాయలు", pct: "శాతం" },
+  gu: { cur: "રૂપિયા", pct: "ટકા" },
+  pa: { cur: "ਰੁਪਏ", pct: "ਪ੍ਰਤੀਸ਼ਤ" },
+  ml: { cur: "രൂപ", pct: "ശതമാനം" },
+  or: { cur: "ଟଙ୍କା", pct: "ପ୍ରତିଶତ" },
+  en: { cur: "rupees", pct: "percent" },
+}
+/** Hindi, Marathi and Kannada amounts are spoken as words; the others as "2,860 টাকা", which Sarvam reads as an amount (a bare 2860 it reads digit by digit). */
+const inWords: Partial<Record<Lang, (n: number) => string>> = { hi: hindiWords, mr: marathiWords, kn: kannadaWords }
+
 /** Turn ₹29,400 into words the voice will actually say well: "उनतीस हज़ार चार सौ रुपये". */
 export function speakable(text: string, lang: Lang) {
+  const m = MONEY[lang]
   let out = text.replace(/(₹\s?)?(\d[\d,]*)(\.\d+)?(\s?%)?/g, (_m, cur: string | undefined, num: string, dec: string | undefined, pct: string | undefined) => {
     const n = Number(num.replace(/,/g, "") + (dec ?? ""))
     if (!Number.isFinite(n)) return _m
     const whole = Number.isInteger(n)
-    if (pct) return lang === "hi" ? `${whole ? hindiWords(n) : n} प्रतिशत` : lang === "mr" ? `${n} टक्के` : lang === "ta" ? `${n} சதவீதம்` : lang === "kn" ? `${n} ಶೇಕಡಾ` : `${n} percent`
-    const w = whole ? (lang === "hi" ? hindiWords(n) : lang === "mr" ? marathiWords(n) : String(n)) : String(n)
-    if (!cur) return w
-    return lang === "hi" || lang === "mr" ? `${w} रुपये` : lang === "ta" ? `${n} ரூபாய்` : lang === "kn" ? `${n} ರೂಪಾಯಿ` : `${n} rupees`
+    if (pct) return lang === "hi" ? `${whole ? hindiWords(n) : n} ${m.pct}` : `${n} ${m.pct}`
+    const words = whole ? inWords[lang] : undefined
+    const w = words ? words(n) : whole && n >= 1000 ? n.toLocaleString("en-IN") : String(n)
+    return cur ? `${w} ${m.cur}` : w
   })
   if (lang === "mr") out = out.replace(/रुपये चे/g, "रुपयांचे").replace(/रुपये चा/g, "रुपयांचा")
   return out.replace(/'/g, "")

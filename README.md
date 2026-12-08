@@ -35,9 +35,9 @@ In practice, for a first-time borrower (India has roughly 6 crore microfinance b
 
 On the loan officer's phone, at the moment of signing:
 
-1. **Any loan, typed or read aloud**: the officer enters her KFS (amount, fee, instalment, months, late fee, early-payoff charge and window) or holds the mic and reads it out in Hindi, Marathi or English; the form fills itself as they speak. In-hand amount, total, cost and APR are worked out from those numbers, and every sentence Samjha says, in all four languages, is built from them.
+1. **Any loan, typed or read aloud**: the officer enters her KFS (amount, fee, instalment, months, late fee, early-payoff charge and window) or holds the mic and reads it out in any of the eleven languages; the form fills itself as they speak. In-hand amount, total, cost and APR are worked out from those numbers, and every sentence Samjha says, in all four languages, is built from them.
 2. **She's asked first**: before Samjha listens, it asks her consent in her language. If she says no, she answers every question by tapping pictures instead, and nothing of her voice is kept.
-3. **Explains, out loud**: five facts from *her* KFS, one at a time, in Hindi, Marathi, Tamil, Kannada or English, each with a picture (the fee taken out of the loan, a dot per instalment, the real cost highlighted, late-fee coins, the early-payoff window).
+3. **Explains, out loud**: five facts from *her* KFS, one at a time, in any of eleven Indian languages and English, each with a picture (the fee taken out of the loan, a dot per instalment, the real cost highlighted, late-fee coins, the early-payoff window).
 4. **She says it back, hands-free**: after each question Samjha listens on its own; pressing the mic turns it into push-to-talk. A right answer goes straight through. A wrong-looking number is read back first (*“आपने कहा ₹500, सही है?”*), so a misheard number is never marked against her.
 5. **Checked by rules, not AI**: her words go through a deterministic grammar of Indian number words and are compared with the KFS. Wrong: a gentle re-explanation and a *fresh* question (2 late instalments become 3; a payoff month before the window becomes one after it), up to three tries.
 6. **On record, and hers**: when all five are right, the record (the loan's numbers, her consent, her exact words, tries, timing, how she answered) gets a SHA-256 integrity code and a rubber-stamp मुहर. She scans a QR code and keeps a copy that replays in her language, rebuilt from the record alone, with the code re-checked on her phone.
@@ -66,7 +66,7 @@ The strong party pays because it protects them; the borrower is protected as a s
 ```mermaid
 flowchart LR
   O[Officer reads the KFS aloud] -->|dictation.ts| L[Loan terms\nkfs.ts: in hand, total, cost, APR]
-  L --> X[Every sentence, 4 languages\ni18n.ts]
+  L --> X[Every sentence, 11 languages\ni18n.ts]
   K[Her consent] --> A
   A[Her voice] -->|Sarvam Saaras via Samjha's server, hi/mr/ta/en-IN| B[Her words + Sarvam's digits]
   B --> C[Number grammar\nnumbers.ts, deterministic]
@@ -84,8 +84,8 @@ flowchart LR
 |---|---|
 | `src/lib/kfs.ts` | The loan as data: any KFS, its derived terms (in hand, total, cost) and the APR worked out as the internal rate of return of what she receives against what she pays, plus plain-language checks on numbers that can't be taught. |
 | `src/lib/dictation.ts` | The officer reads the KFS aloud and the form fills itself. Field words (लोन, फीस, महीने, किश्त, लेट फीस, प्रतिशत, loan, fee, EMI…) are paired with the number spoken just before or after them, choosing the reading where the most fields make sense together; it also splits numbers the recogniser runs together (“छह सौ बारह महीने” is ₹600 and 12 months). |
-| `src/lib/numbers.ts` | Spoken numbers in Hindi, Marathi, Tamil, Kannada, English and Hinglish: `ढाई सौ`, `साढ़े सात सौ`, `अट्ठाईस सौ साठ`, `दोनशे पन्नास`, `இரண்டாயிரத்து எண்ணூற்று அறுபது`, `two fifty`, `₹29,400`, Devanagari digits. It also skips numbers that belong to the question (the “2” in “2 किश्त देर से”). |
-| `src/lib/intent.ts` | Yes/no in four languages (with “I don't know” treated as unsure, not no), plus again / next / didn't understand / “Marathi में बोलिए”. |
+| `src/lib/numbers.ts` | Spoken numbers in all eleven languages and Hinglish: `ढाई सौ`, `साढ़े सात सौ`, `अट्ठाईस सौ साठ`, `दोनशे पन्नास`, `இரண்டாயிரத்து எண்ணூற்று அறுபது`, `two fifty`, `₹29,400`, Devanagari digits. It also skips numbers that belong to the question (the “2” in “2 किश्त देर से”). |
+| `src/lib/intent.ts` | Yes/no in eleven languages (with “I don't know” treated as unsure, not no), plus again / next / didn't understand / “Marathi में बोलिए”. |
 | `src/lib/questions.ts` | Teach-back questions from her KFS, randomised per session, with picture fallbacks. |
 | `src/lib/i18n.ts` | Everything Samjha says, with the five facts written as functions of the loan's numbers. |
 | `src/app/flow.ts` | The session state machine: consent → explain → ask → correct (or read back) → re-explain → record or hand back; hands-free listening and its quiet-time rules. |
@@ -130,9 +130,9 @@ If the key is missing or runs out, the app still starts: it shows "key not set" 
 
 ### Languages
 
-Samjha speaks and listens in **Hindi, Marathi, Tamil, Kannada and English**, for the borrower and for the loan agent (including reading the loan paper aloud). Every language has its own number grammar, so "ಎರಡು ಸಾವಿರದ ಎಂಟುನೂರ ಅರವತ್ತು" and "இரண்டாயிரத்து எண்ணூற்று அறுபது" both become 2,860 by fixed rules.
+Samjha speaks and listens in **Hindi, Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Malayalam, Odia, Punjabi and English**: every language Sarvam's voice (Bulbul) can speak. That covers the borrower and the loan agent (including reading the loan paper aloud). Every language has its own number grammar, so "ಎರಡು ಸಾವಿರದ ಎಂಟುನೂರ ಅರವತ್ತು", "இரண்டாயிரத்து எண்ணூற்று அறுபது" and "രണ്ടായിരത്തി എണ്ണൂറ്റി അറുപത്" all become 2,860 by fixed rules. The grammars for the six newest languages were checked against how Sarvam's recogniser actually writes numbers: we had Sarvam speak 1 to 99 and 27 loan-sized amounts in each language and fed the audio back through its recogniser. 608 of the 628 transcripts that came back as words read correctly; the other 20 were mishearings (the recogniser wrote a different number), which Samjha handles by asking again. The Bengali, Telugu, Gujarati, Punjabi, Malayalam and Odia copy is machine-drafted and still needs a native speaker's review.
 
-What Sarvam can do decides what comes next. Its voice (Bulbul) speaks 11 languages: the five above plus Bengali, Telugu, Gujarati, Punjabi, Malayalam and Odia. Its recogniser (Saaras) also writes down Assamese, Urdu, Nepali, Konkani, Maithili, Santali, Bodo, Dogri, Kashmiri, Sindhi, Manipuri and Sanskrit, but Samjha can't speak those back yet. Village languages such as Bhojpuri, Awadhi, Marwari, Chhattisgarhi, Haryanvi and Tulu have no voice or recogniser of their own. Speakers of most of them follow Hindi (Tulu speakers, Kannada), and the recogniser handles their accents in those languages.
+Sarvam's recogniser (Saaras) also writes down Assamese, Urdu, Nepali, Konkani, Maithili, Santali, Bodo, Dogri, Kashmiri, Sindhi, Manipuri and Sanskrit, but Samjha can't speak those back yet. Village languages such as Bhojpuri, Awadhi, Marwari, Chhattisgarhi, Haryanvi and Tulu have no voice or recogniser of their own. Speakers of most of them follow Hindi (Tulu speakers, Kannada), and the recogniser handles their accents in those languages.
 
 ### On an Android phone (the app)
 
