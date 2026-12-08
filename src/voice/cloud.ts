@@ -12,7 +12,7 @@ import type { Lang } from "@/lib/numbers"
 
 export type CloudState = { checked: boolean; server: boolean; voice: boolean; voices: string[]; failed: boolean }
 
-let state: CloudState = { checked: false, server: false, voice: false, voices: ["neha", "priya", "kavya", "ritu"], failed: false }
+let state: CloudState = { checked: false, server: false, voice: false, voices: ["priya", "kavya", "neha", "ritu"], failed: false }
 const subs = new Set<() => void>()
 const set = (p: Partial<CloudState>) => {
   state = { ...state, ...p }
@@ -131,7 +131,7 @@ export type CloudListenHooks = {
   Record until she stops talking (or, while the button is held, until it's released), then
   ask the server for the words. keepGoing() true = held: ignore pauses.
 */
-export async function listenCloud(lang: Lang, keepGoing: () => boolean, keyterms: string[], hooks: CloudListenHooks, maxMs = 20000): Promise<CloudHeard> {
+export async function listenCloud(lang: Lang, keepGoing: () => boolean, hooks: CloudListenHooks, maxMs = 20000): Promise<CloudHeard> {
   const s = await micStream()
   if (!s) return { alts: [], confidence: 0, error: "not-allowed" }
   if (typeof MediaRecorder === "undefined") return { alts: [], confidence: 0, error: "unsupported" }
@@ -187,13 +187,14 @@ export async function listenCloud(lang: Lang, keepGoing: () => boolean, keyterms
       hooks.onState("thinking")
       try {
         const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" })
-        const q = new URLSearchParams({ lang, keyterms: JSON.stringify(keyterms.slice(0, 50)) })
+        const q = new URLSearchParams({ lang })
         const r = await fetch(`${API}/stt?${q}`, { method: "POST", headers: { "content-type": blob.type || "audio/webm" }, body: blob })
         hooks.onState("idle")
         if (!r.ok) return resolve({ alts: [], confidence: 0, error: "network" })
         const j = await r.json()
-        const t = String(j.transcript || "").trim()
-        resolve(t ? { alts: [t], confidence: 0.9 } : { alts: [], confidence: 0, error: "no-speech" })
+        // her words as words first (Samjha's grammar reads them), Sarvam's digits as the backup
+        const alts = (Array.isArray(j.alternatives) ? j.alternatives : [j.transcript]).map((t: unknown) => String(t || "").trim()).filter(Boolean)
+        resolve(alts.length ? { alts, confidence: 0.9 } : { alts: [], confidence: 0, error: "no-speech" })
       } catch {
         hooks.onState("idle")
         resolve({ alts: [], confidence: 0, error: "network" })

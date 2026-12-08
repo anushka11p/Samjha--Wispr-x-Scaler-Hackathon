@@ -15,7 +15,9 @@ import { cloudReady, listenCloud, markCloudFailed, prefetchCloud, speakCloud, st
 
 /** Which voice Samjha uses: Sarvam's natural voice (when the server has a key) or the phone's own. */
 export type VoicePrefs = { engine: "natural" | "phone"; speaker: string }
-let prefs: VoicePrefs = { engine: "natural", speaker: "neha" }
+/** Priya: the clearest numbers in Hindi, Marathi and Tamil in our test (Neha dropped ₹29,400). */
+export const DEFAULT_SPEAKER = "priya"
+let prefs: VoicePrefs = { engine: "natural", speaker: DEFAULT_SPEAKER }
 export function setVoicePrefs(p: Partial<VoicePrefs>) {
   prefs = { ...prefs, ...p }
 }
@@ -152,7 +154,7 @@ export async function say(text: string, lang: Lang): Promise<boolean> {
   }
   set({ speaking: true })
   const parts = splitSentences(text)
-  const pace = 0.95 * rateMul
+  const pace = 0.9 * rateMul // a touch slower than normal speech: these are numbers she has to remember
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i]
     if (my !== gen) return false
@@ -235,19 +237,19 @@ let pulse = 0
  * `keepGoing` is asked whenever the browser ends a segment on its own (Chrome does that at every pause):
  * while it returns true (finger still on the button) a fresh segment starts and the words are joined.
  */
-export type ListenOpts = { keyterms?: string[]; prefer?: "cloud" | "browser" }
+export type ListenOpts = { prefer?: "cloud" | "browser" }
 
 export function listen(lang: Lang, keepGoing: () => boolean = () => false, opts: ListenOpts = {}): Promise<Heard> {
   const browserOk = SRClass !== null && detectIssue({ hasSR: true, secure: typeof window === "undefined" || window.isSecureContext, brave: typeof navigator !== "undefined" && "brave" in navigator }) === null && !serviceIssue
-  if (usingNaturalVoice() && !(opts.prefer === "browser" && browserOk)) return listenNatural(lang, keepGoing, opts.keyterms ?? [])
+  if (usingNaturalVoice() && !(opts.prefer === "browser" && browserOk)) return listenNatural(lang, keepGoing)
   return listenBrowser(lang, keepGoing)
 }
 
-async function listenNatural(lang: Lang, keepGoing: () => boolean, keyterms: string[]): Promise<Heard> {
+async function listenNatural(lang: Lang, keepGoing: () => boolean): Promise<Heard> {
   active?.abort()
   ++session
   set({ listening: true, thinking: false, interim: "" })
-  const heard = await listenCloud(lang, keepGoing, keyterms, {
+  const heard = await listenCloud(lang, keepGoing, {
     onLevel: (level) => set({ level }),
     onState: (st) => set({ listening: st === "listening", thinking: st === "thinking" }),
     setActive: (a) => {

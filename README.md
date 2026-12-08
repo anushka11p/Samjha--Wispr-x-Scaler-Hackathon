@@ -12,7 +12,12 @@ RBI mandates that the KFS be provided in a language understood by the borrower. 
 > **Try it:** `docker compose up`, then open **http://localhost:8080** in **Chrome** and allow the microphone. The officer screen takes any loan: type its numbers or hold the mic and read it out (*“तीस हज़ार का लोन, छह सौ फीस, बारह महीने…”*). Then answer the way people actually talk: *“ढाई सौ”*, *“two fifty”*, *“दोनशे पन्नास”*, *“இருநூற்று ஐம்பது”* all become ₹250.
 
 ### New for the finale
-- **A natural Indian voice.** Samjha speaks with Sarvam AI's Bulbul voices (Neha by default, five more to choose from) and understands her answers with Sarvam's Saaras speech recognition, hinted with her own loan's amounts. The key stays on Samjha's own server; every sentence is cached, so explaining the same loan again costs nothing. No key? It says "key not set" and uses the phone's voice and Chrome's recogniser, so it always starts.
+- **A natural Indian voice.** Samjha speaks with Sarvam AI's Bulbul voices (Priya by default, five more to choose from) and understands her answers with Sarvam's Saaras speech recognition. The key stays on Samjha's own server; every sentence is cached, so explaining the same loan again costs nothing. No key? It says "key not set" and uses the phone's voice and Chrome's recogniser, so it always starts.
+- **Tested on 72 spoken answers, not assumed.** Four Sarvam voices said 18 borrower answers in Hindi, Marathi, Tamil and English, and each went through the app's real hearing path. Three findings changed the code:
+  - Sarvam is never given "hints" from her loan. Those hints would be the right answers, and in the test they made the model hear other loan figures in what she said.
+  - Her words are written down as words ("अडीच हजार"), and Samjha's own number grammar reads them; Sarvam's digit conversion is only a backup. Sarvam's own digits turned Marathi "अडीच हजार" (2,500) into 25,000.
+  - The grammar learned what the recogniser actually writes: Tamil joined numbers (ஐம்பதாயிரம், நாற்பத்தேழாயிரத்து), spoken forms (ரெண்டு, எழுநூற்றி), Marathi spellings (अडिशे), and "साढ़े 47,000".
+  Result: 67 of 72 answers read right (was 59). The other 5 come back as no number (she's asked again) or a wrong one (she's asked "did you say…?"), so a mishearing is never marked against her. Priya became the default voice because her numbers came through clearest in all three Indian languages.
 - **Records signed by the lender.** Every finished session is stored on the server and signed with the lender's secret (HMAC-SHA256). Her QR copy checks that signature: "stamped and signed by Dhara Gramin Finance". Offline sessions wait on the phone and are sent when it's back online.
 - **A lender dashboard** (`/#/lender`): which fees borrowers understand least, first-try success per fact, an officer leaderboard, a coaching check that flags instant, perfect answers, a dispute shield (type a loan ID, see exactly what she said back) and CSV export. It opens with 36 sample sessions, clearly marked, that can be deleted in one click.
 - **Rewards that don't break RBI rules.** She gets a "समझदार" badge and a ₹20 mobile recharge from the lender's customer-education budget, never linked to borrowing more. The officer gets a score for borrowers who truly understood, recognition on the leaderboard, and the dispute shield when a complaint comes.
@@ -128,7 +133,7 @@ npm run dev
 npm test
 ```
 
-114 tests cover "Ask Samjha" in four languages, the server's record check matching the app's, the dashboard's coaching flag,  and the number grammar (round-tripping 0–99 and loan amounts in Hindi and Marathi, colloquial forms, Tamil fused numbers, English), the intents, browser voice support, officer dictation in Hindi, Marathi and English (words and the digits Chrome writes), the APR and loan checks, questions built from a custom loan, and the record's QR round trip and tamper check.
+133 tests cover "Ask Samjha" in four languages, what Sarvam's recogniser actually writes (from the 72-answer voice test), the server's record check matching the app's, the dashboard's coaching flag, and the number grammar (round-tripping 0–99 and loan amounts in Hindi and Marathi, colloquial forms, Tamil fused numbers, English), the intents, browser voice support, officer dictation in Hindi, Marathi and English (words and the digits Chrome writes), the APR and loan checks, questions built from a custom loan, and the record's QR round trip and tamper check.
 
 ```bash
 npm run build
@@ -138,6 +143,7 @@ npm run build
 - With a Sarvam key, her voice goes to Sarvam AI (an Indian provider) to become text, and works in any browser with a microphone. Without a key it falls back to Chrome's recogniser, which sends audio to Google, and Brave blocks it; there the app switches to pictures and typing.
 - Records are signed with one lender secret on Samjha's server. A real deployment would keep that key in the lender's own key vault and sign per branch.
 - The ₹20 recharge is shown as a code; paying it out needs a recharge partner, which the prototype doesn't have.
+- The voice test used Sarvam's own voices as the speakers: clean audio, no village noise, no real borrowers. Each answer is sent to Sarvam twice (words and digits), which doubles a small cost: Sarvam lists speech-to-text at ₹0.49 a minute, and a whole session is under a minute of her talking.
 - Voice quality depends on the device's installed voices. With no Marathi voice installed, Samjha reads Marathi with a Hindi voice (same script).
 - Officer dictation is tuned for Hindi, Marathi and English.
 - Demo data only: a sample lender and borrower, not a real loan. The demo is a fixed-rate small business loan, because RBI rules bar prepayment penalties on microfinance and floating-rate loans to individuals, and the demo shows an early-payoff charge.

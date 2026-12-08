@@ -95,6 +95,27 @@ const TA_FUSED: Array<[number, number, string]> = [
   [29, 1000, "இருபத்தொன்பதாயிரம்|இருபத்தொன்பதாயிரத்து"], [30, 1000, "முப்பதாயிரம்|முப்பதாயிரத்து"],
 ]
 
+/**
+  Tamil also joins whole number words into one: the final "ு" of the first gives way to the
+  vowel of the next. ஐம்பது + ஆயிரம் = ஐம்பதாயிரம், நாற்பத்து + ஏழு = நாற்பத்தேழு,
+  இருநூற்று + ஐம்பது = இருநூற்றைம்பது. Rather than list every pair, we undo the join.
+*/
+const TA_VOWEL: Record<string, string> = {
+  "ா": "ஆ", "ி": "இ", "ீ": "ஈ", "ு": "உ", "ூ": "ஊ",
+  "ெ": "எ", "ே": "ஏ", "ை": "ஐ", "ொ": "ஒ", "ோ": "ஓ",
+}
+const TA_U = "ு" // ு
+const TA_I = "ி" // ி
+/** Number words that end in ு, without it: இருபத்து → இருபத்த. Longest first. */
+const TA_JOINERS = [
+  ...TA_UNITS.flatMap(([value, s]) => s.split("|").map((word) => ({ word, value }))),
+  ...TA_FUSED.flatMap(([n, m, s]) => s.split("|").map((word) => ({ word, value: n * m }))),
+]
+  .map(({ word, value }) => ({ word: word.normalize("NFC"), value }))
+  .filter(({ word }) => word.endsWith(TA_U) && word.length >= 3)
+  .map(({ word, value }) => ({ base: word.slice(0, -1), word, value }))
+  .sort((a, b) => b.base.length - a.base.length)
+
 const CURRENCY = [
   "₹", "rs", "inr", "rupee", "rupees", "rupaye", "rupaiya", "rupay", "rupiya", "रुपये", "रुपए", "रुपया", "रुपय",
   "रूपये", "रूपए", "रुपैया", "रुपयांचा", "रुपयांची", "रुपयांना", "रु", "ரூபாய்", "ரூ",
@@ -143,7 +164,8 @@ function hinglish(lex: Lexicon) {
 function marathi(lex: Lexicon) {
   MR_WORDS.forEach((s, i) => addAll(lex, s, [{ t: "num", v: i }]))
   addAll(lex, "दीड", [{ t: "num", v: 1.5 }])
-  addAll(lex, "अडीच", [{ t: "num", v: 2.5 }])
+  addAll(lex, "अडीच|अडिच", [{ t: "num", v: 2.5 }])
+  addAll(lex, "अडीशे|अडिशे", [{ t: "num", v: 2.5 }, { t: "mul", v: 100 }]) // how the recogniser spells अडीचशे
   addAll(lex, "सव्वा", [{ t: "frac", k: "sawa" }])
   addAll(lex, "साडे|साडेतीन", [{ t: "frac", k: "saadhe" }])
   addAll(lex, "पावणे", [{ t: "frac", k: "paune" }])
@@ -212,6 +234,24 @@ function expand(tok: string, lex: Lexicon, depth = 0): Item[] {
       if (rest.length && rest[0].t === "num") return [{ t: "frac", k }, ...rest]
     }
   }
+  // Tamil joined words: ஐம்பதாயிரம், நாற்பத்தேழு, இருநூற்றைம்பது, and the spoken எழுநூற்றி
+  for (const j of TA_JOINERS) {
+    if (!tok.startsWith(j.base) || tok.length <= j.base.length) continue
+    const head = lex.get(j.word)
+    if (!head) continue
+    const sign = tok[j.base.length]
+    const tail = tok.slice(j.base.length + 1)
+    const connective = sign === TA_U || sign === TA_I
+    if (connective && !tail) {
+      if (j.value >= 20) return head // இருபத்தி, எழுநூற்றி: the joining form said on its own
+      continue
+    }
+    const tries = connective ? [tail, TA_VOWEL[sign] + tail] : TA_VOWEL[sign] ? [TA_VOWEL[sign] + tail] : []
+    for (const t of tries) {
+      const rest = expand(t, lex, depth + 1)
+      if (rest.length && rest.every((x) => x.t === "num" || x.t === "mul")) return [...head, ...rest]
+    }
+  }
   return [{ t: "break" }]
 }
 
@@ -220,7 +260,9 @@ function expand(tok: string, lex: Lexicon, depth = 0): Item[] {
 export type FoundNumber = { value: number; currency: boolean; index: number }
 
 function applyFrac(k: "sawa" | "saadhe" | "paune", v: number) {
-  return k === "sawa" ? v + 0.25 : k === "saadhe" ? v + 0.5 : v - 0.25
+  // a recogniser that writes digits leaves "साढ़े 47,000": the half belongs to the thousand
+  const unit = v >= 100 ? ([1e7, 1e5, 1000, 100].find((u) => v % u === 0) ?? 1) : 1
+  return k === "sawa" ? v + 0.25 * unit : k === "saadhe" ? v + 0.5 * unit : v - 0.25 * unit
 }
 
 /** Every number spoken in the text, in order, with whether a currency word was attached. */

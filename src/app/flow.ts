@@ -21,11 +21,11 @@ import { useSyncExternalStore } from "react"
 import { DEMO_LOAN, FACTS, firstNameOf, loanProblems, terms, type FactId, type Loan, type Terms } from "@/lib/kfs"
 import { LANGS, PACKS, herName } from "@/lib/i18n"
 import { makeQuestion, isCorrect, type Question } from "@/lib/questions"
-import { hindiWords, marathiWords, pickFromAlternatives, type Lang } from "@/lib/numbers"
+import { pickFromAlternatives, type Lang } from "@/lib/numbers"
 import { command, saysDontKnow, yesNo } from "@/lib/intent"
 import { applyDictated, bestDictation, type Field } from "@/lib/dictation"
 import { buildRecord, canonical, sha256, type Attempt, type Consent, type FactRecord, type SealedRecord, type Via } from "@/lib/record"
-import { abortListening, canListen, hush, listen, mic, say, setVoicePrefs, setVoiceRate, stopListening, usingNaturalVoice, voiceIssue, voiceStore, type Heard } from "@/voice/speech"
+import { abortListening, canListen, DEFAULT_SPEAKER, hush, listen, mic, say, setVoicePrefs, setVoiceRate, stopListening, usingNaturalVoice, voiceIssue, voiceStore, type Heard } from "@/voice/speech"
 import { checkCloud } from "@/voice/cloud"
 import { answerFor, matchIntent, EXTRA, type Intent } from "@/lib/ask"
 import { flushOutbox, sendSession, type SessionPayload } from "@/lib/sync"
@@ -96,7 +96,8 @@ export type FlowState = {
 const FAST = 1.18
 const SAVE_KEY = "samjha.officer.v2"
 
-type Saved = { loan: Loan; officerLang: Lang; handsFree: boolean; fastVoice: boolean; lang: Lang; voiceEngine: "natural" | "phone"; speaker: string }
+// "voice" is the officer's pick; the older "speaker" field only ever held the old default, so it is ignored
+type Saved = { loan: Loan; officerLang: Lang; handsFree: boolean; fastVoice: boolean; lang: Lang; voiceEngine: "natural" | "phone"; voice: string }
 
 function loadSaved(): Partial<Saved> {
   try {
@@ -110,7 +111,7 @@ function loadSaved(): Partial<Saved> {
     if (typeof o.handsFree === "boolean") out.handsFree = o.handsFree
     if (typeof o.fastVoice === "boolean") out.fastVoice = o.fastVoice
     if (o.voiceEngine === "natural" || o.voiceEngine === "phone") out.voiceEngine = o.voiceEngine
-    if (typeof o.speaker === "string") out.speaker = o.speaker
+    if (typeof o.voice === "string") out.voice = o.voice
     return out
   } catch {
     return {}
@@ -151,7 +152,7 @@ function initial(): FlowState {
   const saved = typeof localStorage === "undefined" ? {} : loadSaved()
   const loan = saved.loan ?? DEMO_LOAN
   if (saved.fastVoice) setVoiceRate(FAST)
-  setVoicePrefs({ engine: saved.voiceEngine ?? "natural", speaker: saved.speaker ?? "neha" })
+  setVoicePrefs({ engine: saved.voiceEngine ?? "natural", speaker: saved.voice ?? DEFAULT_SPEAKER })
   return {
     ...session(),
     lang: saved.lang ?? "hi",
@@ -161,7 +162,7 @@ function initial(): FlowState {
     handsFree: saved.handsFree ?? true,
     fastVoice: saved.fastVoice ?? false,
     voiceEngine: saved.voiceEngine ?? "natural",
-    speaker: saved.speaker ?? "neha",
+    speaker: saved.voice ?? DEFAULT_SPEAKER,
     dictation: null,
     recordAudio: !isAndroid(),
     micDenied: false,
@@ -241,19 +242,11 @@ class Flow {
     const list = this.fx[q.fact].ask({ n: q.n, month: q.month })
     return list[q.variant % list.length]
   }
-  /** Every amount from her loan, in the words she'd say them, to help the recogniser hear numbers. */
-  private keyterms(): string[] {
-    const t = this.s.t
-    const nums = [t.inHand, t.emi, t.total, t.lateFee, t.lateFee * 2, t.lateFee * 3, t.amount, t.processingFee, t.cost]
-    const lang = this.s.lang
-    const words = (n: number) => (lang === "hi" ? hindiWords(n) : lang === "mr" ? marathiWords(n) : String(Math.round(n)))
-    return [...new Set(nums.filter((n) => Number.isFinite(n) && n > 0).map(words))]
-  }
 
   private save() {
     try {
       const { loan, officerLang, handsFree, fastVoice, lang, voiceEngine, speaker } = this.s
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ loan, officerLang, handsFree, fastVoice, lang, voiceEngine, speaker }))
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ loan, officerLang, handsFree, fastVoice, lang, voiceEngine, voice: speaker }))
     } catch {
       /* private mode */
     }
@@ -703,8 +696,9 @@ class Flow {
       }, quiet)
     }
     // while a finger is down, keep listening through pauses. The officer's dictation prefers the
-    // browser's recogniser (it shows words live); her answers prefer Sarvam, hinted with her loan's amounts
-    const heard = await listen(lang, () => this.pointerHeld, officer ? { prefer: "browser" } : { keyterms: this.keyterms() })
+    // browser's recogniser (it shows words live); her answers prefer Sarvam. Sarvam is never hinted
+    // with her loan's numbers: those are the answers she is supposed to give.
+    const heard = await listen(lang, () => this.pointerHeld, officer ? { prefer: "browser" } : {})
     clearTimeout(this.tapTimer)
     clearTimeout(this.autoTimer)
     const wasAuto = this.autoMode

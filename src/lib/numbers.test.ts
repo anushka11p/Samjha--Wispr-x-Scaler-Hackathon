@@ -95,6 +95,40 @@ describe("Tamil", () => {
   for (const [text, n] of cases) it(`"${text}" → ${n}`, () => expect(pickAnswer(text, "ta")).toBe(n))
 })
 
+// Exactly what Sarvam's speech model wrote down in the finale voice test (4 voices x 18 answers),
+// where our grammar failed to read a transcript that was actually right.
+describe("what the natural-voice recogniser writes", () => {
+  const cases: Array<[string, "hi" | "mr" | "ta", number]> = [
+    // Tamil fuses the number into "thousand": ஐம்பது + ஆயிரம் = ஐம்பதாயிரம்
+    ["ஐம்பதாயிரம்", "ta", 50000],
+    ["ரெண்டாயிரத்து ஐநூறு ரூபாய்", "ta", 2500],
+    ["நாற்பத்தேழாயிரத்து ஐநூறு", "ta", 47500],
+    ["அறுபதாயிரம் ரூபாய்", "ta", 60000],
+    ["பன்னிரண்டாயிரத்து ஐநூறு", "ta", 12500],
+    ["இருபத்தைந்தாயிரம்", "ta", 25000],
+    // tens fused with units, and the spoken -றி / -த்தி connectives
+    ["இருபத்தைந்து", "ta", 25],
+    ["நாற்பத்தேழு", "ta", 47],
+    ["இருபத்திமூணு", "ta", 23],
+    ["எழுநூற்றி ஐம்பது ரூபாய்", "ta", 750],
+    ["இருநூற்றைம்பது", "ta", 250],
+    // Marathi spellings of अडीच (2½) the recogniser uses
+    ["अडिशे", "mr", 250],
+    ["अडीशे.", "mr", 250],
+    ["अडिच हजार", "mr", 2500],
+    // "साढ़े" left as a word in front of a number already written in digits
+    ["साढ़े 47,000 हाथ में आएंगे।", "hi", 47500],
+    ["सवा 2,000", "hi", 2250],
+    ["पौने 3,000", "hi", 2750],
+    ["साढ़े 2 हज़ार", "hi", 2500],
+  ]
+  for (const [text, lang, n] of cases) it(`${lang} "${text}" → ${n}`, () => expect(pickAnswer(text, lang)).toBe(n))
+
+  it("does not invent numbers from ordinary Tamil words", () => {
+    for (const w of ["பத்திரம்", "ஆறுதல்", "ஆறாக", "நூற்றாண்டு"]) expect(pickAnswer(w, "ta")).toBeNull()
+  })
+})
+
 describe("several numbers in one sentence", () => {
   it("keeps them apart", () => {
     expect(extractNumbers("2 किश्त के 500 रुपये", "hi").map((n) => n.value)).toEqual([2, 500])

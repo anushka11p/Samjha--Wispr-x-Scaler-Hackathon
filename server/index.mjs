@@ -27,7 +27,7 @@ const KEY = (process.env.SARVAM_API_KEY || "").trim()
 const SARVAM = "https://api.sarvam.ai"
 const TTS_MODEL = process.env.SARVAM_TTS_MODEL || "bulbul:v3"
 const STT_MODEL = process.env.SARVAM_STT_MODEL || "saaras:v4"
-export const VOICES = ["neha", "priya", "kavya", "ritu", "simran", "shreya"]
+export const VOICES = ["priya", "kavya", "neha", "ritu", "simran", "shreya"] // first = default
 const LANG_CODE = { hi: "hi-IN", mr: "mr-IN", ta: "ta-IN", en: "en-IN" }
 
 fs.mkdirSync(path.join(DATA, "tts-cache"), { recursive: true })
@@ -87,10 +87,10 @@ async function readJson(req) {
 // ---------------------------------------------------------------- Sarvam: text-to-speech
 async function tts(req, res) {
   if (!KEY) return json(res, 503, { error: "key_not_set", message: "SARVAM_API_KEY is not set on the server" })
-  const { text = "", lang = "hi", speaker = "neha", pace = 0.95 } = await readJson(req)
+  const { text = "", lang = "hi", speaker = VOICES[0], pace = 0.9 } = await readJson(req)
   const clean = String(text).slice(0, 2400)
   if (!clean.trim()) return json(res, 400, { error: "empty" })
-  const voice = VOICES.includes(speaker) ? speaker : "neha"
+  const voice = VOICES.includes(speaker) ? speaker : VOICES[0]
   const p = Math.min(1.6, Math.max(0.6, Number(pace) || 0.95))
   const id = sha256(JSON.stringify([TTS_MODEL, voice, lang, p, clean]))
   const file = path.join(DATA, "tts-cache", id + ".mp3")
@@ -125,35 +125,48 @@ async function tts(req, res) {
 }
 
 // ---------------------------------------------------------------- Sarvam: speech-to-text
-async function stt(req, res, url) {
-  if (!KEY) return json(res, 503, { error: "key_not_set" })
-  const lang = url.searchParams.get("lang") || "hi"
-  let keyterms = []
-  try {
-    keyterms = JSON.parse(url.searchParams.get("keyterms") || "[]")
-      .filter((k) => typeof k === "string" && k.trim())
-      .map((k) => k.slice(0, 64))
-      .slice(0, 50)
-  } catch {
-    keyterms = []
-  }
-  const audio = await readBody(req)
-  if (audio.length < 1200) return json(res, 200, { transcript: "" })
-  const type = (req.headers["content-type"] || "audio/webm").split(";")[0]
-  const ext = type.includes("ogg") ? "ogg" : type.includes("mp4") ? "m4a" : type.includes("wav") ? "wav" : "webm"
+/*
+  Her answer is written down twice, at the same time:
+    - "verbatim": her words as words ("अडीच हजार"), which Samjha's own number grammar reads.
+    - "transcribe": Sarvam turns numbers into digits ("2500"), used only when the words hold no number.
+  Words come first because Sarvam's own digit conversion got Marathi "अडीच हजार" wrong (25,000)
+  in our test of 72 spoken answers. We never send "keyterms": those hints would be the loan's
+  own numbers, i.e. the right answers, and in that test they made the model hear other loan
+  figures in what she said. The recogniser must not be told what she is supposed to say.
+*/
+async function sarvamStt(audio, type, ext, lang, mode) {
   const form = new FormData()
   form.append("file", new Blob([audio], { type }), `answer.${ext}`)
   form.append("model", STT_MODEL)
   form.append("language_code", LANG_CODE[lang] || "unknown")
-  if (keyterms.length && STT_MODEL === "saaras:v4") form.append("keyterms", JSON.stringify(keyterms))
+  if (STT_MODEL === "saaras:v4") form.append("mode", mode)
   const r = await fetch(`${SARVAM}/speech-to-text`, { method: "POST", headers: { "api-subscription-key": KEY }, body: form })
   if (!r.ok) {
     const detail = await r.text()
-    console.error("[stt]", r.status, detail.slice(0, 300))
-    return json(res, r.status === 402 ? 402 : 502, { error: r.status === 402 ? "credits_exhausted" : "stt_failed", status: r.status })
+    console.error(`[stt ${mode}]`, r.status, detail.slice(0, 300))
+    return { ok: false, status: r.status }
   }
   const body = await r.json()
-  json(res, 200, { transcript: body.transcript || "", language: body.language_code || null })
+  return { ok: true, transcript: String(body.transcript || "").trim(), language: body.language_code || null }
+}
+
+async function stt(req, res, url) {
+  if (!KEY) return json(res, 503, { error: "key_not_set" })
+  const lang = url.searchParams.get("lang") || "hi"
+  const audio = await readBody(req)
+  if (audio.length < 1200) return json(res, 200, { transcript: "", alternatives: [] })
+  const type = (req.headers["content-type"] || "audio/webm").split(";")[0]
+  const ext = type.includes("ogg") ? "ogg" : type.includes("mp4") ? "m4a" : type.includes("wav") ? "wav" : "webm"
+  const [words, digits] = await Promise.all([
+    sarvamStt(audio, type, ext, lang, "verbatim"),
+    sarvamStt(audio, type, ext, lang, "transcribe"),
+  ])
+  if (!words.ok && !digits.ok) {
+    const credits = words.status === 402 || digits.status === 402
+    return json(res, credits ? 402 : 502, { error: credits ? "credits_exhausted" : "stt_failed", status: words.status })
+  }
+  const alternatives = [...new Set([words, digits].filter((x) => x.ok && x.transcript).map((x) => x.transcript))]
+  json(res, 200, { transcript: alternatives[0] || "", alternatives, language: words.language || digits.language || null })
 }
 
 // ---------------------------------------------------------------- sessions, signing, rewards
