@@ -43,10 +43,6 @@ type Honesty = {
   sessions: number
   trapAsked: number
   trapCaught: number
-  recheckAsked: number
-  recheckSame: number
-  ownAsked: number
-  ownCredited: number
   notSure: number
   officerAway: number
   afford: { told: number; ok: number; tight: number; over: number }
@@ -54,8 +50,7 @@ type Honesty = {
 }
 const FLAG_NAME: Record<string, string> = {
   "over-half-income": "Instalments over half of income",
-  "agreed-to-wrong": "Agreed to a wrong statement",
-  "answers-disagree": "Answers disagreed",
+  "agreed-to-wrong": "Said yes when the answer was no",
   "apr-mismatch": "Printed APR differs",
 }
 type Stats = {
@@ -335,14 +330,12 @@ export default function LenderPage() {
               <section className="card mt-4 rounded-2xl p-5">
                 <h2 className="text-[20px] font-semibold tracking-[-0.01em]">Is she following, or just saying yes?</h2>
                 <p className="mt-1 max-w-[72ch] text-[14px] leading-relaxed text-forest/70">
-                  A borrower who doesn't follow often agrees with everything. So each session also asks a wrong statement she should reject, asks every meaning check a second way, and asks her to explain one idea in her own words. None of these block a loan. They tell you where to look.
+                  A borrower who doesn't follow often agrees with everything. Sakhi catches that without asking her anything extra: one of her two yes-or-no questions always has "no" for its answer, and a wrong answer is asked again the same way, so agreeing can't get through. None of these block a loan. They tell you where to look.
                 </p>
-                <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   {(
                     [
-                      ["Caught the wrong statement", stats.honesty.trapCaught, `of ${stats.honesty.trapAsked} asked "nothing extra if late?" or similar`],
-                      ["Same answer when asked again", stats.honesty.recheckSame, `of ${stats.honesty.recheckAsked} meaning checks asked a second way`],
-                      ["Explained it in her own words", stats.honesty.ownCredited, `of ${stats.honesty.ownAsked} asked why less money reaches her hand`],
+                      ["Said no when the answer was no", stats.honesty.trapCaught, `of ${stats.honesty.trapAsked} asked "will you pay back only what you borrowed?" or similar`],
                       ["Officer stepped away", stats.honesty.officerAway, `of ${stats.honesty.sessions} sessions, so the answers were hers`],
                     ] as const
                   ).map(([title, v, d]) => (
@@ -365,7 +358,7 @@ export default function LenderPage() {
                   <div>
                     <div className="text-[14px] font-semibold text-forest/70">She said "I'm not sure"</div>
                     <p className="mt-1 text-[14.5px] leading-relaxed">
-                      <b>{stats.honesty.notSure}</b> times, and was explained again each time. Saying so is better than guessing, and Sakhi thanks her for it.
+                      <b>{stats.honesty.notSure}</b> times. Sakhi thanks her and tells it a simpler way; if she is still unsure, the officer explains it in person, so she never goes round in circles.
                       {stats.honesty.aprMismatch ? ` In ${stats.honesty.aprMismatch} sessions the APR printed on the paper didn't match the loan's own numbers.` : ""}
                     </p>
                   </div>

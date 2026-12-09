@@ -80,7 +80,8 @@ describe("questions from any loan", () => {
     const tq = makeQuestion("total", t, rnd)
     expect(tq.kind).toBe("yesno")
     expect(tq.expected).toBe(tq.variant === 0)
-    expect(makeQuestion("total", t, rnd, tq).expected).toBe(tq.variant !== 0)
+    // a retry keeps its right answer, so saying "yes" again can't pass the "no" question
+    expect(makeQuestion("total", t, rnd, tq).expected).toBe(tq.variant === 0)
     const late = makeQuestion("lateFee", t, rnd)
     expect(late.expected).toBe(400 * (late.n ?? 0))
   })
@@ -94,7 +95,7 @@ describe("questions from any loan", () => {
       }
     }
   })
-  it("early payoff: the window comes from the loan, and a wrong answer flips the side", () => {
+  it("early payoff: the window comes from the loan, and a retry stays on the same side", () => {
     const { before, after } = payoffMonths(t)
     expect(before).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
     expect(after[0]).toBe(10)
@@ -104,7 +105,8 @@ describe("questions from any loan", () => {
       expect(q.month).not.toBe(9)
       expect(q.expected).toBe((q.month ?? 0) < 9)
       const again = makeQuestion("earlyPayoff", t, rnd, q)
-      expect((again.month ?? 0) < 9).not.toBe((q.month ?? 0) < 9)
+      expect((again.month ?? 0) < 9).toBe((q.month ?? 0) < 9)
+      expect(again.expected).toBe(q.expected)
       expect(isCorrect(q, q.expected)).toBe(true)
     }
   })
@@ -117,7 +119,9 @@ describe("questions from any loan", () => {
       const fx = PACKS[lang].facts(t)
       expect(fx.monthly.explain).toContain("₹3,400")
       expect(fx.total.explain).toContain("₹61,200")
-      expect(fx.earlyPayoff.explain).toContain("3%")
+      // a percentage said as money: ₹3 on every ₹100 still owed
+      expect(fx.earlyPayoff.explain).toContain("₹3 ")
+      expect(fx.earlyPayoff.explain).toContain("₹100")
       expect(fx.earlyPayoff.explain).toContain("9")
       expect(fx.inHand.explain).not.toContain("₹0")
     }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { affordability, aprGap, ownFact, ownWords, pickTrap, trapFacts } from "./checks"
+import { affordability, aprGap } from "./checks"
 import { CHECK_LINES, SKIP_WORDS } from "./checks-lines"
 import { DEMO_LOAN, terms } from "./kfs"
 import { LANGS } from "./i18n"
-import { makeOwn, makeQuestion, makeRecheck, makeTrap } from "./questions"
+import { makeQuestion, meaningKeys, payoffMonths } from "./questions"
 import { gradeQuestion } from "./grade"
 import { cleanChecks, flagsOf, normalizeSession, stats } from "../../server/index.mjs"
 import { sampleSessions } from "../../server/samples.mjs"
@@ -39,61 +39,46 @@ describe("printed APR against the loan's own numbers", () => {
   })
 })
 
-describe("the wrong statement", () => {
-  it("is always answered no, and agreeing is graded incorrect", () => {
-    for (const f of trapFacts(t)) {
-      const q = makeTrap(f)
-      expect(q.expected).toBe(false)
-      expect(gradeQuestion(q, true, t)).toBe("incorrect")
-      expect(gradeQuestion(q, false, t)).toBe("exact")
+describe("agreeing with everything is caught inside the five questions", () => {
+  it("one yes-or-no question has 'yes' for its answer and the other 'no', whichever way the coin falls", () => {
+    for (const r of [0.1, 0.9]) {
+      const k = meaningKeys(t, () => r)
+      expect([k.total, k.earlyPayoff].sort()).toEqual([false, true])
+      expect(makeQuestion("total", t, () => r, undefined, k.total).expected).toBe(k.total)
+      expect(makeQuestion("earlyPayoff", t, () => r, undefined, k.earlyPayoff).expected).toBe(k.earlyPayoff)
     }
   })
-  it("never claims the full amount reaches her hand when there is no fee", () => {
-    const noFee = terms({ ...DEMO_LOAN, processingFee: 0 })
-    expect(trapFacts(noFee)).not.toContain("inHand")
-    for (let i = 0; i < 20; i++) expect(pickTrap(noFee)).not.toBe("inHand")
+  it("with no early-payoff charge, that answer is always 'no', so the total is the 'yes'", () => {
+    const free = terms({ ...DEMO_LOAN, foreclosure: { pct: 0, withinMonths: 0 } })
+    for (const r of [0.1, 0.9]) expect(meaningKeys(free, () => r)).toEqual({ total: true, earlyPayoff: false })
   })
-})
-
-describe("asked again another way", () => {
-  it("flips the meaning question, so a guess has to be right twice", () => {
-    const first = makeQuestion("total", t, () => 0)
-    const again = makeRecheck(first, t, "meaning")
-    expect(again.role).toBe("recheck")
-    expect(again.variant).not.toBe(first.variant)
-    expect(again.expected).toBe(!first.expected)
+  it("a loan that costs nothing extra still gets one 'yes' and one 'no'", () => {
+    const zero = terms({ ...DEMO_LOAN, processingFee: 0, emi: 2500, foreclosure: { pct: 0, withinMonths: 0 } })
+    const k = meaningKeys(zero)
+    const q = makeQuestion("total", zero, Math.random, undefined, k.total)
+    expect(q.expected).toBe(true) // "only ₹30,000?" is right here
+    expect(makeQuestion("earlyPayoff", zero, Math.random, undefined, k.earlyPayoff).expected).toBe(false)
   })
-  it("asks early payoff about the other side of the window", () => {
-    const first = makeQuestion("earlyPayoff", t, () => 0)
-    const again = makeRecheck(first, t, "meaning")
-    expect(again.expected).toBe(!first.expected)
+  it("a retry keeps the right answer, so a second 'yes' to the 'no' question is still wrong", () => {
+    for (let i = 0; i < 30; i++) {
+      for (const f of ["total", "earlyPayoff"] as const) {
+        const first = makeQuestion(f, t, Math.random, undefined, false)
+        const again = makeQuestion(f, t, Math.random, first)
+        expect(again.expected).toBe(false)
+        expect(gradeQuestion(again, true, t)).toBe("incorrect")
+      }
+    }
   })
-})
-
-describe("her own words", () => {
-  const own = (lang: Parameters<typeof ownWords>[1], text: string, fact = ownFact(t)) => ownWords(fact, lang, [text], t).credited
-  it("asks why less reaches her hand when there is a fee, otherwise about paying late", () => {
-    expect(ownFact(t)).toBe("inHand")
-    expect(ownFact(terms({ ...DEMO_LOAN, processingFee: 0 }))).toBe("lateFee")
-    expect(makeOwn("inHand").kind).toBe("words")
+  it("an early-payoff retry asks about another month on the same side of the line", () => {
+    const { after } = payoffMonths(t)
+    const first = makeQuestion("earlyPayoff", t, () => 0, undefined, false)
+    const again = makeQuestion("earlyPayoff", t, () => 0, first)
+    expect(after).toContain(again.month)
+    expect(again.month).not.toBe(first.month)
   })
-  it("credits the idea in her words, in several languages", () => {
-    expect(own("hi", "लोन बनाने की फीस कट जाती है")).toBe(true)
-    expect(own("hi", "छह सौ रुपये काट लेते हैं")).toBe(true)
-    expect(own("ta", "ப்ராசஸிங் கட்டணம் பிடிச்சுக்குவாங்க")).toBe(true)
-    expect(own("kn", "ಶುಲ್ಕ ಕಡಿತ ಆಗುತ್ತೆ")).toBe(true)
-    expect(own("en", "they keep a fee")).toBe(true)
-  })
-  it("credits the amount itself", () => {
-    expect(own("hi", "छह सौ")).toBe(true)
-    expect(own("hi", "दो सौ पचास रुपये ज़्यादा", "lateFee")).toBe(true)
-  })
-  it("does not credit a denial, a wrong idea or a guess (trap answers)", () => {
-    expect(own("hi", "कोई जुर्माना नहीं लगता", "lateFee")).toBe(false)
-    expect(own("hi", "पता नहीं")).toBe(false)
-    expect(own("hi", "बैंक वाले अच्छे हैं")).toBe(false)
-    expect(own("en", "nothing extra", "lateFee")).toBe(false)
-    expect(own("hi", "पाँच सौ")).toBe(false)
+  it("a number question still changes its words on a retry", () => {
+    const first = makeQuestion("monthly", t, () => 0)
+    expect(makeQuestion("monthly", t, () => 0, first).variant).not.toBe(first.variant)
   })
 })
 
@@ -104,8 +89,7 @@ describe("lines in every language", () => {
       expect(L.incomeAsk.length).toBeGreaterThan(20)
       expect(L.perDay(2860, 95)).toMatch(/95/)
       expect(L.left(9140)).toMatch(/9,140/)
-      expect(L.trap.monthly(2860)).toMatch(/2,860/)
-      expect(L.aprGap("24", "26.6")).toMatch(/26\.6/)
+      expect(L.notSure.length).toBeGreaterThan(10)
       expect(Object.values(L.ui).every((v) => v.length > 0)).toBe(true)
     }
   })
@@ -117,19 +101,20 @@ describe("lines in every language", () => {
 describe("the lender's server", () => {
   const base = { id: "s1", loanId: "L1", outcome: "sealed", facts: [] }
   it("keeps the share and level, never an income", () => {
-    const c = cleanChecks({ afford: { level: "over", share: 0.61, income: 8000, otherLoans: true }, trap: { fact: "lateFee", agreed: true }, recheck: [{ fact: "total", reason: "meaning", same: false }], own: [], notSure: 2, aprGap: null, officerAway: true })
+    const c = cleanChecks({ afford: { level: "over", share: 0.61, income: 8000, otherLoans: true }, trap: { fact: "total", agreed: true }, notSure: 2, aprGap: null, officerAway: true })
     expect(JSON.stringify(c)).not.toMatch(/8000/)
     expect(c.afford).toEqual({ level: "over", share: 0.61, otherLoans: true })
   })
   it("drops unknown facts and junk", () => {
-    const c = cleanChecks({ afford: { level: "rich" }, trap: { fact: "x" }, recheck: [{ fact: "nope" }], own: "x" })
+    const c = cleanChecks({ afford: { level: "rich" }, trap: { fact: "x" }, recheck: [{ fact: "total" }], own: [{ fact: "inHand" }] })
     expect(c.afford.level).toBe("unknown")
     expect(c.trap).toBeNull()
-    expect(c.recheck).toEqual([])
-    expect(c.own).toEqual([])
+    // fields an older app sent are not kept
+    expect(Object.keys(c)).not.toContain("recheck")
+    expect(Object.keys(c)).not.toContain("own")
   })
-  it("flags a sealed session for review when she agreed to a wrong statement or can't afford it", () => {
-    const e = normalizeSession({ ...base, checks: { afford: { level: "over", share: 0.6 }, trap: { fact: "monthly", agreed: true }, recheck: [], own: [], notSure: 0 } })
+  it("flags a sealed session for review when she said yes where the answer was no, or can't afford it", () => {
+    const e = normalizeSession({ ...base, checks: { afford: { level: "over", share: 0.6 }, trap: { fact: "earlyPayoff", agreed: true }, notSure: 0 } })
     expect(flagsOf(e)).toEqual(["over-half-income", "agreed-to-wrong"])
     expect(e.needsReview).toBe(true)
   })

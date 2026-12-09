@@ -37,7 +37,7 @@ const P = (t: Terms) => t.foreclosure.pct
 const ANSWERS: Record<Lang, Answers> = {
   hi: {
     missPayment: (t) => `अगर कोई किश्त देर से दी, तो हर देर वाली किश्त पर ${r(t.lateFee)} extra लगेंगे। मुश्किल आए तो किश्त की तारीख से पहले ही अधिकारी जी को बताइए।`,
-    repayEarly: (t) => (P(t) > 0 ? `हाँ, आप जल्दी चुका सकती हैं। पहले ${W(t)} महीनों में चुकाया तो बचे पैसे पर ${P(t)}% charge लगेगा। उसके बाद कोई charge नहीं।` : "हाँ, आप जब चाहें पूरा लोन जल्दी चुका सकती हैं। इसके लिए कोई charge नहीं है।"),
+    repayEarly: (t) => (P(t) > 0 ? `हाँ, आप जल्दी चुका सकती हैं। पहले ${W(t)} महीनों में चुकाया तो बचे हुए हर ${r(t.charge.per)} पर ${r(t.charge.amount)} charge लगेगा। उसके बाद कोई charge नहीं।` : "हाँ, आप जब चाहें पूरा लोन जल्दी चुका सकती हैं। इसके लिए कोई charge नहीं है।"),
     totalCost: (t) => `आप कुल ${r(t.total)} लौटाएँगी। हाथ में आए ${r(t.inHand)} से ${r(t.cost)} ज़्यादा। यही इस लोन का असली खर्च है।`,
     fee: (t) => (t.processingFee > 0 ? `${r(t.processingFee)} फीस लोन मिलते समय ही कट जाती है, इसलिए हाथ में ${r(t.inHand)} आते हैं। जो फीस आपके कागज़ में नहीं लिखी, वो कोई नहीं ले सकता।` : "इस लोन में कोई फीस नहीं कटती। जो फीस आपके कागज़ में नहीं लिखी, वो कोई नहीं ले सकता।"),
     complaint: (t) => `शिकायत के लिए ${t.lender} को ${t.grievance} पर फ़ोन कीजिए। यह नंबर आपकी कॉपी में भी लिखा है।`,
@@ -45,7 +45,7 @@ const ANSWERS: Record<Lang, Answers> = {
   },
   mr: {
     missPayment: (t) => `एखादा हप्ता उशिरा भरला, तर प्रत्येक उशिराच्या हप्त्यासाठी ${r(t.lateFee)} जास्त द्यावे लागतील. अडचण आली तर हप्त्याच्या तारखेआधीच अधिकाऱ्यांना सांगा.`,
-    repayEarly: (t) => (P(t) > 0 ? `हो, तुम्ही लवकर फेडू शकता. पहिल्या ${W(t)} महिन्यांत फेडले तर उरलेल्या रकमेवर ${P(t)}% शुल्क लागेल. त्यानंतर शुल्क नाही.` : "हो, तुम्ही हवे तेव्हा पूर्ण कर्ज लवकर फेडू शकता. त्यासाठी शुल्क नाही."),
+    repayEarly: (t) => (P(t) > 0 ? `हो, तुम्ही लवकर फेडू शकता. पहिल्या ${W(t)} महिन्यांत फेडले तर उरलेल्या प्रत्येक ${r(t.charge.per)} वर ${r(t.charge.amount)} शुल्क लागेल. त्यानंतर शुल्क नाही.` : "हो, तुम्ही हवे तेव्हा पूर्ण कर्ज लवकर फेडू शकता. त्यासाठी शुल्क नाही."),
     totalCost: (t) => `तुम्ही एकूण ${r(t.total)} परत कराल. हातात आलेल्या ${r(t.inHand)} पेक्षा ${r(t.cost)} जास्त. हाच या कर्जाचा खरा खर्च आहे.`,
     fee: (t) => (t.processingFee > 0 ? `${r(t.processingFee)} फी कर्ज मिळतानाच कापली जाते, म्हणून हातात ${r(t.inHand)} येतात. तुमच्या कागदात न लिहिलेली फी कोणीही घेऊ शकत नाही.` : "या कर्जात कोणतीही फी कापली जात नाही. तुमच्या कागदात न लिहिलेली फी कोणीही घेऊ शकत नाही."),
     complaint: (t) => `तक्रारीसाठी ${t.lender} ला ${t.grievance} वर फोन करा. हा नंबर तुमच्या प्रतीतही लिहिलेला आहे.`,
@@ -53,7 +53,7 @@ const ANSWERS: Record<Lang, Answers> = {
   },
   ta: {
     missPayment: (t) => `ஒரு தவணை தாமதமானா, ஒவ்வொரு தாமத தவணைக்கும் ${r(t.lateFee)} கூடுதலா கட்டணும். கஷ்டம் வந்தா தவணை தேதிக்கு முன்னாடியே அதிகாரிகிட்ட சொல்லுங்க.`,
-    repayEarly: (t) => (P(t) > 0 ? `ஆமா, முன்னாடியே அடைக்கலாம். முதல் ${W(t)} மாசத்துக்குள்ள அடைச்சா மீதி தொகையில ${P(t)}% கட்டணம். அதுக்கு அப்புறம் கட்டணம் இல்ல.` : "ஆமா, எப்போ வேணும்னாலும் முழு கடனையும் அடைக்கலாம். அதுக்கு கட்டணம் இல்ல."),
+    repayEarly: (t) => (P(t) > 0 ? `ஆமா, முன்னாடியே அடைக்கலாம். முதல் ${W(t)} மாசத்துக்குள்ள அடைச்சா மீதி தொகையில ஒவ்வொரு ${r(t.charge.per)}-க்கும் ${r(t.charge.amount)} கட்டணம். அதுக்கு அப்புறம் கட்டணம் இல்ல.` : "ஆமா, எப்போ வேணும்னாலும் முழு கடனையும் அடைக்கலாம். அதுக்கு கட்டணம் இல்ல."),
     totalCost: (t) => `மொத்தம் ${r(t.total)} திருப்பி கட்டுவீங்க. கையில கிடைச்ச ${r(t.inHand)} விட ${r(t.cost)} அதிகம். இதுதான் இந்த கடனோட உண்மையான செலவு.`,
     fee: (t) => (t.processingFee > 0 ? `${r(t.processingFee)} கட்டணம் கடன் கிடைக்கும்போதே பிடிக்கும், அதனால கையில ${r(t.inHand)} கிடைக்கும். உங்க காகிதத்துல எழுதாத கட்டணத்தை யாரும் வாங்க முடியாது.` : "இந்த கடன்ல எந்த கட்டணமும் பிடிக்காது. உங்க காகிதத்துல எழுதாத கட்டணத்தை யாரும் வாங்க முடியாது."),
     complaint: (t) => `புகாருக்கு ${t.lender}-க்கு ${t.grievance} நம்பருக்கு போன் பண்ணுங்க. இந்த நம்பர் உங்க நகல்லயும் இருக்கு.`,
@@ -61,7 +61,7 @@ const ANSWERS: Record<Lang, Answers> = {
   },
   kn: {
     missPayment: (t) => `ಒಂದು ಕಂತು ತಡವಾದರೆ, ಪ್ರತಿ ತಡವಾದ ಕಂತಿಗೆ ${r(t.lateFee)} ಹೆಚ್ಚು ಕಟ್ಟಬೇಕು. ತೊಂದರೆ ಆದರೆ ಕಂತಿನ ದಿನಾಂಕದ ಮೊದಲೇ ಅಧಿಕಾರಿಗೆ ಹೇಳಿ.`,
-    repayEarly: (t) => (P(t) > 0 ? `ಹೌದು, ಮೊದಲೇ ತೀರಿಸಬಹುದು. ಮೊದಲ ${W(t)} ತಿಂಗಳೊಳಗೆ ತೀರಿಸಿದರೆ ಉಳಿದ ಮೊತ್ತದ ಮೇಲೆ ${P(t)}% ಶುಲ್ಕ. ಆಮೇಲೆ ಶುಲ್ಕ ಇಲ್ಲ.` : "ಹೌದು, ಯಾವಾಗ ಬೇಕಾದರೂ ಪೂರ್ತಿ ಸಾಲ ತೀರಿಸಬಹುದು. ಅದಕ್ಕೆ ಶುಲ್ಕ ಇಲ್ಲ."),
+    repayEarly: (t) => (P(t) > 0 ? `ಹೌದು, ಮೊದಲೇ ತೀರಿಸಬಹುದು. ಮೊದಲ ${W(t)} ತಿಂಗಳೊಳಗೆ ತೀರಿಸಿದರೆ ಉಳಿದ ಮೊತ್ತದ ಪ್ರತಿ ${r(t.charge.per)}ಗೆ ${r(t.charge.amount)} ಶುಲ್ಕ. ಆಮೇಲೆ ಶುಲ್ಕ ಇಲ್ಲ.` : "ಹೌದು, ಯಾವಾಗ ಬೇಕಾದರೂ ಪೂರ್ತಿ ಸಾಲ ತೀರಿಸಬಹುದು. ಅದಕ್ಕೆ ಶುಲ್ಕ ಇಲ್ಲ."),
     totalCost: (t) => `ಒಟ್ಟು ${r(t.total)} ವಾಪಸ್ ಕಟ್ಟುತ್ತೀರಿ. ಕೈಗೆ ಸಿಕ್ಕಿದ ${r(t.inHand)} ಗಿಂತ ${r(t.cost)} ಹೆಚ್ಚು. ಇದೇ ಈ ಸಾಲದ ನಿಜವಾದ ಖರ್ಚು.`,
     fee: (t) => (t.processingFee > 0 ? `${r(t.processingFee)} ಶುಲ್ಕ ಸಾಲ ಸಿಗುವಾಗಲೇ ಕಡಿತವಾಗುತ್ತದೆ, ಹಾಗಾಗಿ ಕೈಗೆ ${r(t.inHand)} ಸಿಗುತ್ತದೆ. ನಿಮ್ಮ ಕಾಗದದಲ್ಲಿ ಬರೆಯದ ಶುಲ್ಕವನ್ನು ಯಾರೂ ತೆಗೆದುಕೊಳ್ಳುವಂತಿಲ್ಲ.` : "ಈ ಸಾಲದಲ್ಲಿ ಯಾವ ಶುಲ್ಕವೂ ಕಡಿತವಾಗುವುದಿಲ್ಲ. ನಿಮ್ಮ ಕಾಗದದಲ್ಲಿ ಬರೆಯದ ಶುಲ್ಕವನ್ನು ಯಾರೂ ತೆಗೆದುಕೊಳ್ಳುವಂತಿಲ್ಲ."),
     complaint: (t) => `ದೂರು ಕೊಡಲು ${t.lender} ಅವರಿಗೆ ${t.grievance} ನಂಬರಿಗೆ ಫೋನ್ ಮಾಡಿ. ಈ ನಂಬರ್ ನಿಮ್ಮ ಪ್ರತಿಯಲ್ಲೂ ಇದೆ.`,
@@ -69,7 +69,7 @@ const ANSWERS: Record<Lang, Answers> = {
   },
   en: {
     missPayment: (t) => `If an instalment is late, you pay ${r(t.lateFee)} extra for each late instalment. If you're having trouble, tell the officer before the due date.`,
-    repayEarly: (t) => (P(t) > 0 ? `Yes, you can repay early. In the first ${W(t)} months there's a ${P(t)}% charge on what's left. After that, no charge.` : "Yes, you can repay the whole loan early whenever you want. There's no charge for it."),
+    repayEarly: (t) => (P(t) > 0 ? `Yes, you can repay early. In the first ${W(t)} months there's a charge of ${r(t.charge.amount)} on every ${r(t.charge.per)} still left. After that, no charge.` : "Yes, you can repay the whole loan early whenever you want. There's no charge for it."),
     totalCost: (t) => `You pay back ${r(t.total)} in total. That's ${r(t.cost)} more than the ${r(t.inHand)} you receive. That's the real cost of this loan.`,
     fee: (t) => (t.processingFee > 0 ? `The ${r(t.processingFee)} fee is taken out when you get the loan, so ${r(t.inHand)} comes into your hand. Nobody can charge a fee that isn't written in your loan paper.` : "This loan has no fee taken out. Nobody can charge a fee that isn't written in your loan paper."),
     complaint: (t) => `To complain, call ${t.lender} on ${t.grievance}. The number is also in your copy.`,

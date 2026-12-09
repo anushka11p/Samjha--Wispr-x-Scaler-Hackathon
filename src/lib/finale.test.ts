@@ -31,7 +31,8 @@ describe("Ask Samjha: her question, in her words", () => {
     const t = terms({ ...DEMO_LOAN, lateFee: 400, foreclosure: { pct: 3, withinMonths: 9 } })
     for (const lang of ["hi", "mr", "ta", "en"] as const) {
       expect(answerFor("missPayment", lang, t)).toContain("₹400")
-      expect(answerFor("repayEarly", lang, t)).toContain("3%")
+      expect(answerFor("repayEarly", lang, t)).toMatch(/₹3\b|₹3 /)
+      expect(answerFor("repayEarly", lang, t)).toContain("₹100")
       expect(answerFor("totalCost", lang, t)).toContain("₹34,320")
       expect(answerFor("complaint", lang, t)).toContain(DEMO_LOAN.grievance)
     }

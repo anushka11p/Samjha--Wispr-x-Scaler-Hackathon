@@ -32,6 +32,8 @@ export type SakhiLines = {
   glance: string
   aprLabel: string
   aprMeaning: string
+  /** her copy: what the loan costs her, in rupees (total paid back minus what reached her hand) */
+  costLabel: string
   exact: string
   close: string
   officerWill: string
@@ -59,6 +61,7 @@ export const SAKHI: Record<Lang, SakhiLines> = {
     glance: "मेरा लोन एक नज़र में",
     aprLabel: "सालाना खर्च (APR)",
     aprMeaning: "फीस और ब्याज मिलाकर, एक साल में लोन कितना महँगा है",
+    costLabel: "लोन का खर्च",
     exact: "बिल्कुल सही",
     close: "करीब",
     officerWill: "अधिकारी समझाएँगे",
@@ -82,6 +85,7 @@ export const SAKHI: Record<Lang, SakhiLines> = {
     glance: "माझे कर्ज एका नजरेत",
     aprLabel: "वार्षिक खर्च (APR)",
     aprMeaning: "फी आणि व्याज मिळून, एका वर्षात कर्ज किती महाग आहे",
+    costLabel: "कर्जाचा खर्च",
     exact: "अगदी बरोबर",
     close: "जवळ",
     officerWill: "अधिकारी समजावतील",
@@ -105,6 +109,7 @@ export const SAKHI: Record<Lang, SakhiLines> = {
     glance: "என் கடன் ஒரே பார்வையில்",
     aprLabel: "வருட செலவு (APR)",
     aprMeaning: "கட்டணமும் வட்டியும் சேர்த்து, ஒரு வருஷத்துல கடன் எவ்வளவு செலவு",
+    costLabel: "கடனோட செலவு",
     exact: "சரியா",
     close: "கிட்ட",
     officerWill: "அதிகாரி விளக்குவாங்க",
@@ -128,6 +133,7 @@ export const SAKHI: Record<Lang, SakhiLines> = {
     glance: "ನನ್ನ ಸಾಲ ಒಂದೇ ನೋಟದಲ್ಲಿ",
     aprLabel: "ವಾರ್ಷಿಕ ಖರ್ಚು (APR)",
     aprMeaning: "ಶುಲ್ಕ ಮತ್ತು ಬಡ್ಡಿ ಸೇರಿ, ಒಂದು ವರ್ಷದಲ್ಲಿ ಸಾಲ ಎಷ್ಟು ದುಬಾರಿ",
+    costLabel: "ಸಾಲದ ಖರ್ಚು",
     exact: "ಸರಿಯಾಗಿದೆ",
     close: "ಹತ್ತಿರ",
     officerWill: "ಅಧಿಕಾರಿ ವಿವರಿಸುತ್ತಾರೆ",
@@ -151,6 +157,7 @@ export const SAKHI: Record<Lang, SakhiLines> = {
     glance: "এক নজরে আমার লোন",
     aprLabel: "বছরের খরচ (APR)",
     aprMeaning: "ফি আর সুদ মিলিয়ে, এক বছরে লোনটা কত দামি",
+    costLabel: "লোনের খরচ",
     exact: "একদম ঠিক",
     close: "কাছাকাছি",
     officerWill: "অফিসার বোঝাবেন",
@@ -174,6 +181,7 @@ export const SAKHI: Record<Lang, SakhiLines> = {
     glance: "ఒక చూపులో నా లోన్",
     aprLabel: "ఏడాది ఖర్చు (APR)",
     aprMeaning: "ఫీజు, వడ్డీ కలిపి, ఒక ఏడాదిలో లోన్ ఎంత ఖరీదు",
+    costLabel: "లోన్ ఖర్చు",
     exact: "సరిగ్గా",
     close: "దగ్గరగా",
     officerWill: "అధికారి వివరిస్తారు",
@@ -197,6 +205,7 @@ export const SAKHI: Record<Lang, SakhiLines> = {
     glance: "એક નજરે મારી લોન",
     aprLabel: "વાર્ષિક ખર્ચ (APR)",
     aprMeaning: "ફી અને વ્યાજ મળીને, એક વર્ષમાં લોન કેટલી મોંઘી છે",
+    costLabel: "લોનનો ખર્ચ",
     exact: "એકદમ સાચું",
     close: "નજીક",
     officerWill: "અધિકારી સમજાવશે",
@@ -220,6 +229,7 @@ export const SAKHI: Record<Lang, SakhiLines> = {
     glance: "ਇੱਕ ਨਜ਼ਰ ਵਿੱਚ ਮੇਰਾ ਲੋਨ",
     aprLabel: "ਸਾਲਾਨਾ ਖਰਚ (APR)",
     aprMeaning: "ਫੀਸ ਅਤੇ ਵਿਆਜ ਮਿਲਾ ਕੇ, ਇੱਕ ਸਾਲ ਵਿੱਚ ਲੋਨ ਕਿੰਨਾ ਮਹਿੰਗਾ ਹੈ",
+    costLabel: "ਲੋਨ ਦਾ ਖਰਚਾ",
     exact: "ਬਿਲਕੁਲ ਸਹੀ",
     close: "ਨੇੜੇ",
     officerWill: "ਅਧਿਕਾਰੀ ਸਮਝਾਉਣਗੇ",
@@ -243,6 +253,7 @@ export const SAKHI: Record<Lang, SakhiLines> = {
     glance: "ഒറ്റനോട്ടത്തിൽ എന്റെ ലോൺ",
     aprLabel: "വാർഷിക ചെലവ് (APR)",
     aprMeaning: "ഫീസും പലിശയും ചേർത്ത്, ഒരു വർഷം ലോണിന് എത്ര ചെലവ്",
+    costLabel: "ലോണിന്റെ ചെലവ്",
     exact: "കൃത്യം",
     close: "അടുത്ത്",
     officerWill: "ഓഫീസർ വിശദീകരിക്കും",
@@ -266,6 +277,7 @@ export const SAKHI: Record<Lang, SakhiLines> = {
     glance: "ଏକ ନଜରରେ ମୋ ଲୋନ",
     aprLabel: "ବାର୍ଷିକ ଖର୍ଚ୍ଚ (APR)",
     aprMeaning: "ଫି ଓ ସୁଧ ମିଶି, ଏକ ବର୍ଷରେ ଲୋନ କେତେ ମହଙ୍ଗା",
+    costLabel: "ଲୋନର ଖର୍ଚ୍ଚ",
     exact: "ଏକଦମ ଠିକ",
     close: "ପାଖାପାଖି",
     officerWill: "ଅଧିକାରୀ ବୁଝାଇବେ",
@@ -289,6 +301,7 @@ export const SAKHI: Record<Lang, SakhiLines> = {
     glance: "My loan at a glance",
     aprLabel: "Yearly cost (APR)",
     aprMeaning: "the fee and interest together, as the cost of the loan for one year",
+    costLabel: "Cost of the loan",
     exact: "Exact",
     close: "Close",
     officerWill: "Officer will explain",

@@ -7,13 +7,16 @@
     with her loan's numbers: those are the answers)
   If the server can't be reached (GitHub Pages) or the key is missing, cloudReady() is false and speech.ts
   uses the phone's voice and the browser's recogniser instead.
+  A dropped sentence is tried again after 15 s. "No credits left" (402) is not tried again: her next
+  answer would go to a service that can't write it down, and she'd be asked to say it again. It stays
+  off until the officer checks again, after topping up.
 */
 import { useSyncExternalStore } from "react"
 import type { Lang } from "@/lib/numbers"
 
-export type CloudState = { checked: boolean; server: boolean; voice: boolean; voices: string[]; failed: boolean }
+export type CloudState = { checked: boolean; server: boolean; voice: boolean; voices: string[]; failed: boolean; creditsOut: boolean }
 
-let state: CloudState = { checked: false, server: false, voice: false, voices: ["priya", "kavya", "neha", "ritu"], failed: false }
+let state: CloudState = { checked: false, server: false, voice: false, voices: ["priya", "kavya", "neha", "ritu"], failed: false, creditsOut: false }
 const subs = new Set<() => void>()
 const set = (p: Partial<CloudState>) => {
   state = { ...state, ...p }
@@ -55,7 +58,12 @@ export function setServer(address: string) {
     /* private mode: kept for this session only */
   }
   API = apiFor(a)
-  set({ checked: false, failed: false })
+  return recheckCloud()
+}
+
+/** The officer checks again (say, after topping up Sarvam's credits): forget earlier failures. */
+export function recheckCloud() {
+  set({ checked: false, failed: false, creditsOut: false })
   return checkCloud()
 }
 
@@ -78,7 +86,7 @@ export async function checkCloud(): Promise<CloudState> {
 }
 
 /** The natural voice is usable right now (server reachable, key set, not failed this session). */
-export const cloudReady = () => state.server && state.voice && !state.failed
+export const cloudReady = () => state.server && state.voice && !state.failed && !state.creditsOut
 /** One sentence failed (a slow network, a dropped Wi-Fi): use the phone's voice, and try the natural voice again shortly. */
 let retry: ReturnType<typeof setTimeout> | null = null
 export const markCloudFailed = () => {
@@ -105,7 +113,10 @@ function fetchAudio(text: string, lang: Lang, speaker: string, pace: number): Pr
     const ctl = new AbortController()
     const t = setTimeout(() => ctl.abort(), 10000)
     p = fetch(`${API}/tts`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, lang, speaker, pace }), signal: ctl.signal })
-      .then(async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : null))
+      .then(async (r) => {
+        if (r.status === 402) set({ creditsOut: true })
+        return r.ok ? URL.createObjectURL(await r.blob()) : null
+      })
       .catch(() => null)
       .finally(() => clearTimeout(t))
     audioCache.set(key, p)
@@ -239,6 +250,7 @@ export async function listenCloud(lang: Lang, keepGoing: () => boolean, hooks: C
         const q = new URLSearchParams({ lang })
         const r = await fetch(`${API}/stt?${q}`, { method: "POST", headers: { "content-type": blob.type || "audio/webm" }, body: blob })
         hooks.onState("idle")
+        if (r.status === 402) set({ creditsOut: true })
         if (!r.ok) return resolve({ alts: [], confidence: 0, error: "network" })
         const j = await r.json()
         // her words as words first (Samjha's grammar reads them), Sarvam's digits as the backup

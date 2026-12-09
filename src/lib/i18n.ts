@@ -67,7 +67,8 @@ export type Pack = {
     perLate: string
     before: (w: number) => string
     after: (w: number) => string
-    charge: (pct: number) => string
+    /** the early-payoff charge on the picture, in rupees: ₹2 on every ₹100 */
+    charge: (amount: number, per: number) => string
     noCharge: string
     anyTime: string
     month: string
@@ -145,7 +146,7 @@ const hi: Pack = {
     perLate: "हर देर वाली किश्त पर",
     before: (w) => `${w} महीने से पहले`,
     after: (w) => `${w} महीने के बाद`,
-    charge: (p) => `${p}% charge`,
+    charge: (a, per) => `हर ${r(per)} पर ${r(a)}`,
     noCharge: "कोई charge नहीं",
     anyTime: "कभी भी",
     month: "महीना",
@@ -183,6 +184,7 @@ const hi: Pack = {
   facts: (t) => {
     const W = t.foreclosure.withinMonths
     const P = t.foreclosure.pct
+    const C = t.charge
     return {
       inHand:
         t.processingFee > 0
@@ -219,18 +221,18 @@ const hi: Pack = {
         title: "देर से देने पर",
         sub: "हर देर वाली किश्त पर",
         explain: `अगर कोई किश्त देर से दी, तो हर देर वाली किश्त पर ${r(t.lateFee)} extra लगेंगे।`,
-        ask: ({ n = 2 }) => [`अगर आप ${n} किश्त देर से दें, तो कितने रुपये extra लगेंगे?`, `मान लीजिए ${n} किश्त देर से गईं। कुल कितना जुर्माना लगेगा?`],
-        re: ({ n = 2 }) => `ध्यान से सुनिए। हर देर वाली किश्त पर ${r(t.lateFee)}। ${n} किश्त देर से, मतलब ${n} बार ${r(t.lateFee)}, यानी ${r(t.lateFee * n)}।`,
+        ask: ({ n = 2 }) => [`अगर आप ${n} किश्त देर से दें, तो कितने रुपये extra लगेंगे?`, `मान लीजिए ${n} किश्त देर से ${n > 1 ? "गईं" : "गई"}। कुल कितना जुर्माना लगेगा?`],
+        re: ({ n = 2 }) => `ध्यान से सुनिए। हर देर वाली किश्त पर ${r(t.lateFee)}।` + (n > 1 ? ` ${n} किश्त देर से, मतलब ${n} बार ${r(t.lateFee)}, यानी ${r(t.lateFee * n)}।` : ""),
       },
       earlyPayoff:
         P > 0
           ? {
               title: "जल्दी चुकाने पर",
               sub: `${W} महीने के बाद कोई charge नहीं`,
-              explain: `अगर आप पूरा लोन जल्दी चुकाना चाहें: पहले ${W} ${W === 1 ? "महीने" : "महीनों"} में चुकाया, तो बचे हुए पैसे पर ${P}% charge लगेगा। ${W} महीने के बाद चुकाया, तो कोई charge नहीं।`,
+              explain: `अगर आप पूरा लोन जल्दी चुकाना चाहें: पहले ${W} ${W === 1 ? "महीने" : "महीनों"} में चुकाया, तो बचे हुए हर ${r(C.per)} पर ${r(C.amount)} charge लगेगा। ${W} महीने के बाद चुकाया, तो कोई charge नहीं।`,
               ask: ({ month = 4 }) => [`अगर आप ${month} महीने बाद पूरा लोन चुका दें, तो क्या कोई charge लगेगा? हाँ या नहीं बोलिए।`],
               re: ({ month = 4 }) =>
-                `ध्यान से सुनिए। ${W} महीने से पहले चुकाया, तो ${P}% charge। ${W} महीने के बाद, कोई charge नहीं। ${month} महीने, ${W} से ${month < W ? "पहले" : "बाद"} है, इसलिए charge ${month < W ? "लगेगा" : "नहीं लगेगा"}।`,
+                `ध्यान से सुनिए। ${W} महीने से पहले चुकाया, तो बचे हुए हर ${r(C.per)} पर ${r(C.amount)} charge। ${W} महीने के बाद, कोई charge नहीं। ${month} महीने, ${W} से ${month < W ? "पहले" : "बाद"} है, इसलिए charge ${month < W ? "लगेगा" : "नहीं लगेगा"}।`,
             }
           : {
               title: "जल्दी चुकाने पर",
@@ -290,7 +292,7 @@ const mr: Pack = {
     perLate: "प्रत्येक उशिराच्या हप्त्यावर",
     before: (w) => `${w} महिन्यांच्या आधी`,
     after: (w) => `${w} महिन्यांनंतर`,
-    charge: (p) => `${p}% शुल्क`,
+    charge: (a, per) => `प्रत्येक ${r(per)} वर ${r(a)}`,
     noCharge: "शुल्क नाही",
     anyTime: "कधीही",
     month: "महिना",
@@ -328,6 +330,7 @@ const mr: Pack = {
   facts: (t) => {
     const W = t.foreclosure.withinMonths
     const P = t.foreclosure.pct
+    const C = t.charge
     return {
       inHand:
         t.processingFee > 0
@@ -367,17 +370,17 @@ const mr: Pack = {
         ask: ({ n = 2 }) => [
           n === 1 ? "तुम्ही 1 हप्ता उशिरा भरला, तर किती रुपये जास्त द्यावे लागतील?" : `तुम्ही ${n} हप्ते उशिरा भरले, तर किती रुपये जास्त द्यावे लागतील?`,
         ],
-        re: ({ n = 2 }) => `नीट ऐका. प्रत्येक उशिराच्या हप्त्यासाठी ${r(t.lateFee)}. ${n} हप्ते उशिरा, म्हणजे ${n} वेळा ${r(t.lateFee)}, म्हणजे ${r(t.lateFee * n)}.`,
+        re: ({ n = 2 }) => `नीट ऐका. प्रत्येक उशिराच्या हप्त्यासाठी ${r(t.lateFee)}.` + (n > 1 ? ` ${n} हप्ते उशिरा, म्हणजे ${n} वेळा ${r(t.lateFee)}, म्हणजे ${r(t.lateFee * n)}.` : ""),
       },
       earlyPayoff:
         P > 0
           ? {
               title: "लवकर फेडल्यास",
               sub: `${W} महिन्यांनंतर शुल्क नाही`,
-              explain: `पूर्ण कर्ज लवकर फेडायचे असेल, तर पहिल्या ${W} महिन्यांच्या आत फेडल्यास उरलेल्या रकमेवर ${P}% शुल्क लागेल. पण ${W} महिन्यांनंतर कोणतेही शुल्क लागणार नाही.`,
+              explain: `पूर्ण कर्ज लवकर फेडायचे असेल, तर पहिल्या ${W} महिन्यांच्या आत फेडल्यास उरलेल्या प्रत्येक ${r(C.per)} वर ${r(C.amount)} शुल्क लागेल. पण ${W} महिन्यांनंतर कोणतेही शुल्क लागणार नाही.`,
               ask: ({ month = 4 }) => [`तुम्ही ${month} महिन्यांनी पूर्ण कर्ज फेडले, तर काही शुल्क भरावे लागेल का? हो किंवा नाही सांगा.`],
               re: ({ month = 4 }) =>
-                `नीट ऐका. ${W} महिन्यांच्या आधी फेडले तर ${P}% शुल्क. ${W} महिन्यांनंतर, शुल्क नाही. ${month} महिने हे ${W} च्या ${month < W ? "आधी" : "नंतर"} आहेत, म्हणून शुल्क ${month < W ? "लागेल" : "लागणार नाही"}.`,
+                `नीट ऐका. ${W} महिन्यांच्या आधी फेडले तर उरलेल्या प्रत्येक ${r(C.per)} वर ${r(C.amount)} शुल्क. ${W} महिन्यांनंतर, शुल्क नाही. ${month} महिने हे ${W} च्या ${month < W ? "आधी" : "नंतर"} आहेत, म्हणून शुल्क ${month < W ? "लागेल" : "लागणार नाही"}.`,
             }
           : {
               title: "लवकर फेडल्यास",
@@ -437,7 +440,7 @@ const ta: Pack = {
     perLate: "ஒவ்வொரு தாமதத் தவணைக்கும்",
     before: (w) => `${w} மாதத்திற்கு முன்`,
     after: (w) => `${w} மாதத்திற்குப் பின்`,
-    charge: (p) => `${p}% கட்டணம்`,
+    charge: (a, per) => `ஒவ்வொரு ${r(per)}-க்கும் ${r(a)}`,
     noCharge: "கட்டணம் இல்லை",
     anyTime: "எப்போதும்",
     month: "மாதம்",
@@ -475,6 +478,7 @@ const ta: Pack = {
   facts: (t) => {
     const W = t.foreclosure.withinMonths
     const P = t.foreclosure.pct
+    const C = t.charge
     return {
       inHand:
         t.processingFee > 0
@@ -511,17 +515,17 @@ const ta: Pack = {
         sub: "ஒவ்வொரு தாமத தவணைக்கும்",
         explain: `ஒரு தவணை தாமதமானா, ஒவ்வொரு தாமத தவணைக்கும் ${r(t.lateFee)} கூடுதலா கட்டணும்.`,
         ask: ({ n = 2 }) => [n === 1 ? "ஒரு தவணை தாமதமானா, எவ்வளவு ரூபாய் கூடுதலா கட்டணும்?" : `${n} தவணை தாமதமானா, எவ்வளவு ரூபாய் கூடுதலா கட்டணும்?`],
-        re: ({ n = 2 }) => `கவனமா கேளுங்க. ஒவ்வொரு தாமத தவணைக்கும் ${r(t.lateFee)}. ${n} தவணை தாமதம்னா, ${n} தடவை ${r(t.lateFee)}, அதாவது ${r(t.lateFee * n)}.`,
+        re: ({ n = 2 }) => `கவனமா கேளுங்க. ஒவ்வொரு தாமத தவணைக்கும் ${r(t.lateFee)}.` + (n > 1 ? ` ${n} தவணை தாமதம்னா, ${n} தடவை ${r(t.lateFee)}, அதாவது ${r(t.lateFee * n)}.` : ""),
       },
       earlyPayoff:
         P > 0
           ? {
               title: "முன்னாடியே அடைச்சா",
               sub: `${W} மாசத்துக்கு அப்புறம் கட்டணம் இல்ல`,
-              explain: `கடனை முழுசா முன்னாடியே அடைக்கணும்னா: முதல் ${W} மாசத்துக்குள்ள அடைச்சா மீதி தொகையில ${P}% கட்டணம். ${W} மாசத்துக்கு அப்புறம் கட்டணம் இல்ல.`,
+              explain: `கடனை முழுசா முன்னாடியே அடைக்கணும்னா: முதல் ${W} மாசத்துக்குள்ள அடைச்சா மீதி தொகையில ஒவ்வொரு ${r(C.per)}-க்கும் ${r(C.amount)} கட்டணம். ${W} மாசத்துக்கு அப்புறம் கட்டணம் இல்ல.`,
               ask: ({ month = 4 }) => [`${month} மாசத்துக்கு அப்புறம் முழு கடனையும் அடைச்சா, ஏதாவது கட்டணம் உண்டா? 'ஆமா' இல்லனா 'இல்ல'ன்னு சொல்லுங்க.`],
               re: ({ month = 4 }) =>
-                `கவனமா கேளுங்க. ${W} மாசத்துக்கு முன்னாடி அடைச்சா ${P}% கட்டணம். ${W} மாசத்துக்கு அப்புறம் கட்டணம் இல்ல. ${month} மாசம் ${W}-க்கு ${month < W ? "முன்னாடி" : "அப்புறம்"}, அதனால கட்டணம் ${month < W ? "உண்டு" : "இல்ல"}.`,
+                `கவனமா கேளுங்க. ${W} மாசத்துக்கு முன்னாடி அடைச்சா மீதியில ஒவ்வொரு ${r(C.per)}-க்கும் ${r(C.amount)} கட்டணம். ${W} மாசத்துக்கு அப்புறம் கட்டணம் இல்ல. ${month} மாசம் ${W}-க்கு ${month < W ? "முன்னாடி" : "அப்புறம்"}, அதனால கட்டணம் ${month < W ? "உண்டு" : "இல்ல"}.`,
             }
           : {
               title: "முன்னாடியே அடைச்சா",
@@ -581,7 +585,7 @@ const kn: Pack = {
     perLate: "ಪ್ರತಿ ತಡವಾದ ಕಂತಿಗೆ",
     before: (w) => `${w} ತಿಂಗಳ ಮೊದಲು`,
     after: (w) => `${w} ತಿಂಗಳ ನಂತರ`,
-    charge: (p) => `${p}% ಶುಲ್ಕ`,
+    charge: (a, per) => `ಪ್ರತಿ ${r(per)}ಗೆ ${r(a)}`,
     noCharge: "ಶುಲ್ಕ ಇಲ್ಲ",
     anyTime: "ಯಾವಾಗ ಬೇಕಾದರೂ",
     month: "ತಿಂಗಳು",
@@ -619,6 +623,7 @@ const kn: Pack = {
   facts: (t) => {
     const W = t.foreclosure.withinMonths
     const P = t.foreclosure.pct
+    const C = t.charge
     return {
       inHand:
         t.processingFee > 0
@@ -655,17 +660,17 @@ const kn: Pack = {
         sub: "ಪ್ರತಿ ತಡವಾದ ಕಂತಿಗೆ",
         explain: `ಒಂದು ಕಂತು ತಡವಾದರೆ, ಪ್ರತಿ ತಡವಾದ ಕಂತಿಗೆ ${r(t.lateFee)} ಹೆಚ್ಚು ಕಟ್ಟಬೇಕು.`,
         ask: ({ n = 2 }) => [n === 1 ? "ಒಂದು ಕಂತು ತಡವಾದರೆ, ಎಷ್ಟು ರೂಪಾಯಿ ಹೆಚ್ಚು ಕಟ್ಟಬೇಕು?" : `${n} ಕಂತು ತಡವಾದರೆ, ಎಷ್ಟು ರೂಪಾಯಿ ಹೆಚ್ಚು ಕಟ್ಟಬೇಕು?`],
-        re: ({ n = 2 }) => `ಗಮನವಿಟ್ಟು ಕೇಳಿ. ಪ್ರತಿ ತಡವಾದ ಕಂತಿಗೆ ${r(t.lateFee)}. ${n} ಕಂತು ತಡವಾದರೆ, ${n} ಸಲ ${r(t.lateFee)}, ಅಂದರೆ ${r(t.lateFee * n)}.`,
+        re: ({ n = 2 }) => `ಗಮನವಿಟ್ಟು ಕೇಳಿ. ಪ್ರತಿ ತಡವಾದ ಕಂತಿಗೆ ${r(t.lateFee)}.` + (n > 1 ? ` ${n} ಕಂತು ತಡವಾದರೆ, ${n} ಸಲ ${r(t.lateFee)}, ಅಂದರೆ ${r(t.lateFee * n)}.` : ""),
       },
       earlyPayoff:
         P > 0
           ? {
               title: "ಮೊದಲೇ ತೀರಿಸಿದರೆ",
               sub: `${W} ತಿಂಗಳ ನಂತರ ಶುಲ್ಕ ಇಲ್ಲ`,
-              explain: `ಸಾಲವನ್ನು ಪೂರ್ತಿ ಮೊದಲೇ ತೀರಿಸಬೇಕಾದರೆ: ಮೊದಲ ${W} ತಿಂಗಳೊಳಗೆ ತೀರಿಸಿದರೆ ಉಳಿದ ಮೊತ್ತದ ಮೇಲೆ ${P}% ಶುಲ್ಕ. ${W} ತಿಂಗಳ ನಂತರ ಶುಲ್ಕ ಇಲ್ಲ.`,
+              explain: `ಸಾಲವನ್ನು ಪೂರ್ತಿ ಮೊದಲೇ ತೀರಿಸಬೇಕಾದರೆ: ಮೊದಲ ${W} ತಿಂಗಳೊಳಗೆ ತೀರಿಸಿದರೆ ಉಳಿದ ಮೊತ್ತದ ಪ್ರತಿ ${r(C.per)}ಗೆ ${r(C.amount)} ಶುಲ್ಕ. ${W} ತಿಂಗಳ ನಂತರ ಶುಲ್ಕ ಇಲ್ಲ.`,
               ask: ({ month = 4 }) => [`${month} ತಿಂಗಳ ನಂತರ ಪೂರ್ತಿ ಸಾಲ ತೀರಿಸಿದರೆ, ಏನಾದರೂ ಶುಲ್ಕ ಇದೆಯಾ? 'ಹೌದು' ಅಥವಾ 'ಇಲ್ಲ' ಅಂತ ಹೇಳಿ.`],
               re: ({ month = 4 }) =>
-                `ಗಮನವಿಟ್ಟು ಕೇಳಿ. ${W} ತಿಂಗಳ ಮೊದಲು ತೀರಿಸಿದರೆ ${P}% ಶುಲ್ಕ. ${W} ತಿಂಗಳ ನಂತರ ಶುಲ್ಕ ಇಲ್ಲ. ${month} ತಿಂಗಳು ${W} ತಿಂಗಳ ${month < W ? "ಮೊದಲು" : "ನಂತರ"}, ಹಾಗಾಗಿ ಶುಲ್ಕ ${month < W ? "ಇದೆ" : "ಇಲ್ಲ"}.`,
+                `ಗಮನವಿಟ್ಟು ಕೇಳಿ. ${W} ತಿಂಗಳ ಮೊದಲು ತೀರಿಸಿದರೆ ಉಳಿದ ಮೊತ್ತದ ಪ್ರತಿ ${r(C.per)}ಗೆ ${r(C.amount)} ಶುಲ್ಕ. ${W} ತಿಂಗಳ ನಂತರ ಶುಲ್ಕ ಇಲ್ಲ. ${month} ತಿಂಗಳು ${W} ತಿಂಗಳ ${month < W ? "ಮೊದಲು" : "ನಂತರ"}, ಹಾಗಾಗಿ ಶುಲ್ಕ ${month < W ? "ಇದೆ" : "ಇಲ್ಲ"}.`,
             }
           : {
               title: "ಮೊದಲೇ ತೀರಿಸಿದರೆ",
@@ -727,7 +732,7 @@ const en: Pack = {
     perLate: "per late instalment",
     before: (w) => `Before ${months(w)}`,
     after: (w) => `After ${months(w)}`,
-    charge: (p) => `${p}% charge`,
+    charge: (a, per) => `${r(a)} on every ${r(per)}`,
     noCharge: "No charge",
     anyTime: "Any time",
     month: "month",
@@ -765,6 +770,7 @@ const en: Pack = {
   facts: (t) => {
     const W = t.foreclosure.withinMonths
     const P = t.foreclosure.pct
+    const C = t.charge
     return {
       inHand:
         t.processingFee > 0
@@ -802,17 +808,17 @@ const en: Pack = {
         sub: "for every late instalment",
         explain: `If an instalment is late, you pay ${r(t.lateFee)} extra for every late instalment.`,
         ask: ({ n = 2 }) => [n === 1 ? "If 1 instalment is late, how much extra will you pay?" : `If ${n} instalments are late, how much extra will you pay?`],
-        re: ({ n = 2 }) => `Listen carefully. ${r(t.lateFee)} for every late instalment. ${n} late means ${n} times ${r(t.lateFee)}, so ${r(t.lateFee * n)}.`,
+        re: ({ n = 2 }) => `Listen carefully. ${r(t.lateFee)} for every late instalment.` + (n > 1 ? ` ${n} late means ${n} times ${r(t.lateFee)}, so ${r(t.lateFee * n)}.` : ""),
       },
       earlyPayoff:
         P > 0
           ? {
               title: "Paying off early",
               sub: `No charge after ${months(W)}`,
-              explain: `If you want to pay off the whole loan early: in the first ${months(W)} there's a ${P}% charge on what's left. After ${months(W)}, no charge.`,
+              explain: `If you want to pay off the whole loan early: in the first ${months(W)} there's a charge of ${r(C.amount)} on every ${r(C.per)} still left. After ${months(W)}, no charge.`,
               ask: ({ month = 4 }) => [`If you pay off the whole loan after ${months(month)}, will there be any charge? Say yes or no.`],
               re: ({ month = 4 }) =>
-                `Listen carefully. Before ${months(W)}, a ${P}% charge. After ${months(W)}, no charge. ${months(month)} is ${month < W ? "before" : "after"} ${W}, so there ${month < W ? "is a" : "is no"} charge.`,
+                `Listen carefully. Before ${months(W)}, ${r(C.amount)} on every ${r(C.per)} still left. After ${months(W)}, no charge. ${months(month)} is ${month < W ? "before" : "after"} ${W}, so there ${month < W ? "is a" : "is no"} charge.`,
             }
           : {
               title: "Paying off early",

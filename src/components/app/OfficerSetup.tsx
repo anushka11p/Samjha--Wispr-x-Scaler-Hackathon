@@ -19,7 +19,7 @@ import type { Lang } from "@/lib/numbers"
 import { cn, rupees } from "@/lib/utils"
 import { Link } from "react-router-dom"
 import { BarChart3, Volume2 } from "lucide-react"
-import { isNativeApp, serverAddress, setServer, useCloud } from "@/voice/cloud"
+import { isNativeApp, recheckCloud, serverAddress, setServer, useCloud } from "@/voice/cloud"
 
 const EXAMPLE: Partial<Record<Lang, string>> = {
   hi: "“तीस हज़ार का लोन, छह सौ फीस, बारह महीने, अट्ठाईस सौ साठ की किश्त, लेट फीस ढाई सौ, छह महीने से पहले दो प्रतिशत”",
@@ -551,7 +551,9 @@ function VoicePanel() {
           : "No Samjha server here (static demo), so the phone's voice is used."
         : !c.voice
           ? "Natural voice: key not set. Add SARVAM_API_KEY to .env and restart."
-          : c.failed
+          : c.creditsOut
+            ? "Sarvam says this key has no credits left, so the phone's voice is used. Top up the Sarvam account, then check again."
+            : c.failed
             ? "The natural voice didn't answer, so the phone's voice is used for now."
             : "Natural voice on: Sarvam AI, made for Indian languages."
   const ready = natural && c.server && c.voice && !c.failed
@@ -577,9 +579,16 @@ function VoicePanel() {
           ))}
         </div>
       ) : null}
-      <button type="button" onClick={() => flow.previewVoice()} className="mt-2.5 flex items-center gap-1.5 text-[12.5px] font-semibold text-teal">
-        <Volume2 className="size-4" /> Hear it
-      </button>
+      <div className="mt-2.5 flex items-center gap-4">
+        <button type="button" onClick={() => flow.previewVoice()} className="flex items-center gap-1.5 text-[12.5px] font-semibold text-teal">
+          <Volume2 className="size-4" /> Hear it
+        </button>
+        {natural && c.server && c.voice && (c.creditsOut || c.failed) ? (
+          <button type="button" onClick={() => void recheckCloud().then(() => flow.refreshVoice())} className="text-[12.5px] font-semibold text-teal">
+            Check again
+          </button>
+        ) : null}
+      </div>
       {isNativeApp() ? <ServerField /> : null}
     </section>
   )

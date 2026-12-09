@@ -157,7 +157,7 @@ function GlanceCard({ r }: { r: SealedRecord }) {
   const t = terms(loanFromRecord(r))
   const v = pack.v
   const fc = t.foreclosure
-  const early = fc.pct > 0 ? `${v.before(fc.withinMonths)}: ${v.charge(fc.pct)}. ${v.after(fc.withinMonths)}: ${v.noCharge}` : `${v.anyTime}: ${v.noCharge}`
+  const early = fc.pct > 0 ? `${v.before(fc.withinMonths)}: ${v.charge(t.charge.amount, t.charge.per)}. ${v.after(fc.withinMonths)}: ${v.noCharge}` : `${v.anyTime}: ${v.noCharge}`
   const rows: Array<[string, string]> = [
     [v.loan, rupees(t.amount)],
     [v.fee, rupees(t.processingFee)],
@@ -165,7 +165,7 @@ function GlanceCard({ r }: { r: SealedRecord }) {
     [v.perMonth, rupees(t.emi)],
     [v.months, String(t.months)],
     [v.payBack, rupees(t.total)],
-    [sk.aprLabel, `${t.apr}%`],
+    [sk.costLabel, rupees(t.cost)],
     [v.perLate, rupees(t.lateFee)],
   ]
   const play = () => void say([sk.glance, ...rows.map(([k, x]) => `${k}: ${x}`), early].join(". "), r.lang)
@@ -186,7 +186,7 @@ function GlanceCard({ r }: { r: SealedRecord }) {
         ))}
       </dl>
       <p className="mt-3 text-[13px] leading-snug text-forest/65">
-        {sk.aprLabel}: {sk.aprMeaning}
+        {sk.aprLabel} {t.apr}%: {sk.aprMeaning}
       </p>
       <p className="mt-2 rounded-2xl bg-forest/[0.05] px-3 py-2 text-[14px] leading-snug">{early}</p>
     </section>

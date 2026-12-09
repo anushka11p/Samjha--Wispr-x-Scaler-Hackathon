@@ -260,8 +260,9 @@ const FACT_SET = new Set(["inHand", "monthly", "total", "lateFee", "earlyPayoff"
 const factOr = (f) => (FACT_SET.has(f) ? f : "")
 
 /**
-  The checks that catch a "yes" without understanding. Affordability arrives as a level and a share
-  only: her household income never reaches the server. Exported for tests.
+  The checks that catch a "yes" without understanding, none of which costs her a question.
+  Affordability arrives as a level and a share only: her household income never reaches the
+  server. trap is her first answer to the yes-or-no question whose answer was "no". Exported for tests.
 */
 export function cleanChecks(c) {
   if (!c || typeof c !== "object") return null
@@ -274,8 +275,6 @@ export function cleanChecks(c) {
       otherLoans: typeof a.otherLoans === "boolean" ? a.otherLoans : null,
     },
     trap: c.trap && factOr(c.trap.fact) ? { fact: c.trap.fact, agreed: !!c.trap.agreed } : null,
-    recheck: Array.isArray(c.recheck) ? c.recheck.slice(0, 10).filter((r) => factOr(r?.fact)).map((r) => ({ fact: r.fact, reason: r.reason === "quick" ? "quick" : "meaning", same: !!r.same })) : [],
-    own: Array.isArray(c.own) ? c.own.slice(0, 5).filter((o) => factOr(o?.fact)).map((o) => ({ fact: o.fact, credited: !!o.credited })) : [],
     notSure: Math.min(50, num(c.notSure)),
     aprGap: c.aprGap && num(c.aprGap.printed) > 0 && num(c.aprGap.computed) > 0 ? { printed: num(c.aprGap.printed), computed: num(c.aprGap.computed) } : null,
     officerAway: !!c.officerAway,
@@ -289,7 +288,6 @@ export function flagsOf(s) {
   const out = []
   if (c.afford.level === "over") out.push("over-half-income")
   if (c.trap?.agreed) out.push("agreed-to-wrong")
-  if (c.recheck.some((r) => !r.same)) out.push("answers-disagree")
   if (c.aprGap) out.push("apr-mismatch")
   return out
 }
@@ -359,17 +357,11 @@ export function stats(all, includeSamples = true) {
   const withChecks = list.filter((s) => s.checks)
   const rate = (rows, pred) => (rows.length ? rows.filter(pred).length / rows.length : 0)
   const traps = withChecks.filter((s) => s.checks.trap)
-  const rechecks = withChecks.flatMap((s) => s.checks.recheck)
-  const owns = withChecks.flatMap((s) => s.checks.own)
   const told = withChecks.filter((s) => s.checks.afford.level !== "unknown")
   const honesty = {
     sessions: withChecks.length,
     trapAsked: traps.length,
     trapCaught: rate(traps, (s) => !s.checks.trap.agreed),
-    recheckAsked: rechecks.length,
-    recheckSame: rate(rechecks, (r) => r.same),
-    ownAsked: owns.length,
-    ownCredited: rate(owns, (o) => o.credited),
     notSure: withChecks.reduce((a, s) => a + s.checks.notSure, 0),
     officerAway: rate(withChecks, (s) => s.checks.officerAway),
     afford: {

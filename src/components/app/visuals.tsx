@@ -36,7 +36,8 @@ export function headline(fact: FactId, t: Terms): string {
     case "lateFee":
       return rupees(t.lateFee)
     case "earlyPayoff":
-      return `${t.foreclosure.pct}%`
+      // money she can picture: ₹2 on every ₹100 still owed, never "2%"
+      return t.foreclosure.pct > 0 ? `${rupees(t.charge.amount)} / ${rupees(t.charge.per)}` : rupees(0)
   }
 }
 
@@ -184,7 +185,7 @@ export function EarlyPayoffVisual({ pack, t, month, reveal = true }: VProps) {
         ) : (
           <div className="mt-2 flex justify-between gap-2 font-semibold">
             <span>
-              {pack.v.before(W)}: {pack.v.charge(t.foreclosure.pct)}
+              {pack.v.before(W)}: {pack.v.charge(t.charge.amount, t.charge.per)}
             </span>
             <span className="text-right opacity-85">
               {pack.v.after(W)}: {pack.v.noCharge}

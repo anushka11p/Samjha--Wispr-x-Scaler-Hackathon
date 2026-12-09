@@ -45,16 +45,13 @@ export function sampleSessions(count = 36) {
       return { f, tries, firstTry: first, passed, grade: passed ? (approx ? "approx" : "exact") : null, grades, disclosed: true, unclear, askedOfficer: !passed && r() < 0.3, helped: false, ms: ms.map(Math.round), via: [r() < 0.9 ? "voice" : "picture"] }
     })
     const outcome = stopped ? "incomplete" : facts.every((f) => f.passed) ? "sealed" : "handback"
-    // the anti-pretending checks: a wrong statement to catch, meaning facts asked both ways, her own words, her money
-    const pass = (f) => facts.find((x) => x.f === f)?.passed
+    // the checks that cost her nothing: her first answer to the "no" question, her money, "not sure"
     const u = r()
     const checks = stopped
       ? null
       : {
           afford: u < 0.08 ? { level: "unknown", share: null, otherLoans: null } : u < 0.16 ? { level: "over", share: 0.52 + Math.round(r() * 15) / 100, otherLoans: true } : u < 0.34 ? { level: "tight", share: 0.4 + Math.round(r() * 9) / 100, otherLoans: r() < 0.6 } : { level: "ok", share: 0.12 + Math.round(r() * 25) / 100, otherLoans: r() < 0.3 },
-          trap: { fact: ["lateFee", "monthly", "inHand"][i % 3], agreed: coached ? r() < 0.5 : r() < 0.12 },
-          recheck: ["total", "earlyPayoff"].filter(pass).map((f) => ({ fact: f, reason: "meaning", same: coached ? r() < 0.5 : r() < 0.92 })),
-          own: pass("inHand") ? [{ fact: "inHand", credited: coached ? r() < 0.4 : r() < 0.8 }] : [],
+          trap: { fact: ["total", "earlyPayoff"][i % 2], agreed: coached ? r() < 0.5 : r() < 0.12 },
           notSure: r() < 0.3 ? 1 + Math.floor(r() * 2) : 0,
           aprGap: i === 5 || i === 23 ? { printed: 24, computed: 26.6 } : null,
           officerAway: !coached && r() < 0.92,

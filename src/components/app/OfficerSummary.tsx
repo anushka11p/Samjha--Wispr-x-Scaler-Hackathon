@@ -68,6 +68,7 @@ export function OfficerSummary({ className }: { className?: string }) {
                   {r.tries ? <span className="rounded-full bg-forest/[0.07] px-2 py-0.5 text-[12px] font-medium text-forest/70">{r.tries} {r.tries === 1 ? "try" : "tries"}</span> : null}
                   {r.status === "passed" && last?.grade === "approx" ? <span className="rounded-full bg-haldi/30 px-2 py-0.5 text-[12px] font-medium">approximate</span> : null}
                   {r.askedOfficer ? <span className="rounded-full bg-rose/25 px-2 py-0.5 text-[12px] font-medium">asked for you</span> : null}
+                  {r.unsure ? <span className="whitespace-nowrap rounded-full bg-haldi/30 px-2 py-0.5 text-[12px] font-medium">not sure{r.unsure > 1 ? ` ×${r.unsure}` : ""}</span> : null}
                   {r.unclear ? <span className="rounded-full bg-forest/[0.07] px-2 py-0.5 text-[12px] font-medium text-forest/70">{r.unclear} unclear</span> : null}
                 </div>
                 <div className="mt-0.5 truncate text-[13px] text-forest/72">
@@ -79,7 +80,7 @@ export function OfficerSummary({ className }: { className?: string }) {
                       </span>
                     </>
                   ) : (
-                    <span className="text-forest/50">{r.askedOfficer ? "she asked you to explain this one" : "not asked yet"}</span>
+                    <span className="text-forest/50">{r.askedOfficer ? "she asked you to explain this one" : r.status === "help" && r.unsure ? "please explain this one" : "not asked yet"}</span>
                   )}
                 </div>
               </div>

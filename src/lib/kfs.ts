@@ -59,11 +59,23 @@ export function apr(netReceived: number, emi: number, months: number): number {
   return Math.round(((lo + hi) / 2) * 12 * 1000) / 10
 }
 
+/**
+  A percentage said as money she can picture: 2% is "₹2 on every ₹100". A percent that isn't
+  whole is said on every ₹1,000 (2.5% is ₹25), or on every ₹10,000.
+*/
+export function chargePer(pct: number): { amount: number; per: number } {
+  for (const per of [100, 1000, 10000]) {
+    const a = (pct * per) / 100
+    if (Math.abs(a - Math.round(a)) < 1e-9) return { amount: Math.round(a), per }
+  }
+  return { amount: Math.round(pct * 100), per: 10000 }
+}
+
 /** Everything she is taught, derived from the loan's own numbers. */
 export function terms(loan: Loan) {
   const inHand = loan.amount - loan.processingFee
   const total = loan.emi * loan.months
-  return { ...loan, inHand, total, cost: total - inHand, apr: apr(inHand, loan.emi, loan.months) }
+  return { ...loan, inHand, total, cost: total - inHand, apr: apr(inHand, loan.emi, loan.months), charge: chargePer(loan.foreclosure.pct) }
 }
 export type Terms = ReturnType<typeof terms>
 

@@ -1,5 +1,5 @@
 /*
-  The meaning check for the total, the fee and APR lines, the split of understanding into
+  The meaning check for the total, the fee line, the split of understanding into
   "remembers the amounts" and "understands the terms", unresolved facts by language, data
   retention and the masked loan number on her copy.
 */
@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 import { CHECK, DEMO_LOAN, FACTS, terms } from "./kfs"
 import { gradeQuestion } from "./grade"
 import { makeQuestion } from "./questions"
-import { MEANING, pct } from "./meaning"
+import { MEANING } from "./meaning"
 import { LANGS } from "./i18n"
 import { maskId, rupees } from "./utils"
 import { yesNo } from "./intent"
@@ -20,20 +20,20 @@ const server = await import("../../server/index.mjs")
 const t = terms(DEMO_LOAN)
 
 describe("the total is checked for meaning, not memory", () => {
-  it("alternates a yes and a no question, so agreeing with everything doesn't pass", () => {
-    const a = makeQuestion("total", t, () => 0)
-    const b = makeQuestion("total", t, () => 0, a)
-    expect([a.expected, b.expected].sort()).toEqual([false, true])
-    expect(gradeQuestion(a, a.expected, t)).toBe("exact")
-    expect(gradeQuestion(a, !a.expected, t)).toBe("incorrect")
+  it("can be asked either way, and a retry keeps its answer, so agreeing again doesn't pass", () => {
+    const yes = makeQuestion("total", t, () => 0, undefined, true)
+    const no = makeQuestion("total", t, () => 0, undefined, false)
+    expect([yes.expected, no.expected]).toEqual([true, false])
+    expect(makeQuestion("total", t, () => 0, no).expected).toBe(false)
+    expect(gradeQuestion(no, false, t)).toBe("exact")
+    expect(gradeQuestion(no, true, t)).toBe("incorrect")
   })
 
-  it("every language has the fee reason, the APR line and both total questions, with her numbers", () => {
+  it("every language has the fee reason and both total questions, with her numbers", () => {
     for (const l of LANGS) {
       const m = MEANING[l]
       const fee = m.feeWhy(t.processingFee, t.amount, t.inHand)
       for (const x of [t.processingFee, t.amount, t.inHand]) expect(fee).toContain(rupees(x))
-      expect(m.aprSay(pct(t.apr))).toContain(pct(t.apr))
       expect(m.totalMore(t.amount)).not.toBe(m.totalOnly(t.amount))
     }
   })

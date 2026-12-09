@@ -39,9 +39,9 @@ const SAID: Array<[string, Lang]> = [
 const FACT_EN: Record<FactId, [string, string]> = {
   inHand: ["In her hand", `${rupees(T.amount)} loan, minus a ${rupees(T.processingFee)} fee taken at the start.`],
   monthly: ["Every month", `${T.months} instalments of the same amount.`],
-  total: ["Total she pays back", `${rupees(T.cost)} more than she receives: the real cost of the loan (APR ${T.apr}%).`],
+  total: ["Total she pays back", `${rupees(T.cost)} more than she receives: the real cost of the loan, in rupees.`],
   lateFee: ["If she pays late", "Charged on every late instalment."],
-  earlyPayoff: ["Paying off early", `A ${T.foreclosure.pct}% charge in the first ${T.foreclosure.withinMonths} months, nothing after.`],
+  earlyPayoff: ["Paying off early", `${rupees(T.charge.amount)} on every ${rupees(T.charge.per)} still owed in the first ${T.foreclosure.withinMonths} months, nothing after.`],
 }
 
 async function sampleCopyUrl() {

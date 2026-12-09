@@ -23,8 +23,6 @@ export type SessionFact = {
   unclear: number
   askedOfficer: boolean
   helped: boolean
-  /** asked again another way, she gave a different answer */
-  inconsistent?: boolean
   ms: number[]
   via: Via[]
 }

@@ -3,6 +3,10 @@
   session (and again after a wrong answer), so an agent can't coach her to recite answers; the
   fixed facts are the things she should simply know. The late fee is asked for one instalment:
   we check that she knows the charge, not that she can multiply.
+
+  Her two yes-or-no questions never both have "yes" for their answer (meaningKeys), and a retry
+  keeps its right answer. So a borrower who agrees with everything gets one wrong, and stays
+  wrong, without a single extra question and without Sakhi ever saying something false on purpose.
 */
 import { KIND, type FactId, type Terms } from "./kfs"
 import { shuffle } from "./utils"
@@ -10,11 +14,7 @@ import { shuffle } from "./utils"
 export type Question = {
   id: string
   fact: FactId
-  kind: "number" | "yesno" | "words"
-  /** a check beyond the five facts: a wrong statement to catch, the same fact asked again another way, or her own words */
-  role?: "trap" | "recheck" | "own"
-  /** why a fact is asked again: every meaning check is asked both ways; an instant perfect answer is asked again */
-  reason?: "meaning" | "quick"
+  kind: "number" | "yesno"
   n?: number
   month?: number
   variant: number
@@ -55,8 +55,27 @@ export function payoffMonths(t: Terms) {
   return { before: all.filter((m) => m < W), after: all.filter((m) => m > W) }
 }
 
-export function makeQuestion(fact: FactId, t: Terms, rnd: () => number = Math.random, prev?: Question): Question {
-  const variant = prev ? (prev.variant + 1) % 2 : Math.floor(rnd() * 2)
+/** The yes-or-no facts, and the right answer each is asked with this session. */
+export type MeaningKeys = { total: boolean; earlyPayoff: boolean }
+
+/**
+  Right answers for her two yes-or-no questions: one "yes" and one "no" whenever the loan allows,
+  so agreeing with everything can't get both right. The total question can be asked either way;
+  early payoff depends on the loan (no charge at all means its answer is always "no").
+*/
+export function meaningKeys(t: Terms, rnd: () => number = Math.random): MeaningKeys {
+  const { before, after } = payoffMonths(t)
+  const payoffYes = before.length > 0 && after.length > 0 ? rnd() < 0.5 : before.length > 0
+  return { earlyPayoff: payoffYes, total: !payoffYes }
+}
+
+/**
+  One teach-back question. prev: the question she just got wrong (a number question changes its
+  words; a yes-or-no question keeps its right answer). want: the right answer for a yes-or-no
+  question's first asking (meaningKeys).
+*/
+export function makeQuestion(fact: FactId, t: Terms, rnd: () => number = Math.random, prev?: Question, want?: boolean): Question {
+  const variant = prev ? (KIND[fact] === "yesno" ? prev.variant : (prev.variant + 1) % 2) : Math.floor(rnd() * 2)
   const id = `${fact}-${++seq}`
   const base = { id, fact, kind: KIND[fact], variant }
   switch (fact) {
@@ -72,7 +91,8 @@ export function makeQuestion(fact: FactId, t: Terms, rnd: () => number = Math.ra
       // a meaning check, not a memory test: does she know she pays back more than she borrowed?
       // variant 0 asks "more than the loan?" (yes), variant 1 asks "only the loan?" (no)
       const more = t.total > t.amount
-      return { ...base, expected: variant === 0 ? more : !more, exclude: [t.amount], choices: [true, false] }
+      const v = prev || want === undefined ? variant : want === more ? 0 : 1
+      return { ...base, variant: v, expected: v === 0 ? more : !more, exclude: [t.amount], choices: [true, false] }
     }
     case "lateFee": {
       // one late instalment: she is asked what it costs, never to multiply in her head
@@ -84,9 +104,11 @@ export function makeQuestion(fact: FactId, t: Terms, rnd: () => number = Math.ra
     case "earlyPayoff": {
       const { before, after } = payoffMonths(t)
       const sides = [before, after].filter((s) => s.length)
-      // after a wrong answer, ask about the other side of the line when there is one
       let side = sides[Math.floor(rnd() * sides.length)] ?? [1]
-      if (prev?.month !== undefined && sides.length === 2) side = before.includes(prev.month) ? after : before
+      // asked with a chosen answer: before the line is "yes, a charge", after it is "no"
+      if (want !== undefined && (want ? before : after).length) side = want ? before : after
+      // after a wrong answer: another month on the same side, so the right answer stays the same
+      if (prev?.month !== undefined) side = before.includes(prev.month) ? before : after.length ? after : side
       const month = pickOther(side, prev?.month, rnd)
       const charged = t.foreclosure.pct > 0 && month < t.foreclosure.withinMonths
       return { ...base, month, expected: charged, exclude: [month, t.foreclosure.withinMonths, t.foreclosure.pct], choices: [true, false] }
@@ -98,17 +120,3 @@ export function isCorrect(q: Question, answer: number | boolean) {
   return q.kind === "yesno" ? answer === q.expected : typeof answer === "number" && Math.abs(answer - (q.expected as number)) < 0.5
 }
 
-/** A statement that is wrong on purpose, about one fact: the right answer is always "no". */
-export function makeTrap(fact: FactId): Question {
-  return { id: `trap-${fact}-${++seq}`, fact, kind: "yesno", role: "trap", variant: 0, expected: false, exclude: [], choices: [true, false] }
-}
-
-/** The same fact asked again a different way (the other side of a yes/no, or other words for an amount). */
-export function makeRecheck(prev: Question, t: Terms, reason: "meaning" | "quick", rnd: () => number = Math.random): Question {
-  return { ...makeQuestion(prev.fact, t, rnd, prev), role: "recheck", reason }
-}
-
-/** Her own words for one idea; credited by fixed keyword lists (checks.ts), never by a model. */
-export function makeOwn(fact: FactId): Question {
-  return { id: `own-${fact}-${++seq}`, fact, kind: "words", role: "own", variant: 0, expected: true, exclude: [], choices: [] }
-}
