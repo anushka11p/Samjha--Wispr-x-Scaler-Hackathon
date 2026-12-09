@@ -38,7 +38,7 @@ export function sampleSessions(count = 36) {
       const first = coached ? true : r() < p
       const tries = first ? 1 : 2
       const passed = first || r() < 0.8
-      const approx = passed && f !== "earlyPayoff" && !coached && r() < 0.18
+      const approx = passed && f !== "earlyPayoff" && f !== "total" && !coached && r() < 0.18
       const grades = [...Array(tries - 1).fill("incorrect"), passed ? (approx ? "approx" : "exact") : "incorrect"]
       const ms = Array.from({ length: tries }, () => (coached ? 700 + r() * 500 : 2600 + r() * 6000))
       const unclear = coached ? 0 : r() < 0.12 ? 1 + Math.floor(r() * 2) : 0

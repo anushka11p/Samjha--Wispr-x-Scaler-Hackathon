@@ -183,6 +183,17 @@ describe("the record and her copy", () => {
   })
 })
 
+describe("officer dictation in more languages", () => {
+  const base = { amount: 30000, fee: 600, months: 12, emi: 2860, lateFee: 250 }
+  const cases: Array<[string, "te" | "bn" | "gu"]> = [
+    ["లోన్ ముప్పై వేలు, ఫీజు ఆరు వందలు, పన్నెండు నెలలు, నెలకు రెండు వేల ఎనిమిది వందల అరవై, ఆలస్య రుసుము రెండు వందల యాభై", "te"],
+    ["లోన్ 30000, ఫీజు 600, 12 నెలలు, వాయిదా 2860, ఆలస్య రుసుము 250", "te"],
+    ["লোন ত্রিশ হাজার, ফি ছয়শো, বারো মাস, কিস্তি দুই হাজার আটশো ষাট, দেরির ফি আড়াইশো", "bn"],
+    ["લોન 30000, ફી 600, 12 મહિના, હપ્તો 2860, મોડું ફી 250", "gu"],
+  ]
+  for (const [text, lang] of cases) it(`${lang}: ${text.slice(0, 24)}…`, () => expect(parseDictation(text, lang)).toMatchObject(base))
+})
+
 describe("officer dictation in Tamil and Kannada", () => {
   const all = { amount: 30000, fee: 600, months: 12, emi: 2860, lateFee: 250, within: 6, pct: 2 }
   const cases: Array<[string, "ta" | "kn"]> = [

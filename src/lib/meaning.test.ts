@@ -11,6 +11,7 @@ import { MEANING, pct } from "./meaning"
 import { LANGS } from "./i18n"
 import { maskId, rupees } from "./utils"
 import { yesNo } from "./intent"
+import { pickFromAlternatives, type Lang } from "./numbers"
 
 process.env.DATA_DIR = (process.env.TMPDIR || "/tmp") + "/samjha-meaning-" + Date.now()
 process.env.SEED_SAMPLES = "0"
@@ -42,6 +43,23 @@ describe("Tamil, Kannada and Telugu answers to the total question", () => {
   it("their yes and no words are read as yes and no", () => {
     const words: Array<[string, boolean]> = [["ஆமா", true], ["இல்ல", false], ["ಹೌದು", true], ["ಇಲ್ಲ", false], ["అవును", true], ["లేదు", false]]
     for (const [w, want] of words) expect(yesNo(w)).toBe(want)
+  })
+})
+
+describe("Indian numbering and mixed speech", () => {
+  it("crores and lakhs in every language, and English number words inside an Indian-language answer", () => {
+    const cases: Array<[Lang, string, number]> = [
+      ["hi", "दो करोड़ पचास लाख", 2.5e7], ["hi", "1,00,00,000", 1e7], ["en", "1.5 crore", 1.5e7], ["mr", "एक कोटी", 1e7],
+      ["ta", "ஒரு கோடி", 1e7], ["kn", "ಒಂದು ಕೋಟಿ", 1e7], ["te", "ఒక కోటి", 1e7], ["bn", "এক কোটি", 1e7], ["gu", "એક કરોડ", 1e7],
+      ["pa", "ਇੱਕ ਕਰੋੜ", 1e7], ["ml", "ഒരു കോടി", 1e7], ["or", "ଏକ କୋଟି", 1e7], ["hi", "ढाई लाख", 2.5e5], ["te", "2 లక్షలు", 2e5],
+      ["hi", "two thousand आठ सौ साठ", 2860], ["te", "రెండు thousand eight hundred sixty", 2860], ["ta", "two thousand எண்ணூற்று அறுபது", 2860],
+      ["kn", "ಎರಡು thousand eight hundred sixty", 2860],
+    ]
+    for (const [l, s, want] of cases) expect(pickFromAlternatives([s], l)?.value, `${l} ${s}`).toBe(want)
+  })
+  it("spoken Tamil forms of hundreds and tens", () => {
+    const cases: Array<[string, number]> = [["ரெண்டாயிரத்து எண்ணூத்தி அறுபது ரூபாய்", 2860], ["எரநூத்தி அம்பது", 250], ["அஞ்சூறு", 500], ["நானூத்தி நாப்பது", 440]]
+    for (const [s, want] of cases) expect(pickFromAlternatives([s], "ta")?.value, s).toBe(want)
   })
 })
 
