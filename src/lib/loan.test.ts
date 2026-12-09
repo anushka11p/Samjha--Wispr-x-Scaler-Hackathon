@@ -6,6 +6,7 @@ import { buildRecord, canonical, decodeCopy, encodeCopy, loanFromRecord, sha256,
 import { PACKS } from "./i18n"
 import { FACTS, type FactId } from "./kfs"
 import { mulberry32 } from "./utils"
+import type { Lang } from "./numbers"
 
 const DEMO = { amount: 30000, fee: 600, months: 12, emi: 2860, lateFee: 250, pct: 2, within: 6 }
 
@@ -203,4 +204,54 @@ describe("officer dictation in Tamil and Kannada", () => {
     ["ಸಾಲ 30000, ಪ್ರೊಸೆಸಿಂಗ್ ಫೀ 600, 12 ತಿಂಗಳು, ಕಂತು 2860, ತಡ ಶುಲ್ಕ 250, 6 ತಿಂಗಳ ಮೊದಲು 2 ಶೇಕಡಾ", "kn"],
   ]
   for (const [text, lang] of cases) it(`${lang}: ${text.slice(0, 24)}…`, () => expect(parseDictation(text, lang)).toEqual(all))
+})
+
+describe("officer dictation in Punjabi, Malayalam and Odia", () => {
+  // Machine-drafted sentences in the shapes a recogniser writes: number words, digits, and the English
+  // loan words officers use, in the language's own script or in Latin letters. Native review still needed.
+  const all = { amount: 30000, fee: 600, months: 12, emi: 2860, lateFee: 250, within: 6, pct: 2 }
+  const cases: Array<[string, string, "pa" | "ml" | "or"]> = [
+    ["field word first", "ਲੋਨ ਤੀਹ ਹਜ਼ਾਰ, ਫੀਸ ਛੇ ਸੌ, ਬਾਰਾਂ ਮਹੀਨੇ, ਕਿਸ਼ਤ ਦੋ ਹਜ਼ਾਰ ਅੱਠ ਸੌ ਸੱਠ, ਲੇਟ ਫੀਸ ਢਾਈ ਸੌ, ਛੇ ਮਹੀਨਿਆਂ ਦੇ ਅੰਦਰ ਦੋ ਪ੍ਰਤੀਸ਼ਤ", "pa"],
+    ["digits", "ਲੋਨ 30000, ਪ੍ਰੋਸੈਸਿੰਗ ਫੀਸ 600, 12 ਮਹੀਨੇ, ਕਿਸ਼ਤ 2860, ਲੇਟ ਫੀਸ 250, 6 ਮਹੀਨੇ ਤੋਂ ਪਹਿਲਾਂ 2 ਪ੍ਰਤੀਸ਼ਤ", "pa"],
+    ["English words in Gurmukhi", "ਤੀਹ ਹਜ਼ਾਰ ਦਾ ਲੋਨ, ਛੇ ਸੌ ਪ੍ਰੋਸੈਸਿੰਗ ਫ਼ੀਸ, ਬਾਰਾਂ ਮਹੀਨੇ, ਈਐਮਆਈ ਦੋ ਹਜ਼ਾਰ ਅੱਠ ਸੌ ਸੱਠ, ਲੇਟ ਫ਼ੀਸ ਢਾਈ ਸੌ, ਛੇ ਮਹੀਨੇ ਤੋਂ ਪਹਿਲਾਂ ਦੋ ਪਰਸੈਂਟ", "pa"],
+    ["English words in Latin letters", "loan 30000, processing fee 600, 12 ਮਹੀਨੇ, EMI 2860, late fee 250, 6 ਮਹੀਨੇ ਤੋਂ ਪਹਿਲਾਂ 2%", "pa"],
+    ["monthly instalment, fine after the amount", "ਤੀਹ ਹਜ਼ਾਰ ਲੋਨ, ਛੇ ਸੌ ਫੀਸ, ਬਾਰਾਂ ਮਹੀਨੇ, ਮਹੀਨਾਵਾਰ ਕਿਸ਼ਤ ਦੋ ਹਜ਼ਾਰ ਅੱਠ ਸੌ ਸੱਠ, ਦੇਰੀ ਹੋਣ ਤੇ ਢਾਈ ਸੌ ਜੁਰਮਾਨਾ, ਛੇ ਮਹੀਨੇ ਤੋਂ ਪਹਿਲਾਂ ਦੋ ਪ੍ਰਤੀਸ਼ਤ", "pa"],
+    ["field word first", "ലോൺ മുപ്പതിനായിരം, ഫീസ് അറുനൂറ്, പന്ത്രണ്ട് മാസം, തവണ രണ്ടായിരത്തി എണ്ണൂറ്റി അറുപത്, പിഴ ഇരുന്നൂറ്റമ്പത്, ആറ് മാസത്തിനുള്ളിൽ രണ്ട് ശതമാനം", "ml"],
+    ["digits", "ലോൺ 30000, പ്രോസസ്സിംഗ് ഫീസ് 600, 12 മാസം, തവണ 2860, പിഴ 250, 6 മാസത്തിന് മുൻപ് 2 ശതമാനം", "ml"],
+    ["English words in Malayalam script", "മുപ്പതിനായിരം രൂപ ലോൺ, അറുനൂറ് രൂപ പ്രോസസ്സിംഗ് ഫീസ്, പന്ത്രണ്ട് മാസം, ഇഎംഐ രണ്ടായിരത്തി എണ്ണൂറ്റി അറുപത്, ലേറ്റ് ഫീസ് ഇരുന്നൂറ്റമ്പത്, ആറ് മാസത്തിന് മുൻപ് രണ്ട് പെർസെന്റ്", "ml"],
+    ["English words in Latin letters", "loan 30000, processing fee 600, 12 മാസം, EMI 2860, late fee 250, 6 മാസത്തിനുള്ളിൽ 2%", "ml"],
+    ["monthly instalment, fine after the amount", "ലോൺ 30000, ഫീസ് 600, 12 മാസം, മാസത്തവണ 2860, വൈകിയാൽ 250 പിഴ, 6 മാസത്തിന് മുൻപ് 2 ശതമാനം", "ml"],
+    ["field word first", "ଲୋନ ତିରିଶ ହଜାର, ଫି ଛଅଶହ, ବାର ମାସ, କିସ୍ତି ଦୁଇ ହଜାର ଆଠଶହ ଷାଠିଏ, ଜୋରିମାନା ଦୁଇଶହ ପଚାଶ, ଛଅ ମାସ ଭିତରେ ଦୁଇ ପ୍ରତିଶତ", "or"],
+    ["digits", "ଲୋନ 30000, ପ୍ରୋସେସିଂ ଫି 600, 12 ମାସ, କିସ୍ତି 2860, ବିଳମ୍ବ ଫି 250, 6 ମାସ ପୂର୍ବରୁ 2 ପ୍ରତିଶତ", "or"],
+    ["English words in Odia script", "ତିରିଶ ହଜାର ଟଙ୍କା ଲୋନ, ଛଅଶହ ଟଙ୍କା ପ୍ରୋସେସିଂ ଫି, ବାର ମାସ, ଇଏମଆଇ ଦୁଇ ହଜାର ଆଠଶହ ଷାଠିଏ, ଲେଟ ଫି ଦୁଇଶହ ପଚାଶ, ଛଅ ମାସ ପୂର୍ବରୁ ଦୁଇ ପର୍ସେଣ୍ଟ", "or"],
+    ["English words in Latin letters", "loan 30000, processing fee 600, 12 ମାସ, EMI 2860, late fee 250, 6 ମାସ ପୂର୍ବରୁ 2%", "or"],
+    ["monthly instalment, fine after the amount", "ଲୋନ 30000, ଫି 600, 12 ମାସ, ମାସିକ କିସ୍ତି 2860, ବିଳମ୍ବ ହେଲେ 250 ଜୋରିମାନା, 6 ମାସ ପୂର୍ବରୁ 2 ପ୍ରତିଶତ", "or"],
+  ]
+  for (const [shape, text, lang] of cases) it(`${lang}, ${shape}`, () => expect(parseDictation(text, lang)).toEqual(all))
+
+  const partial: Array<[string, string, "pa" | "ml" | "or", Record<string, number>]> = [
+    ["a year's loan", "ਇੱਕ ਸਾਲ ਦਾ ਲੋਨ", "pa", { months: 12 }],
+    ["no foreclosure charge", "ਫੋਰਕਲੋਜ਼ਰ ਚਾਰਜ ਨਹੀਂ", "pa", { pct: 0 }],
+    ["no charge for paying in advance", "ਅਗਾਊਂ ਭੁਗਤਾਨ ਦਾ ਕੋਈ ਚਾਰਜ ਨਹੀਂ", "pa", { pct: 0 }],
+    ["a year's loan", "ഒരു വർഷത്തേക്ക് ലോൺ", "ml", { months: 12 }],
+    ["no charge for paying in advance", "മുൻകൂർ അടച്ചാൽ ചാർജ് ഇല്ല", "ml", { pct: 0 }],
+    ["a year's loan", "ଏକ ବର୍ଷ ପାଇଁ ଲୋନ", "or", { months: 12 }],
+    ["no charge for paying in advance", "ଆଗୁଆ ପରିଶୋଧ ପାଇଁ କୌଣସି ଚାର୍ଜ ନାହିଁ", "or", { pct: 0 }],
+    ["no foreclosure charge", "ഫോർക്ലോഷർ ചാർജ് ഇല്ല", "ml", { pct: 0 }],
+    ["no foreclosure charge", "ଫୋରକ୍ଲୋଜର ଚାର୍ଜ ନାହିଁ", "or", { pct: 0 }],
+  ]
+  for (const [shape, text, lang, want] of partial) it(`${lang}, ${shape}`, () => expect(parseDictation(text, lang)).toMatchObject(want))
+})
+
+describe("the English loan words, written in each language's own script", () => {
+  // what a recogniser set to the officer's language writes when he says "loan", "EMI", "late fee", "percent"
+  const all = { amount: 30000, fee: 600, months: 12, emi: 2860, lateFee: 250, within: 6, pct: 2 }
+  const cases: Array<[string, Lang]> = [
+    ["லோன் 30000, ப்ராசஸிங் ஃபீஸ் 600, 12 மாசம், இஎம்ஐ 2860, லேட் ஃபீஸ் 250, 6 மாசத்துக்குள் 2 பர்சென்ட்", "ta"],
+    ["లోన్ 30000, ప్రాసెసింగ్ ఫీజు 600, 12 నెలలు, ఈఎంఐ 2860, లేట్ ఫీజు 250, 6 నెలల ముందు 2 పర్సెంట్", "te"],
+    ["ಲೋನ್ 30000, ಪ್ರೊಸೆಸಿಂಗ್ ಫೀಸ್ 600, 12 ತಿಂಗಳು, ಇಎಂಐ 2860, ಲೇಟ್ ಫೀ 250, 6 ತಿಂಗಳ ಮೊದಲು 2 ಪರ್ಸೆಂಟ್", "kn"],
+    ["লোন 30000, প্রসেসিং ফি 600, 12 মাস, ইএমআই 2860, লেট ফি 250, 6 মাসের আগে 2 পার্সেন্ট", "bn"],
+    ["લોન 30000, પ્રોસેસિંગ ફી 600, 12 મહિના, ઈએમઆઈ 2860, લેટ ફી 250, 6 મહિના પહેલાં 2 પર્સેન્ટ", "gu"],
+  ]
+  for (const [text, lang] of cases) it(lang, () => expect(parseDictation(text, lang)).toEqual(all))
 })
