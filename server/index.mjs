@@ -213,12 +213,14 @@ export function normalizeSession(s) {
     ended: Number(s.ended) || Date.now(),
     facts: Array.isArray(s.facts) ? s.facts.slice(0, 5).map(cleanFact) : [],
     asked: Array.isArray(s.asked) ? s.asked.slice(0, 20) : [],
+    checks: cleanChecks(s.checks),
     received: Date.now(),
     sample: false,
   }
   // a session is never "completed" while a fact is unresolved
   if (entry.outcome === "sealed" && entry.facts.some((f) => !f.passed)) entry.outcome = "handback"
-  entry.needsReview = entry.outcome !== "sealed"
+  entry.flags = flagsOf(entry)
+  entry.needsReview = entry.outcome !== "sealed" || entry.flags.length > 0
   return entry
 }
 
@@ -254,6 +256,43 @@ function verify(res, url) {
 }
 
 const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0)
+const FACT_SET = new Set(["inHand", "monthly", "total", "lateFee", "earlyPayoff"])
+const factOr = (f) => (FACT_SET.has(f) ? f : "")
+
+/**
+  The checks that catch a "yes" without understanding. Affordability arrives as a level and a share
+  only: her household income never reaches the server. Exported for tests.
+*/
+export function cleanChecks(c) {
+  if (!c || typeof c !== "object") return null
+  const a = c.afford || {}
+  const share = Number(a.share)
+  return {
+    afford: {
+      level: ["ok", "tight", "over", "unknown"].includes(a.level) ? a.level : "unknown",
+      share: Number.isFinite(share) && share >= 0 && share < 100 ? Math.round(share * 100) / 100 : null,
+      otherLoans: typeof a.otherLoans === "boolean" ? a.otherLoans : null,
+    },
+    trap: c.trap && factOr(c.trap.fact) ? { fact: c.trap.fact, agreed: !!c.trap.agreed } : null,
+    recheck: Array.isArray(c.recheck) ? c.recheck.slice(0, 10).filter((r) => factOr(r?.fact)).map((r) => ({ fact: r.fact, reason: r.reason === "quick" ? "quick" : "meaning", same: !!r.same })) : [],
+    own: Array.isArray(c.own) ? c.own.slice(0, 5).filter((o) => factOr(o?.fact)).map((o) => ({ fact: o.fact, credited: !!o.credited })) : [],
+    notSure: Math.min(50, num(c.notSure)),
+    aprGap: c.aprGap && num(c.aprGap.printed) > 0 && num(c.aprGap.computed) > 0 ? { printed: num(c.aprGap.printed), computed: num(c.aprGap.computed) } : null,
+    officerAway: !!c.officerAway,
+  }
+}
+
+/** Why a session needs a person to look, beyond unresolved facts. */
+export function flagsOf(s) {
+  const c = s.checks
+  if (!c) return []
+  const out = []
+  if (c.afford.level === "over") out.push("over-half-income")
+  if (c.trap?.agreed) out.push("agreed-to-wrong")
+  if (c.recheck.some((r) => !r.same)) out.push("answers-disagree")
+  if (c.aprGap) out.push("apr-mismatch")
+  return out
+}
 /** Only known fields, as numbers and flags: no transcript ever reaches the dashboard. */
 function cleanFact(f) {
   const grades = Array.isArray(f?.grades) ? f.grades.filter((g) => ["exact", "approx", "incorrect"].includes(g)).slice(0, 10) : []
@@ -316,6 +355,31 @@ export function stats(all, includeSamples = true) {
     understanding[c] = { asked: rows.length, firstTry: rows.length ? rows.filter((f) => f.firstTry).length / rows.length : 0, understood: rows.length ? rows.filter((f) => f.passed).length / rows.length : 0 }
   }
   const confusing = [...perFact].sort((a, b) => a.firstTry - b.firstTry)[0] || null
+  // is she really following, or saying yes? only sessions that ran the checks count
+  const withChecks = list.filter((s) => s.checks)
+  const rate = (rows, pred) => (rows.length ? rows.filter(pred).length / rows.length : 0)
+  const traps = withChecks.filter((s) => s.checks.trap)
+  const rechecks = withChecks.flatMap((s) => s.checks.recheck)
+  const owns = withChecks.flatMap((s) => s.checks.own)
+  const told = withChecks.filter((s) => s.checks.afford.level !== "unknown")
+  const honesty = {
+    sessions: withChecks.length,
+    trapAsked: traps.length,
+    trapCaught: rate(traps, (s) => !s.checks.trap.agreed),
+    recheckAsked: rechecks.length,
+    recheckSame: rate(rechecks, (r) => r.same),
+    ownAsked: owns.length,
+    ownCredited: rate(owns, (o) => o.credited),
+    notSure: withChecks.reduce((a, s) => a + s.checks.notSure, 0),
+    officerAway: rate(withChecks, (s) => s.checks.officerAway),
+    afford: {
+      told: told.length,
+      ok: told.filter((s) => s.checks.afford.level === "ok").length,
+      tight: told.filter((s) => s.checks.afford.level === "tight").length,
+      over: told.filter((s) => s.checks.afford.level === "over").length,
+    },
+    aprMismatch: withChecks.filter((s) => s.checks.aprGap).length,
+  }
   const flagged = list.filter(coaching)
   // officer coaching: what to explain better, never a speed race
   const officers = {}
@@ -371,6 +435,7 @@ export function stats(all, includeSamples = true) {
     vouchers: sealed.filter((s) => s.voucher).length,
     perFact,
     understanding,
+    honesty,
     confusing,
     flagged: flagged.map((s) => ({ id: s.id, loanId: s.loanId, officer: s.officer, medianMs: medianMs(s) })),
     officers: board,
@@ -396,7 +461,8 @@ export function stats(all, includeSamples = true) {
         open: s.facts.filter((f) => !f.passed).length,
         helped: s.facts.filter((f) => f.helped || f.askedOfficer).length,
         unclear: unclearOf(s),
-        needsReview: s.outcome !== "sealed" || s.facts.some((f) => !f.passed),
+        needsReview: s.outcome !== "sealed" || s.facts.some((f) => !f.passed) || flagsOf(s).length > 0,
+        flags: flagsOf(s),
         qr: s.outcome === "sealed" && !!s.hash,
       })),
   }

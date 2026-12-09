@@ -21,6 +21,8 @@ export type Loan = {
   lateFee: number
   foreclosure: { pct: number; withinMonths: number }
   grievance: string
+  /** the APR printed on the paper, if the officer entered it: checked against the APR the numbers give */
+  printedApr?: number
 }
 
 export const DEMO_LOAN: Loan = {

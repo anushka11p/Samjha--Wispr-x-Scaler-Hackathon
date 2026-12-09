@@ -5,6 +5,7 @@
   behind "More". Everything she hears is generated from these numbers.
 */
 import * as React from "react"
+import { aprGap } from "@/lib/checks"
 import { AnimatePresence, motion } from "motion/react"
 import { ArrowRight, ChevronDown, ChevronLeft, Keyboard, Mic, RotateCcw } from "lucide-react"
 import { OrbBuddy } from "@/components/buddy/OrbBuddy"
@@ -488,6 +489,7 @@ function More() {
   const s = useFlow()
   const [open, setOpen] = React.useState(false)
   const t = terms(s.loan)
+  const gap = aprGap(s.loan.printedApr, t.apr)
   return (
     <div className="mt-5">
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="mx-auto flex items-center gap-1.5 rounded-full px-4 py-2 text-[14px] font-semibold text-forest/75 ring-1 ring-line">
@@ -501,6 +503,15 @@ function More() {
               <span className="text-right font-semibold">{Number.isFinite(t.cost) ? rupees(t.cost) : "—"}</span>
               <span className="text-forest/70">APR (incl. fee)</span>
               <span className="text-right font-semibold">{t.apr ? `${t.apr}%` : "—"}</span>
+              <span className="text-forest/70">APR printed on the KFS</span>
+              <span className="flex justify-end">
+                <NumberField label="APR printed on the KFS, percent" value={s.loan.printedApr ?? NaN} onChange={(n) => flow.setLoan({ ...s.loan, printedApr: Number.isFinite(n) && n > 0 ? n : undefined })} suffix="%" className="w-[6.5rem]" />
+              </span>
+              {gap ? (
+                <span className="col-span-2 mt-1 rounded-lg bg-haldi/30 px-2.5 py-1.5 text-[13px] leading-snug">
+                  The paper says {gap.printed}% but its own numbers give {gap.computed}%. Sakhi will tell her, and ask her to check with you.
+                </span>
+              ) : null}
               <span className="text-forest/70">Loan ID</span>
               <span className="mono text-right">{s.loan.id}</span>
             </div>

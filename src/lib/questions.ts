@@ -10,7 +10,11 @@ import { shuffle } from "./utils"
 export type Question = {
   id: string
   fact: FactId
-  kind: "number" | "yesno"
+  kind: "number" | "yesno" | "words"
+  /** a check beyond the five facts: a wrong statement to catch, the same fact asked again another way, or her own words */
+  role?: "trap" | "recheck" | "own"
+  /** why a fact is asked again: every meaning check is asked both ways; an instant perfect answer is asked again */
+  reason?: "meaning" | "quick"
   n?: number
   month?: number
   variant: number
@@ -92,4 +96,19 @@ export function makeQuestion(fact: FactId, t: Terms, rnd: () => number = Math.ra
 
 export function isCorrect(q: Question, answer: number | boolean) {
   return q.kind === "yesno" ? answer === q.expected : typeof answer === "number" && Math.abs(answer - (q.expected as number)) < 0.5
+}
+
+/** A statement that is wrong on purpose, about one fact: the right answer is always "no". */
+export function makeTrap(fact: FactId): Question {
+  return { id: `trap-${fact}-${++seq}`, fact, kind: "yesno", role: "trap", variant: 0, expected: false, exclude: [], choices: [true, false] }
+}
+
+/** The same fact asked again a different way (the other side of a yes/no, or other words for an amount). */
+export function makeRecheck(prev: Question, t: Terms, reason: "meaning" | "quick", rnd: () => number = Math.random): Question {
+  return { ...makeQuestion(prev.fact, t, rnd, prev), role: "recheck", reason }
+}
+
+/** Her own words for one idea; credited by fixed keyword lists (checks.ts), never by a model. */
+export function makeOwn(fact: FactId): Question {
+  return { id: `own-${fact}-${++seq}`, fact, kind: "words", role: "own", variant: 0, expected: true, exclude: [], choices: [] }
 }

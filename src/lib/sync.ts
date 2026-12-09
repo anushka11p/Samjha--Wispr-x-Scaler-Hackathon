@@ -7,6 +7,7 @@ import { API } from "@/voice/cloud"
 import type { FactId } from "./kfs"
 import type { SealedRecord, Via } from "./record"
 import type { Intent } from "./ask"
+import type { ChecksPayload } from "./checks"
 
 export type SessionFact = {
   f: FactId
@@ -22,6 +23,8 @@ export type SessionFact = {
   unclear: number
   askedOfficer: boolean
   helped: boolean
+  /** asked again another way, she gave a different answer */
+  inconsistent?: boolean
   ms: number[]
   via: Via[]
 }
@@ -46,6 +49,8 @@ export type SessionPayload = {
   ended: number
   facts: SessionFact[]
   asked: Intent[]
+  /** the checks that catch a "yes" without understanding; affordability as a level and share only */
+  checks?: ChecksPayload
   record?: SealedRecord
   hash?: string
 }

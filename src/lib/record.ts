@@ -36,6 +36,8 @@ export type FactRecord = {
   askedOfficer?: boolean
   /** the officer explained this one in person before she said it back */
   helped?: boolean
+  /** asked again another way, she gave a different answer */
+  inconsistent?: boolean
 }
 
 /** The Key Facts Statement as it was explained to her: enough to rebuild every sentence. */

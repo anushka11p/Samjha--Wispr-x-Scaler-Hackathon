@@ -22,12 +22,15 @@ import { Stamp } from "./indian"
 import { AskCard, RewardCard } from "./AfterSeal"
 import { SAKHI } from "@/lib/sakhi"
 import { groupSum } from "@/lib/numeracy"
+import { CHECK_LINES } from "@/lib/checks-lines"
+import { INCOME_CHOICES, OTHER_EMI_CHOICES } from "@/lib/checks"
 
 const BUDDY_H: Record<FlowState["phase"], number> = {
   officer: 0,
   handover: 240,
   consent: 170,
   intro: 250,
+  money: 120,
   explain: 128,
   teachIntro: 240,
   ask: 132,
@@ -77,6 +80,7 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
             {s.phase === "officer" ? <OfficerSetup /> : null}
             {s.phase === "handover" ? <HandoverScreen s={s} pack={pack} /> : null}
             {s.phase === "consent" ? <ConsentScreen s={s} pack={pack} /> : null}
+            {s.phase === "money" ? <MoneyScreen s={s} pack={pack} /> : null}
             {s.phase === "intro" || s.phase === "explain" || s.phase === "teachIntro" ? <ExplainScreen s={s} pack={pack} /> : null}
             {teach ? <TeachScreen s={s} pack={pack} /> : null}
             {s.phase === "handback" ? <HandbackScreen /> : null}
@@ -97,6 +101,15 @@ function HandoverScreen({ s, pack }: { s: FlowState; pack: Pack }) {
       <div className="text-[13px] font-medium text-forest/70">
         Officer: {s.retry ? "hand the phone back to" : "hand the phone to"} {name}
       </div>
+      {!s.checks.officerAway ? (
+        <div className="flex max-w-[19rem] flex-col items-center">
+          <h2 className="text-[22px] font-semibold leading-tight tracking-[-0.01em]">Let {name} answer on her own</h2>
+          <p className="mt-2 text-[15px] leading-relaxed text-forest/75">Hand her the phone and step out of earshot until she gives it back. Answers whispered to her don't show her understanding.</p>
+          <button type="button" onClick={() => flow.officerStepsAway()} className="clay-tone clay-press mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-forest px-5 text-[16px] font-semibold text-cream">
+            I'm stepping away <ArrowRight className="size-5" />
+          </button>
+        </div>
+      ) : (
       <div className="flex flex-col items-center">
         <div className="relative grid place-items-center">
           <motion.span className="absolute size-[150px] rounded-full border-2 border-rose" animate={{ scale: [1, 1.25], opacity: [0.8, 0] }} transition={{ duration: 2, repeat: Infinity, ease: "easeOut" }} />
@@ -116,6 +129,7 @@ function HandoverScreen({ s, pack }: { s: FlowState; pack: Pack }) {
           ))}
         </div>
       </div>
+      )}
       <button type="button" onClick={() => flow.restart()} className="flex items-center gap-1 text-[13px] text-forest/65">
         <ArrowLeft className="size-3.5" /> Officer setup
       </button>
@@ -226,6 +240,71 @@ function ExplainScreen({ s, pack }: { s: FlowState; pack: Pack }) {
   )
 }
 
+// ---------------- her household's money ----------------
+
+function MoneyScreen({ s, pack }: { s: FlowState; pack: Pack }) {
+  const L = CHECK_LINES[s.lang]
+  const m = s.money
+  const voice = flow.answerMode !== "tap"
+  const choices = m.step === "income" ? INCOME_CHOICES : OTHER_EMI_CHOICES
+  return (
+    <div className="flex h-full flex-col px-4 pb-3">
+      <Caption className="mb-2" />
+      <div className="flex min-h-0 flex-1 flex-col justify-center">
+        <div className="mb-3 text-center text-[17px] font-semibold">{L.ui.money}</div>
+        {m.heard !== null ? (
+          <div className="card w-full rounded-[24px] p-5 text-center">
+            <div className="display tabular text-[46px] font-semibold leading-none">{rupees(m.heard)}</div>
+            <div className="mt-1 text-[15px] text-forest/70">{L.ui.perMonth}</div>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <button type="button" onClick={() => flow.moneyConfirm(true)} className="clay-tone clay-press flex h-16 items-center justify-center gap-2 rounded-2xl bg-moss text-[21px] font-semibold text-forest" style={{ "--clay": "#839958" } as React.CSSProperties}>
+                <Check className="size-6" strokeWidth={2.6} /> {pack.ui.yes}
+              </button>
+              <button type="button" onClick={() => flow.moneyConfirm(false)} className="clay clay-press flex h-16 items-center justify-center gap-2 rounded-2xl text-[21px] font-semibold">
+                <X className="size-6" strokeWidth={2.6} /> {pack.ui.no}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-2">
+              {choices.map((c, i) => (
+                <motion.button
+                  key={c}
+                  type="button"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.04 }}
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => flow.moneySet(c)}
+                  className="clay clay-press flex h-[68px] flex-col items-center justify-center rounded-2xl"
+                >
+                  <span className="display tabular text-[19px] font-semibold">{c === 0 ? L.ui.none : rupees(c)}</span>
+                  {c > 0 ? <span className="text-[12px] text-forest/65">{L.ui.perMonth}</span> : null}
+                </motion.button>
+              ))}
+            </div>
+            <button type="button" onClick={() => flow.moneySet(null)} className="clay clay-press mx-auto mt-3 rounded-full px-5 py-2 text-[15px] font-medium text-forest/80">
+              {L.ui.skip}
+            </button>
+          </>
+        )}
+      </div>
+      <Transcript />
+      {voice ? (
+        <div className="flex items-end justify-center gap-4">
+          <div className="w-11" />
+          <MicButton size={72} />
+          <div className="mb-6">
+            <KeyboardToggle />
+          </div>
+        </div>
+      ) : null}
+      <KeyboardAnswer />
+    </div>
+  )
+}
+
 // ---------------- teach-back ----------------
 
 function ConfirmCard({ value, pack }: { value: number; pack: Pack }) {
@@ -247,10 +326,11 @@ function ConfirmCard({ value, pack }: { value: number; pack: Pack }) {
   )
 }
 
-function PicturesCard({ q, pack }: { q: Question; pack: Pack }) {
+function PicturesCard({ q, pack, lang }: { q: Question; pack: Pack; lang: FlowState["lang"] }) {
+  const L = CHECK_LINES[lang]
   return (
     <div className="w-full">
-      <div className="mb-3 text-center text-[17px] font-semibold">{pack.ui.pictures}</div>
+      <div className="mb-3 text-center text-[17px] font-semibold">{q.kind === "words" ? L.ui.ownWords : pack.ui.pictures}</div>
       <div className={cn("grid gap-2.5", q.kind === "yesno" ? "grid-cols-2" : "grid-cols-3")}>
         {q.choices.map((c, i) => (
           <motion.button
@@ -279,6 +359,26 @@ function PicturesCard({ q, pack }: { q: Question; pack: Pack }) {
           </motion.button>
         ))}
       </div>
+      <button type="button" onClick={() => flow.pickNotSure()} className="clay clay-press mx-auto mt-3 flex items-center gap-2 rounded-full px-5 py-2.5 text-[16px] font-semibold text-forest/85">
+        <span className="grid size-7 place-items-center rounded-full bg-haldi/45 text-[15px]">?</span> {L.ui.notSure}
+      </button>
+    </div>
+  )
+}
+
+/** A check beyond the five facts went well (a wrong statement caught, her own words credited) or needs a word. */
+function CheckCard({ s, ok }: { s: FlowState; ok: boolean }) {
+  const q = s.q
+  if (!q) return null
+  const L = CHECK_LINES[s.lang]
+  const label = q.role === "trap" ? (ok ? L.ui.caught : L.ui.agreedWrong) : L.ui.ownWords
+  return (
+    <div className="flex w-full flex-col items-center text-center">
+      <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 300, damping: 15 }} className={cn("clay-tone grid size-20 place-items-center rounded-full", ok ? "bg-moss" : "bg-haldi")} style={{ "--clay": ok ? "#839958" : "#e2a73b" } as React.CSSProperties}>
+        {ok ? <Check className="size-11 text-forest" strokeWidth={2.8} /> : <RotateCcw className="size-10 text-forest" strokeWidth={2.6} />}
+      </motion.div>
+      <div className="mt-4 text-[19px] font-semibold">{label}</div>
+      {q.role === "own" && s.heardText ? <p className="mt-2 max-w-[17rem] text-[15px] italic leading-snug text-forest/75">“{s.heardText}”</p> : null}
     </div>
   )
 }
@@ -337,24 +437,40 @@ function TeachScreen({ s, pack }: { s: FlowState; pack: Pack }) {
       <div className="flex min-h-0 flex-1 flex-col justify-center">
         <AnimatePresence mode="wait">
           <motion.div key={s.phase} initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.2 }}>
-            {s.phase === "ask" ? <FactSwatch fact={q.fact} pack={pack} t={s.t} n={q.n} month={q.month} reveal={false} question /> : null}
+            {s.phase === "ask" && (q.role === "own" || q.role === "recheck") ? (
+              <div className="mb-2 text-center">
+                <span className="rounded-full bg-haldi/35 px-3 py-1 text-[14px] font-semibold">{q.role === "own" ? CHECK_LINES[s.lang].ui.ownWords : CHECK_LINES[s.lang].recheckIntro}</span>
+              </div>
+            ) : null}
+            {s.phase === "ask" ? <FactSwatch fact={q.fact} pack={pack} t={s.t} n={q.n} month={q.month} reveal={false} question askKind={q.kind} /> : null}
             {s.phase === "confirm" && s.heardValue !== null ? <ConfirmCard value={s.heardValue} pack={pack} /> : null}
-            {s.phase === "pictures" ? <PicturesCard q={q} pack={pack} /> : null}
-            {s.phase === "correct" ? <CorrectCard s={s} pack={pack} /> : null}
-            {s.phase === "reexplain" ? <FactSwatch fact={q.fact} pack={pack} t={s.t} n={q.n} month={q.month} reveal /> : null}
+            {s.phase === "pictures" ? <PicturesCard q={q} pack={pack} lang={s.lang} /> : null}
+            {s.phase === "correct" && (q.role === "trap" || q.role === "own") ? <CheckCard s={s} ok /> : null}
+            {s.phase === "correct" && q.role !== "trap" && q.role !== "own" ? <CorrectCard s={s} pack={pack} /> : null}
+            {s.phase === "reexplain" && (q.role === "trap" || q.role === "own") ? <CheckCard s={s} ok={false} /> : null}
+            {s.phase === "reexplain" && q.role !== "trap" && q.role !== "own" ? <FactSwatch fact={q.fact} pack={pack} t={s.t} n={q.n} month={q.month} reveal /> : null}
             {s.phase === "reexplain" && q.fact === "total" ? <GroupBars emi={s.t.emi} months={s.t.months} pack={pack} /> : null}
           </motion.div>
         </AnimatePresence>
       </div>
       <Transcript />
-      {s.phase === "ask" || s.phase === "pictures" ? (
+      {s.phase === "ask" || (s.phase === "pictures" && q.role !== "trap") ? (
         <div className="mb-1 flex justify-center gap-2">
-          <button type="button" onClick={() => flow.example()} className="clay clay-press rounded-full px-3 py-1.5 text-[13px] font-medium">
-            {SAKHI[s.lang].exampleLabel}
-          </button>
-          <button type="button" onClick={() => void flow.needHelp()} className="clay clay-press rounded-full px-3 py-1.5 text-[13px] font-medium">
-            {SAKHI[s.lang].helpLabel}
-          </button>
+          {q.role !== "trap" ? (
+            <>
+              <button type="button" onClick={() => flow.example()} className="clay clay-press rounded-full px-3 py-1.5 text-[13px] font-medium">
+                {SAKHI[s.lang].exampleLabel}
+              </button>
+              <button type="button" onClick={() => void flow.needHelp()} className="clay clay-press rounded-full px-3 py-1.5 text-[13px] font-medium">
+                {SAKHI[s.lang].helpLabel}
+              </button>
+            </>
+          ) : null}
+          {s.phase === "ask" ? (
+            <button type="button" onClick={() => flow.pickNotSure()} className="clay clay-press rounded-full px-3 py-1.5 text-[13px] font-medium">
+              {CHECK_LINES[s.lang].ui.notSure}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {micOn ? (

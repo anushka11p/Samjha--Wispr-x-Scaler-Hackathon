@@ -220,6 +220,7 @@ export function FactSwatch({
   month,
   reveal = true,
   question = false,
+  askKind,
   className,
 }: {
   fact: FactId
@@ -229,8 +230,11 @@ export function FactSwatch({
   month?: number
   reveal?: boolean
   question?: boolean
+  /** how the question is answered, when it differs from the fact's own kind (a wrong statement is yes/no) */
+  askKind?: "number" | "yesno" | "words"
   className?: string
 }) {
+  const kind = askKind ?? KIND[fact]
   const tone = FACT_TONE[fact]
   const text = pack.facts(t)[fact]
   return (
@@ -239,9 +243,9 @@ export function FactSwatch({
         {text.title}
       </div>
       <div className="display tabular mt-1 text-[46px] font-semibold leading-[1.05]">
-        {question ? (KIND[fact] === "yesno" ? `${pack.ui.yes} / ${pack.ui.no}?` : "₹ ?") : headline(fact, t)}
+        {question ? (kind === "yesno" ? `${pack.ui.yes} / ${pack.ui.no}?` : kind === "words" ? "…?" : "₹ ?") : headline(fact, t)}
       </div>
-      {(!question || fact === "lateFee" || fact === "earlyPayoff") && (
+      {(!question || ((fact === "lateFee" || fact === "earlyPayoff") && kind !== "words")) && (
         <div className="mt-4">
           <FactVisual fact={fact} pack={pack} t={t} n={n} month={month} reveal={reveal} />
         </div>

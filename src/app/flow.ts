@@ -18,12 +18,12 @@
   - no listening without her yes; if she says no, she answers with pictures
 */
 import { useSyncExternalStore } from "react"
-import { DEMO_LOAN, FACTS, firstNameOf, loanProblems, terms, type FactId, type Loan, type Terms } from "@/lib/kfs"
+import { CHECK, DEMO_LOAN, FACTS, firstNameOf, loanProblems, terms, type FactId, type Loan, type Terms } from "@/lib/kfs"
 import { LANGS, PACKS, herName } from "@/lib/i18n"
-import { makeQuestion, payoffMonths, type Question } from "@/lib/questions"
+import { makeOwn, makeQuestion, makeRecheck, makeTrap, payoffMonths, type Question } from "@/lib/questions"
 import { factStatus, gradeQuestion, understood, type Grade } from "@/lib/grade"
 import { totalSteps, lateSteps } from "@/lib/numeracy"
-import { pickFromAlternatives, type Lang } from "@/lib/numbers"
+import { normText, pickFromAlternatives, type Lang } from "@/lib/numbers"
 import { command, saysDontKnow, yesNo } from "@/lib/intent"
 import { applyDictated, bestDictation, type Field } from "@/lib/dictation"
 import { buildRecord, canonical, kfsFingerprint, sha256, snapshot, type Attempt, type Consent, type FactRecord, type SealedRecord, type Via } from "@/lib/record"
@@ -36,12 +36,15 @@ import { shuffle } from "@/lib/utils"
 import { MEANING, pct } from "@/lib/meaning"
 import { SAKHI } from "@/lib/sakhi"
 import { isAndroid } from "@/lib/device"
+import { affordability, aprGap, ownFact, ownWords, pickTrap, type ChecksPayload } from "@/lib/checks"
+import { CHECK_LINES, SKIP_WORDS } from "@/lib/checks-lines"
 
 export type Phase =
   | "officer"
   | "handover"
   | "consent"
   | "intro"
+  | "money"
   | "explain"
   | "teachIntro"
   | "ask"
@@ -101,9 +104,20 @@ export type FlowState = {
   voiceIssue: VoiceIssue | null
   showKeyboard: boolean
   lastOk: boolean | null
+  /** her household's money, as she chose to tell it (never sent to the lender: only the share is) */
+  money: { step: "income" | "other"; income: number | null; otherEmi: number | null; heard: number | null }
+  /** the checks that catch a "yes" without understanding */
+  checks: Omit<ChecksPayload, "afford" | "aprGap">
+  /** the extra questions after the five facts: her own words, a wrong statement, the same facts asked another way */
+  extras: Question[]
+  extraIndex: number
+  inExtras: boolean
+  extrasBuilt: boolean
 }
 
 const FAST = 1.18
+/** an answer this fast (ms after the question ends), perfect and first time, is asked again later another way */
+export const QUICK_MS = 1200
 const SAVE_KEY = "samjha.officer.v2"
 
 // "voice" is the officer's pick; the older "speaker" field only ever held the old default, so it is ignored
@@ -159,6 +173,12 @@ const session = () => ({
   sealHash: null,
   clips: {},
   lastOk: null,
+  money: { step: "income" as const, income: null, otherEmi: null, heard: null },
+  checks: { trap: null, recheck: [], own: [], notSure: 0, officerAway: false } as FlowState["checks"],
+  extras: [] as Question[],
+  extraIndex: 0,
+  inExtras: false,
+  extrasBuilt: false,
 })
 
 function initial(): FlowState {
@@ -202,6 +222,10 @@ class Flow {
   private silences = 0
   private pending: { via: Via; clip: string | null } = { via: "voice", clip: null }
   private roundStart: Partial<Record<FactId, number>> = {}
+  /** the last question asked about each fact, so a recheck asks it the other way */
+  private lastQ: Partial<Record<FactId, Question>> = {}
+  /** facts answered perfectly and instantly by voice: asked again later, another way */
+  private quick = new Set<FactId>()
 
   get = () => this.s
   subscribe = (fn: () => void) => {
@@ -251,7 +275,17 @@ class Flow {
     const ok = await say(text, this.s.lang)
     return ok && this.live(id)
   }
+  private get L() {
+    return CHECK_LINES[this.s.lang]
+  }
   private questionText(q: Question) {
+    if (q.role === "trap") {
+      const t = this.s.t
+      const tr = this.L.trap
+      const line = q.fact === "inHand" ? tr.inHand(t.amount) : q.fact === "monthly" ? tr.monthly(t.emi) : tr.lateFee(t.lateFee)
+      return line + " " + this.pack.say.yesNoOnly
+    }
+    if (q.role === "own") return q.fact === "inHand" ? this.L.ownAsk.inHand : this.L.ownAsk.lateFee
     if (q.fact === "total") {
       const m = MEANING[this.s.lang]
       return (q.variant === 0 ? m.totalMore(this.s.t.amount) : m.totalOnly(this.s.t.amount)) + " " + this.pack.say.yesNoOnly
@@ -335,6 +369,7 @@ class Flow {
     const p = this.s.phase
     if (p === "explain") void this.showCard(this.s.explainIndex)
     else if (p === "consent") void this.runConsent()
+    else if (p === "money") void this.runMoney(this.s.money.step)
     else if (p === "ask" || p === "pictures") void this.reAsk()
     else if (p === "confirm" && this.s.heardValue !== null) void this.confirm(this.s.heardValue, this.s.heardText, this.pending.via, this.pending.clip)
   }
@@ -364,6 +399,8 @@ class Flow {
     if (loanProblems(this.s.loan).length) return
     this.newScene()
     this.roundStart = {}
+    this.lastQ = {}
+    this.quick = new Set()
     this.patch({ ...session(), started: Date.now(), order: shuffle(FACTS), phase: "handover" })
     if (this.s.recordAudio && !isAndroid()) {
       const ok = await mic.open()
@@ -381,6 +418,11 @@ class Flow {
     abortListening()
     Object.values(this.s.clips).forEach((u) => URL.revokeObjectURL(u))
     this.patch({ ...session() })
+  }
+
+  /** The officer hands over and steps back, so her answers are her own. Recorded for the lender. */
+  officerStepsAway() {
+    if (this.s.phase === "handover") this.patch({ checks: { ...this.s.checks, officerAway: true } })
   }
 
   // ---------------- borrower: consent and explanation ----------------
@@ -412,7 +454,92 @@ class Flow {
   private async runIntro() {
     const id = this.newScene()
     this.patch({ phase: "intro" })
-    if (await this.speak(SAKHI[this.s.lang].intro(this.name), id)) void this.showCard(0)
+    if (await this.speak(SAKHI[this.s.lang].intro(this.name), id)) void this.runMoney("income")
+  }
+
+  // ---------------- borrower: her household's money ----------------
+
+  /** Two questions in her own money, before any loan term: what the home earns, what it already pays. Both can be skipped. */
+  private async runMoney(step: "income" | "other") {
+    const id = this.newScene()
+    this.silences = 0
+    this.patch({ phase: "money", money: { ...this.s.money, step, heard: null } })
+    if (await this.speak(step === "income" ? this.L.incomeAsk : this.L.otherAsk, id)) this.autoListen(id)
+  }
+
+  private async moneyHeard(n: number) {
+    const id = this.newScene()
+    this.silences = 0
+    this.patch({ money: { ...this.s.money, heard: n } })
+    if (await this.speak(this.L.moneyHeard(n), id)) this.autoListen(id)
+  }
+
+  /** A picture tapped, "skip", or a heard amount she confirmed. null = she chose not to say. */
+  moneySet(v: number | null) {
+    if (this.s.phase !== "money") return
+    const m = this.s.money
+    if (m.step === "income") {
+      this.patch({ money: { ...m, income: v, heard: null } })
+      if (v === null) void this.moneyDone(true)
+      else void this.runMoney("other")
+    } else {
+      this.patch({ money: { ...m, otherEmi: v, heard: null } })
+      void this.moneyDone(false)
+    }
+  }
+
+  moneyConfirm(yes: boolean) {
+    const n = this.s.money.heard
+    if (this.s.phase !== "money" || n === null) return
+    if (yes) this.moneySet(n)
+    else void this.runMoney(this.s.money.step)
+  }
+
+  private async moneyDone(skipped: boolean) {
+    const id = this.newScene()
+    if (skipped) {
+      if (await this.speak(this.L.moneySkip, id)) void this.showCard(0)
+    } else void this.showCard(0)
+  }
+
+  private moneyAnswer(alts: string[], auto: boolean) {
+    const m = this.s.money
+    if (!alts.length) {
+      if (!auto) return
+      this.silences++
+      // the pictures are on screen; after one gentle repeat, wait for a tap
+      if (this.silences < 2) void this.prompt(m.heard !== null ? this.L.moneyHeard(m.heard) : m.step === "income" ? this.L.incomeAsk : this.L.otherAsk)
+      return
+    }
+    const c = command(alts[0])
+    if (c?.cmd === "switchLang" && c.lang) return this.setLang(c.lang)
+    if (c?.cmd === "repeat") return void this.runMoney(m.step)
+    const skip = alts.some((a) => SKIP_WORDS.some((w) => normText(a).includes(normText(w)))) || alts.some(saysDontKnow)
+    const hit = pickFromAlternatives(alts, this.s.lang, [])
+    const yn = alts.map(yesNo).find((v) => v !== null) ?? null
+    if (m.heard !== null) {
+      if (hit && hit.value !== m.heard) return void this.moneyHeard(hit.value)
+      if (yn === true || (hit && hit.value === m.heard)) return this.moneySet(m.heard)
+      if (yn === false) return void this.runMoney(m.step)
+      return void this.prompt(this.pack.say.yesNoOnly)
+    }
+    if (hit && hit.value > 0) return void this.moneyHeard(hit.value)
+    if (m.step === "other" && (yn === false || (hit && hit.value === 0))) return this.moneySet(0)
+    if (skip) return this.moneySet(null)
+    void this.prompt(m.step === "income" ? this.L.incomeAsk : this.L.otherAsk)
+  }
+
+  /** Her instalment in her own money: a day's share, what is left for the home, and the RBI half-of-income line. */
+  affordLine() {
+    const t = this.s.t
+    const m = this.s.money
+    const a = affordability(t.emi, m.income, m.otherEmi)
+    const L = this.L
+    const parts = [L.perDay(t.emi, a.perDay)]
+    if (a.left !== null) parts.push(L.left(a.left))
+    if (a.level === "over") parts.push(L.over)
+    else if (a.level === "tight") parts.push(L.tight)
+    return parts.join(" ")
   }
 
   async showCard(i: number) {
@@ -427,12 +554,16 @@ class Flow {
     const t = this.s.t
     const m = MEANING[this.s.lang]
     if (f === "inHand" && t.processingFee > 0) return this.fx[f].explain + " " + m.feeWhy(t.processingFee, t.amount, t.inHand)
-    if (f === "total") return this.fx[f].explain + " " + m.aprSay(pct(t.apr))
+    if (f === "total") {
+      const gap = aprGap(t.printedApr, t.apr)
+      return this.fx[f].explain + " " + m.aprSay(pct(t.apr)) + (gap ? " " + this.L.aprGap(pct(gap.printed), pct(gap.computed)) : "")
+    }
+    if (f === "monthly") return this.fx[f].explain + " " + this.affordLine()
     return this.fx[f].explain
   }
 
   nextCard() {
-    if (this.s.phase === "intro") return void this.showCard(0)
+    if (this.s.phase === "intro") return void this.runMoney("income")
     if (this.s.phase !== "explain") return
     if (this.s.explainIndex < FACTS.length - 1) void this.showCard(this.s.explainIndex + 1)
     else void this.teachIntro()
@@ -459,12 +590,18 @@ class Flow {
   }
 
   private async ask(qIndex: number, prev?: Question, preface?: string) {
-    const id = this.newScene()
     const q = makeQuestion(this.s.order[qIndex], this.s.t, Math.random, prev)
     // adaptive: a fact she asked to hear again gets a worked example from her own loan before its first question
     if (!prev && this.s.revisit.includes(q.fact)) preface = [preface, this.exampleFor(q.fact)].filter(Boolean).join(" ")
+    this.patch({ qIndex, inExtras: false })
+    return this.askQ(q, preface)
+  }
+
+  private async askQ(q: Question, preface?: string) {
+    const id = this.newScene()
+    if (q.role !== "trap" && q.role !== "own") this.lastQ[q.fact] = q
     this.silences = 0
-    this.patch({ phase: this.answerMode === "tap" ? "pictures" : "ask", qIndex, q, hearFails: 0, heardValue: null, heardText: "", lastOk: null })
+    this.patch({ phase: this.answerMode === "tap" ? "pictures" : "ask", q, hearFails: 0, heardValue: null, heardText: "", lastOk: null })
     this.askedAt = performance.now()
     const ok = await this.speak((preface ? preface + " " : "") + this.questionText(q), id)
     if (ok) {
@@ -567,6 +704,7 @@ class Flow {
     const grade = this.gradeOf(q, value)
     // nothing clear was heard: ask again, it never counts against her
     if (grade === "ambiguous") return this.notHeard(this.pack.say.louder)
+    if (q.role === "trap") return this.trapAnswer(q, value === true)
     const ok = understood(grade)
     const prev = s.facts[q.fact]
     const attempt: Attempt = { q: q.id, heard, value, ok, grade, via, at: Date.now() - s.started, ms: Math.round(performance.now() - this.askedAt) }
@@ -574,21 +712,106 @@ class Flow {
     const roundTries = rec.tries - (this.roundStart[q.fact] ?? 0)
     // two tries a round, then the officer explains in person: no endless loop
     rec.status = factStatus(grade, roundTries)
+    let checks = s.checks
+    if (q.role === "recheck") {
+      // the same fact, asked another way: both answers have to agree, or the officer goes over it
+      checks = { ...checks, recheck: [...checks.recheck, { fact: q.fact, reason: q.reason ?? "meaning", same: ok }] }
+      rec.status = ok ? "passed" : "help"
+      if (!ok) rec.inconsistent = true
+    } else if (ok && grade === "exact" && via === "voice" && attempt.ms < QUICK_MS && prev.attempts.length === 0) {
+      // instant and perfect, first time: fine, but asked once more later, another way
+      this.quick.add(q.fact)
+    }
     const clips = clip ? { ...s.clips, [clipKey(q.fact, rec.attempts.length - 1)]: clip } : s.clips
     const id = this.newScene()
-    this.patch({ facts: { ...s.facts, [q.fact]: rec }, clips, lastOk: ok, phase: ok ? "correct" : "reexplain" })
+    this.patch({ facts: { ...s.facts, [q.fact]: rec }, clips, checks, lastOk: ok, phase: ok ? "correct" : "reexplain" })
     const p = this.pack
     const re = this.fx[q.fact].re({ n: q.n, month: q.month })
     if (ok) {
       // close counts as understood, but she always hears the exact amount
       const line = grade === "approx" && typeof value === "number" ? SAKHI[s.lang].approx(value, q.expected as number) : p.say.correct[Math.floor(Math.random() * p.say.correct.length)]
       if (await this.speak(line, id)) this.nextQuestion()
-    } else if (rec.status === "help") {
+    } else if (rec.status === "help" || q.role === "recheck") {
       if (await this.speak(p.say.wrong + " " + re + " " + SAKHI[s.lang].officerNoted, id)) this.nextQuestion()
     } else {
       // a different way of saying it, with the sums done for her
       if (await this.speak(p.say.wrong + " " + this.simpler(q), id)) void this.ask(s.qIndex, q)
     }
+  }
+
+  /** The wrong statement: catching it is praised; agreeing is corrected kindly and noted, never a wrong fact. */
+  private async trapAnswer(q: Question, agreed: boolean) {
+    const id = this.newScene()
+    this.patch({ checks: { ...this.s.checks, trap: { fact: q.fact, agreed } }, lastOk: !agreed, phase: agreed ? "reexplain" : "correct" })
+    const line = agreed ? this.L.trapAgreed + " " + this.cardLine(q.fact) : this.L.trapCaught
+    if (await this.speak(line, id)) this.nextQuestion()
+  }
+
+  /** Her own words, credited by fixed keyword lists; a miss is explained again and noted, never a wrong fact. */
+  private async ownAnswer(q: Question, alts: string[]) {
+    const res = ownWords(q.fact, this.s.lang, alts, this.s.t)
+    const id = this.newScene()
+    this.patch({
+      checks: { ...this.s.checks, own: [...this.s.checks.own, { fact: q.fact, credited: res.credited }] },
+      heardText: alts[0] ?? "",
+      lastOk: res.credited,
+      phase: res.credited ? "correct" : "reexplain",
+    })
+    const line = res.credited ? this.L.ownGood : this.L.ownMissed + " " + this.exampleFor(q.fact)
+    if (await this.speak(line, id)) this.nextQuestion()
+  }
+
+  /** "I don't know" is a good answer, not a wrong one: thanked, then explained again. */
+  private async notSure() {
+    const q = this.s.q
+    if (!q) return
+    this.patch({ checks: { ...this.s.checks, notSure: this.s.checks.notSure + 1 } })
+    if (q.role === "own") return this.ownAnswer(q, [])
+    if (q.role === "trap") {
+      // unsure about a wrong statement is not agreeing with it: noted as not agreed, and explained
+      const id = this.newScene()
+      this.patch({ checks: { ...this.s.checks, trap: { fact: q.fact, agreed: false } }, lastOk: false, phase: "reexplain" })
+      if (await this.speak(this.L.notSure + " " + this.cardLine(q.fact), id)) this.nextQuestion()
+      return
+    }
+    const id = this.newScene()
+    if (this.s.phase === "reexplain" || this.s.phase === "confirm") this.patch({ phase: "ask" })
+    const explain = q.fact === "total" || q.fact === "monthly" || q.fact === "inHand" ? this.cardLine(q.fact) : this.fx[q.fact].explain
+    if (await this.speak(this.L.notSure + " " + explain + " " + this.questionText(q), id)) {
+      this.askedAt = performance.now()
+      this.autoListen(id)
+    }
+  }
+
+  /** The "not sure" picture. */
+  pickNotSure() {
+    if (!["ask", "pictures"].includes(this.s.phase)) return
+    void this.notSure()
+  }
+
+  /** After the five facts: her own words, one wrong statement, and every meaning check (and any instant answer) asked the other way. */
+  private buildExtras(): Question[] {
+    const t = this.s.t
+    const passed = (f: FactId) => this.s.facts[f].status === "passed"
+    const out: Question[] = []
+    const own = ownFact(t)
+    if (this.answerMode !== "tap" && passed(own)) out.push(makeOwn(own))
+    out.push(makeTrap(pickTrap(t)))
+    const meaning = FACTS.filter((f) => CHECK[f] === "meaning")
+    for (const f of FACTS) {
+      const prev = this.lastQ[f]
+      if (!prev || !passed(f)) continue
+      if (meaning.includes(f)) out.push(makeRecheck(prev, t, "meaning"))
+      else if (this.quick.has(f)) out.push(makeRecheck(prev, t, "quick"))
+    }
+    return out
+  }
+
+  private async startExtras() {
+    const extras = this.buildExtras()
+    this.patch({ extras, extraIndex: 0, extrasBuilt: true, inExtras: true })
+    if (!extras.length) return this.finish()
+    return this.askQ(extras[0], extras[0].role === "recheck" ? this.L.recheckIntro : undefined)
   }
 
   private gradeOf(q: Question, value: number | boolean | null): Grade {
@@ -640,7 +863,19 @@ class Flow {
   }
 
   private nextQuestion() {
-    if (this.s.qIndex + 1 < this.s.order.length) void this.ask(this.s.qIndex + 1)
+    const s = this.s
+    if (s.inExtras) {
+      const i = s.extraIndex + 1
+      if (i < s.extras.length) {
+        const q = s.extras[i]
+        const first = q.role === "recheck" && s.extras[i - 1]?.role !== "recheck"
+        this.patch({ extraIndex: i })
+        return void this.askQ(q, first ? this.L.recheckIntro : undefined)
+      }
+      return void this.finish()
+    }
+    if (s.qIndex + 1 < s.order.length) void this.ask(s.qIndex + 1)
+    else if (!s.extrasBuilt) void this.startExtras()
     else void this.finish()
   }
 
@@ -693,6 +928,7 @@ class Flow {
         unclear: r.unclear ?? 0,
         askedOfficer: !!r.askedOfficer,
         helped: !!r.helped,
+        inconsistent: !!r.inconsistent,
         ms: r.attempts.map((a) => a.ms),
         via: r.attempts.map((a) => a.via),
       }
@@ -715,6 +951,7 @@ class Flow {
       ended: Date.now(),
       facts,
       asked: s.asked,
+      checks: this.checksPayload(),
       ...(outcome === "sealed" && s.record && s.sealHash ? { record: s.record, hash: s.sealHash } : {}),
     }
     this.patch({ sync: "sending" })
@@ -722,6 +959,17 @@ class Flow {
     if (this.s.sessionId !== payload.id) return
     if (reply?.signed && reply.signature) this.patch({ sync: "sent", signed: { signature: reply.signature, signedAt: reply.signedAt ?? Date.now(), voucher: reply.voucher } })
     else this.patch({ sync: reply ? "sent" : "queued" })
+  }
+
+  /** What the lender sees of the checks: shares and levels, never her income. */
+  checksPayload(): ChecksPayload {
+    const s = this.s
+    const a = affordability(s.t.emi, s.money.income, s.money.otherEmi)
+    return {
+      ...s.checks,
+      afford: { level: a.level, share: a.share, otherLoans: s.money.otherEmi === null ? null : s.money.otherEmi > 0 },
+      aprGap: aprGap(s.t.printedApr, s.t.apr),
+    }
   }
 
   /** "Ask Samjha": answer from her own loan's numbers only. */
@@ -743,7 +991,7 @@ class Flow {
       this.roundStart[f] = facts[f].tries
     }
     this.newScene()
-    this.patch({ facts, order: left, retry: true, phase: "handover" })
+    this.patch({ facts, order: left, retry: true, phase: "handover", inExtras: false })
   }
 
   private async runRetry() {
@@ -868,6 +1116,8 @@ class Flow {
         if (typeof yn === "boolean") return this.consentAnswer(yn)
         return void this.prompt(this.pack.say.yesNoOnly)
       }
+      case "money":
+        return this.moneyAnswer(alts, auto)
       case "intro":
       case "explain": {
         if (quiet) return auto && this.s.phase === "explain" ? this.nextCard() : undefined
@@ -876,7 +1126,7 @@ class Flow {
         if (c?.cmd === "next") return this.nextCard()
         if (c && this.s.phase === "explain") this.noteRevisit(FACTS[this.s.explainIndex])
         if (c?.cmd === "example" && this.s.phase === "explain") return this.example()
-        if (c) return this.s.phase === "intro" ? void this.showCard(0) : this.repeatCard()
+        if (c) return this.s.phase === "intro" ? void this.runMoney("income") : this.repeatCard()
         return auto ? this.nextCard() : undefined
       }
       case "ask":
@@ -898,11 +1148,14 @@ class Flow {
     if (!q) return
     if (this.s.phase === "reexplain") this.patch({ phase: "ask" })
     if (!alts.length) return this.notHeard(this.pack.say.louder)
+    // "I don't know" is welcomed, never guessed around
+    if (alts.some(saysDontKnow)) return this.notSure()
     const c = command(alts[0])
     if (c?.cmd === "switchLang" && c.lang) return this.setLang(c.lang)
     if (c?.cmd === "repeat") return this.reAsk()
-    if (c?.cmd === "example") return this.example()
-    if (c?.cmd === "notUnderstood") return this.explainAgain()
+    if (c?.cmd === "example" && q.role !== "trap") return this.example()
+    if (c?.cmd === "notUnderstood") return q.role ? this.notSure() : this.explainAgain()
+    if (q.kind === "words") return this.ownAnswer(q, alts)
     if (q.kind === "number") {
       const hit = pickFromAlternatives(alts, this.s.lang, q.exclude)
       if (!hit) return this.notHeard(this.pack.say.louder)
@@ -915,7 +1168,6 @@ class Flow {
       const yn = yesNo(a)
       if (yn !== null) return this.evaluate(yn, a, via, clip)
     }
-    if (alts.some(saysDontKnow)) return this.explainAgain()
     return this.notHeard(this.pack.say.yesNoOnly)
   }
 

@@ -36,7 +36,27 @@ type Recent = {
   helped: number
   unclear: number
   needsReview: boolean
+  flags?: string[]
   qr: boolean
+}
+type Honesty = {
+  sessions: number
+  trapAsked: number
+  trapCaught: number
+  recheckAsked: number
+  recheckSame: number
+  ownAsked: number
+  ownCredited: number
+  notSure: number
+  officerAway: number
+  afford: { told: number; ok: number; tight: number; over: number }
+  aprMismatch: number
+}
+const FLAG_NAME: Record<string, string> = {
+  "over-half-income": "Instalments over half of income",
+  "agreed-to-wrong": "Agreed to a wrong statement",
+  "answers-disagree": "Answers disagreed",
+  "apr-mismatch": "Printed APR differs",
 }
 type Stats = {
   sessions: number
@@ -52,6 +72,7 @@ type Stats = {
   vouchers: number
   perFact: FactStat[]
   understanding?: Record<"recall" | "meaning", { asked: number; firstTry: number; understood: number }>
+  honesty?: Honesty
   confusing: FactStat | null
   flagged: Array<{ id: string; loanId: string; officer: string; medianMs: number | null }>
   officers: Officer[]
@@ -309,6 +330,49 @@ export default function LenderPage() {
               </div>
             </section>
 
+            {/* ---------- is she really following? ---------- */}
+            {stats.honesty && stats.honesty.sessions > 0 ? (
+              <section className="card mt-4 rounded-2xl p-5">
+                <h2 className="text-[20px] font-semibold tracking-[-0.01em]">Is she following, or just saying yes?</h2>
+                <p className="mt-1 max-w-[72ch] text-[14px] leading-relaxed text-forest/70">
+                  A borrower who doesn't follow often agrees with everything. So each session also asks a wrong statement she should reject, asks every meaning check a second way, and asks her to explain one idea in her own words. None of these block a loan. They tell you where to look.
+                </p>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {(
+                    [
+                      ["Caught the wrong statement", stats.honesty.trapCaught, `of ${stats.honesty.trapAsked} asked "nothing extra if late?" or similar`],
+                      ["Same answer when asked again", stats.honesty.recheckSame, `of ${stats.honesty.recheckAsked} meaning checks asked a second way`],
+                      ["Explained it in her own words", stats.honesty.ownCredited, `of ${stats.honesty.ownAsked} asked why less money reaches her hand`],
+                      ["Officer stepped away", stats.honesty.officerAway, `of ${stats.honesty.sessions} sessions, so the answers were hers`],
+                    ] as const
+                  ).map(([title, v, d]) => (
+                    <div key={title}>
+                      <div className="text-[14px] font-semibold text-forest/70">{title}</div>
+                      <div className="display tabular mt-1 text-[30px] font-semibold leading-none">{pct(v)}</div>
+                      <div className="mt-1 text-[13px] leading-snug text-forest/65">{d}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
+                  <div>
+                    <div className="text-[14px] font-semibold text-forest/70">Can she afford it?</div>
+                    <p className="mt-1 text-[14.5px] leading-relaxed">
+                      {stats.honesty.afford.told} borrowers told Sakhi their household's monthly income. All their instalments come to under 40% of it for <b>{stats.honesty.afford.ok}</b>, 40–50% for <b>{stats.honesty.afford.tight}</b>, and{" "}
+                      <b className="text-haldi-ink">over half for {stats.honesty.afford.over}</b>, above the RBI's limit for microfinance loans.
+                    </p>
+                    <p className="mt-1 text-[13px] text-forest/65">Only the share reaches this dashboard, never her income.</p>
+                  </div>
+                  <div>
+                    <div className="text-[14px] font-semibold text-forest/70">She said "I'm not sure"</div>
+                    <p className="mt-1 text-[14.5px] leading-relaxed">
+                      <b>{stats.honesty.notSure}</b> times, and was explained again each time. Saying so is better than guessing, and Sakhi thanks her for it.
+                      {stats.honesty.aprMismatch ? ` In ${stats.honesty.aprMismatch} sessions the APR printed on the paper didn't match the loan's own numbers.` : ""}
+                    </p>
+                  </div>
+                </div>
+              </section>
+            ) : null}
+
             {/* ---------- languages ---------- */}
             <section className="card mt-4 overflow-x-auto rounded-2xl p-5">
               <h2 className="flex items-center gap-2 text-[20px] font-semibold tracking-[-0.01em]">
@@ -493,6 +557,11 @@ export default function LenderPage() {
                         {r.approx ? <span className="rounded-full bg-haldi/30 px-2 py-0.5">{r.approx} approximate</span> : null}
                         {r.open ? <span className="rounded-full bg-rose/25 px-2 py-0.5">{r.open} unresolved</span> : null}
                         {r.unclear >= 2 ? <span className="rounded-full bg-forest/[0.06] px-2 py-0.5">speech issue</span> : null}
+                        {(r.flags ?? []).map((f) => (
+                          <span key={f} className="rounded-full bg-haldi/35 px-2 py-0.5 font-medium">
+                            {FLAG_NAME[f] ?? f}
+                          </span>
+                        ))}
                         {r.sample ? null : <span className="rounded-full bg-forest/[0.06] px-2 py-0.5">{r.qr ? "QR copy issued" : "No QR copy"}</span>}
                       </div>
                     </li>
