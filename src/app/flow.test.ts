@@ -36,7 +36,12 @@ vi.mock("@/voice/speech", () => ({
   voiceStore: { get: () => ({ interim: "" }) },
   DEFAULT_SPEAKER: "test",
 }))
-vi.mock("@/voice/cloud", () => ({ checkCloud: async () => {} }))
+vi.mock("@/voice/cloud", () => ({
+  checkCloud: async () => {},
+  recheckCloud: async () => {
+    heard.lines.push({ text: "(server checked again)", phase: "" })
+  },
+}))
 vi.mock("@/lib/sync", () => ({ sendSession: async () => null, flushOutbox: async () => {} }))
 vi.stubGlobal("window", globalThis)
 
@@ -184,5 +189,20 @@ describe("what she hears is money, not finance", () => {
     await start()
     const card = heard.lines.find((l) => l.phase === "explain" && l.text.includes(rupees(t.inHand)))!.text
     expect(card.split(rupees(t.processingFee)).length - 1).toBe(1)
+  })
+})
+
+describe("the officer's Check again button", () => {
+  // the server's own check only knows the key is set, not whether Sarvam has credits left
+  it("speaks a line after checking the server, so Sarvam itself is asked", async () => {
+    flow.restart()
+    await settle()
+    const from = heard.lines.length
+    await flow.checkVoiceAgain()
+    await settle()
+    const lines = heard.lines.slice(from).map((l) => l.text)
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toBe("(server checked again)")
+    expect(lines[1]).not.toBe("")
   })
 })

@@ -19,7 +19,8 @@ import type { Lang } from "@/lib/numbers"
 import { cn, rupees } from "@/lib/utils"
 import { Link } from "react-router-dom"
 import { BarChart3, Volume2 } from "lucide-react"
-import { isNativeApp, recheckCloud, serverAddress, setServer, useCloud } from "@/voice/cloud"
+import { isNativeApp, serverAddress, setServer, useCloud } from "@/voice/cloud"
+import { voiceStatus } from "@/components/app/voice-status"
 
 const EXAMPLE: Partial<Record<Lang, string>> = {
   hi: "“तीस हज़ार का लोन, छह सौ फीस, बारह महीने, अट्ठाईस सौ साठ की किश्त, लेट फीस ढाई सौ, छह महीने से पहले दो प्रतिशत”",
@@ -541,22 +542,7 @@ function VoicePanel() {
   const s = useFlow()
   const c = useCloud()
   const natural = s.voiceEngine === "natural"
-  const status = !natural
-    ? "Using the phone's own voice."
-    : !c.checked
-      ? "Checking for the natural voice…"
-      : !c.server
-        ? isNativeApp()
-          ? "Can't reach the Samjha server. Check the address below and that this phone is on the same Wi-Fi."
-          : "No Samjha server here (static demo), so the phone's voice is used."
-        : !c.voice
-          ? "Natural voice: key not set. Add SARVAM_API_KEY to .env and restart."
-          : c.creditsOut
-            ? "Sarvam says this key has no credits left, so the phone's voice is used. Top up the Sarvam account, then check again."
-            : c.failed
-            ? "The natural voice didn't answer, so the phone's voice is used for now."
-            : "Natural voice on: Sarvam AI, made for Indian languages."
-  const ready = natural && c.server && c.voice && !c.failed
+  const { ready, text: status } = voiceStatus(c, natural, isNativeApp())
   return (
     <section className="card mt-4 rounded-2xl p-4">
       <div className="flex items-center justify-between gap-3">
@@ -584,7 +570,7 @@ function VoicePanel() {
           <Volume2 className="size-4" /> Hear it
         </button>
         {natural && c.server && c.voice && (c.creditsOut || c.failed) ? (
-          <button type="button" onClick={() => void recheckCloud().then(() => flow.refreshVoice())} className="text-[12.5px] font-semibold text-teal">
+          <button type="button" onClick={() => void flow.checkVoiceAgain()} className="text-[12.5px] font-semibold text-teal">
             Check again
           </button>
         ) : null}

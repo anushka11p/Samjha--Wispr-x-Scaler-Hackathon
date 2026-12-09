@@ -35,7 +35,7 @@ import { command, saysDontKnow, yesNo } from "@/lib/intent"
 import { applyDictated, bestDictation, type Field } from "@/lib/dictation"
 import { buildRecord, canonical, kfsFingerprint, sha256, snapshot, type Attempt, type Consent, type FactRecord, type SealedRecord, type Via } from "@/lib/record"
 import { abortListening, canListen, DEFAULT_SPEAKER, hush, listen, mic, say, setVoicePrefs, setVoiceRate, stopListening, usingNaturalVoice, voiceIssue, voiceStore, type Heard } from "@/voice/speech"
-import { checkCloud } from "@/voice/cloud"
+import { checkCloud, recheckCloud } from "@/voice/cloud"
 import { answerFor, matchIntent, EXTRA, type Intent } from "@/lib/ask"
 import { flushOutbox, sendSession, type SessionPayload } from "@/lib/sync"
 import { issueFromError, type VoiceIssue } from "@/voice/support"
@@ -347,6 +347,14 @@ class Flow {
   previewVoice() {
     const id = this.newScene()
     void this.speak(SAKHI[this.s.lang].intro(this.name).split(/(?<=[।.!?])\s+/)[0], id)
+  }
+
+  /** The officer's "Check again" (say, after topping up Sarvam). The server's own check only knows the key is set,
+   *  so a spoken line is what asks Sarvam: a top-up is heard at once, and no credits switch the natural voice back off. */
+  async checkVoiceAgain() {
+    await recheckCloud()
+    this.refreshVoice()
+    this.previewVoice()
   }
 
   setLang(lang: Lang) {
