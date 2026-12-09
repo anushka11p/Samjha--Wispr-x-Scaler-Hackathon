@@ -72,11 +72,11 @@ export function meaningKeys(t: Terms, rnd: () => number = Math.random): MeaningK
 /**
   One teach-back question. prev: the question she just got wrong (a number question changes its
   words; a yes-or-no question keeps its right answer). want: the right answer for a yes-or-no
-  question's first asking (meaningKeys).
+  question's first asking (meaningKeys). id: given by a caller that numbers its own questions
+  (the session machine), so nothing outside it changes.
 */
-export function makeQuestion(fact: FactId, t: Terms, rnd: () => number = Math.random, prev?: Question, want?: boolean): Question {
+export function makeQuestion(fact: FactId, t: Terms, rnd: () => number = Math.random, prev?: Question, want?: boolean, id = `${fact}-${++seq}`): Question {
   const variant = prev ? (KIND[fact] === "yesno" ? prev.variant : (prev.variant + 1) % 2) : Math.floor(rnd() * 2)
-  const id = `${fact}-${++seq}`
   const base = { id, fact, kind: KIND[fact], variant }
   switch (fact) {
     case "inHand": {
