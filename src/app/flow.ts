@@ -20,6 +20,7 @@ import type { Lang } from "@/lib/numbers"
 import { flushOutbox, sendSession } from "@/lib/sync"
 import { isAndroid } from "@/lib/device"
 import type { ChecksPayload } from "@/lib/checks"
+import { borrowerKey, type Archetype, type Part, type Profile, type Rhythm, type Season } from "@/lib/profile"
 import {
   FAST,
   affordLineOf,
@@ -79,6 +80,13 @@ function browserEnv(): Env {
     android: isAndroid(),
   }
 }
+
+/**
+  Confirmed profiles, kept in memory on this device for as long as the page is open, so a second
+  session for the same borrower doesn't ask her four questions again. Never in localStorage: on
+  an officer's phone, that would leave her income on the lender's device (profile.ts, FIREWALL).
+*/
+const profiles = new Map<string, Profile>()
 
 class Flow {
   private s: FlowState
@@ -171,6 +179,9 @@ class Flow {
         return
       case "revoke":
         e.urls.forEach((u) => URL.revokeObjectURL(u))
+        return
+      case "keepProfile":
+        profiles.set(e.key, e.profile)
         return
     }
   }
@@ -272,7 +283,7 @@ class Flow {
   }
   async beginSession() {
     this.micOpening = Promise.resolve()
-    this.dispatch({ type: "begin" })
+    this.dispatch({ type: "begin", profile: profiles.get(borrowerKey(this.s.loan.borrower)) ?? null })
     await this.micOpening
   }
   restart() {
@@ -301,6 +312,32 @@ class Flow {
   }
   moneyConfirm(yes: boolean) {
     this.dispatch({ type: "moneyConfirm", yes })
+  }
+  // her life (Jeevan Chitra), by pictures: null means she skipped that one
+  profileWork(archetype: Archetype | null) {
+    this.dispatch({ type: "profileWork", archetype })
+  }
+  profileTiming(rhythm: Rhythm | null) {
+    this.dispatch({ type: "profileTiming", rhythm })
+  }
+  profileSeason(season: Season) {
+    this.dispatch({ type: "profileSeason", season })
+  }
+  profileAmount(value: number | null) {
+    this.dispatch({ type: "profileAmount", value })
+  }
+  profileOther(value: number | null) {
+    this.dispatch({ type: "profileOther", value })
+  }
+  profileConfirm(yes: boolean) {
+    this.dispatch({ type: "profileConfirm", yes })
+  }
+  profileFix(part: Part) {
+    this.dispatch({ type: "profileFix", part })
+  }
+  /** she'd rather not say: nothing is kept */
+  profileSkip() {
+    this.dispatch({ type: "profileSkip" })
   }
   /** Her instalment in her own money: a day's share, what is left for the home, and the RBI half-of-income line. */
   affordLine() {

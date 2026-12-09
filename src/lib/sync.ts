@@ -51,6 +51,8 @@ export type SessionPayload = {
   checks?: ChecksPayload
   record?: SealedRecord
   hash?: string
+  /** FIREWALL: her life profile is never sent to the lender (profile.ts). This makes code that tried not compile. */
+  profile?: never
 }
 
 export type SignedReply = { id: string; signed: boolean; signature?: string; signedAt?: number; voucher?: string }

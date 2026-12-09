@@ -567,6 +567,8 @@ export function extractNumbers(text: string, lang: Lang = "hi"): FoundNumber[] {
   let lastWasUnit = false
   let lastDigits = false
   let lastMul = Infinity
+  /** the last thousand, lakh or crore in this number: the same or a bigger one after it starts a second number */
+  let lastBig = 0
   let frac: "sawa" | "saadhe" | "paune" | null = null
   let curBefore = false
 
@@ -577,6 +579,7 @@ export function extractNumbers(text: string, lang: Lang = "hi"): FoundNumber[] {
     active = false
     lastWasUnit = false
     lastMul = Infinity
+    lastBig = 0
     curBefore = false
   }
 
@@ -620,8 +623,17 @@ export function extractNumbers(text: string, lang: Lang = "hi"): FoundNumber[] {
       }
       if (it.v === 100) current = (current || 1) * 100
       else {
+        // "बारह हज़ार और सात हज़ार": a thousand after a thousand is a second number, not ₹19,000
+        if (lastBig > 0 && it.v >= lastBig) {
+          const carry = current
+          out.push({ value: Math.round(total * 100) / 100, currency: curBefore, index: out.length })
+          total = 0
+          current = carry
+          curBefore = false
+        }
         total += (current || 1) * it.v
         current = 0
+        lastBig = it.v
       }
       lastWasUnit = false
       lastMul = it.v

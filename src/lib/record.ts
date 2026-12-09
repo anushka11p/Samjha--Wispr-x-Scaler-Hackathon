@@ -95,6 +95,8 @@ export type SealedRecord = {
   started: number // epoch ms
   sealed: number
   facts: SealedFact[]
+  /** FIREWALL: her life profile is never in the record the lender verifies (profile.ts) */
+  profile?: never
 }
 
 function hex(buf: ArrayBuffer) {

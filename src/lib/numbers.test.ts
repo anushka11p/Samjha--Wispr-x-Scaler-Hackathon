@@ -133,6 +133,20 @@ describe("several numbers in one sentence", () => {
   it("keeps them apart", () => {
     expect(extractNumbers("2 किश्त के 500 रुपये", "hi").map((n) => n.value)).toEqual([2, 500])
   })
+  it("a second thousand after a thousand is a second number, with or without 'and'", () => {
+    const values = (text: string, lang: "hi" | "mr" | "ta" | "kn" | "en") => extractNumbers(text, lang).map((n) => n.value)
+    expect(values("बारह हज़ार और सात हज़ार", "hi")).toEqual([12000, 7000])
+    expect(values("बारह हज़ार सात हज़ार", "hi")).toEqual([12000, 7000])
+    expect(values("बारा हजार आणि सात हजार", "mr")).toEqual([12000, 7000])
+    expect(values("பன்னிரண்டாயிரம் ஏழாயிரம்", "ta")).toEqual([12000, 7000])
+    expect(values("ಹನ್ನೆರಡು ಸಾವಿರ ಏಳು ಸಾವಿರ", "kn")).toEqual([12000, 7000])
+    expect(values("twelve thousand and seven thousand", "en")).toEqual([12000, 7000])
+  })
+  it("a smaller step after a bigger one is still the same number", () => {
+    expect(extractNumbers("एक लाख और बीस हज़ार", "hi").map((n) => n.value)).toEqual([120000])
+    expect(extractNumbers("दो हज़ार और पांच सौ", "hi").map((n) => n.value)).toEqual([2500])
+    expect(extractNumbers("one lakh twenty thousand", "en").map((n) => n.value)).toEqual([120000])
+  })
 })
 
 describe("yes / no", () => {

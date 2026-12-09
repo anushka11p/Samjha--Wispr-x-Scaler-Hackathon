@@ -9,10 +9,16 @@
 
   One borrower session, start to finish:
 
-  officer (types or dictates the KFS) → handover → consent → intro → her money → explain ×5
+  officer (types or dictates the KFS) → handover → consent → intro → her life → explain ×5
          → teach-back (ask → correct | confirm → correct | re-explain) ×5
          → sealed            (all five understood, in her own words)
          → handback → officer explains in person → retry only what's left → sealed
+
+  Her life: in Hindi, Marathi, Tamil, Kannada and English, Jeevan Chitra (profile.ts): four
+  questions about her work and money, read back for her yes, asked once and skipped when her
+  profile is already known; she can always say she'd rather not. In the other six languages, the
+  two money questions (what the home earns, what it already pays). Either way, never sent to the
+  lender: only the affordability level and share are, as before.
 
   Every step costs her effort, and she may not follow an idea even when it is repeated, so
   nothing is asked beyond the five facts. Agreeing with everything is caught inside them: one of
@@ -49,6 +55,27 @@ import { MEANING } from "@/lib/meaning"
 import { SAKHI } from "@/lib/sakhi"
 import { affordability, aprGap, type ChecksPayload } from "@/lib/checks"
 import { CHECK_LINES, SKIP_WORDS } from "@/lib/checks-lines"
+import {
+  amountsOf,
+  archetypeOf,
+  borrowerKey,
+  emptyProfile,
+  lowMonthsOf,
+  obligationsOf,
+  partOf,
+  planIncome,
+  rhythmOf,
+  saysNothing,
+  saysRight,
+  saysSame,
+  SEASON_MONTHS,
+  type Archetype,
+  type Part,
+  type Profile,
+  type Rhythm,
+  type Season,
+} from "@/lib/profile"
+import { hasProfile, PROFILE_LINES, readBack, unitLine, type ProfileLang } from "@/lib/profile-lines"
 
 export type Phase =
   | "officer"
@@ -56,6 +83,7 @@ export type Phase =
   | "consent"
   | "intro"
   | "money"
+  | "profile"
   | "explain"
   | "teachIntro"
   | "ask"
@@ -67,6 +95,11 @@ export type Phase =
   | "sealed"
 
 export type AnswerMode = "hands" | "hold" | "tap"
+
+/** Jeevan Chitra's steps: four questions (the amounts can take two turns), the read-back, and which part to change. */
+export type ProfileStep = "work" | "timing" | "amounts" | "bad" | "other" | "readback" | "fix"
+/** The profile being asked, until she says it's right. redo: one part is being asked again, then the read-back. */
+export type ProfileDraft = { step: ProfileStep; p: Profile; redo: boolean }
 
 export type FlowState = {
   phase: Phase
@@ -117,6 +150,12 @@ export type FlowState = {
   lastOk: boolean | null
   /** her household's money, as she chose to tell it (never sent to the lender: only the share is) */
   money: { step: "income" | "other"; income: number | null; otherEmi: number | null; heard: number | null }
+  /**
+    Jeevan Chitra, once she said it's right (or known from before). FIREWALL: for explaining and for
+    Sarathi only; payloadOf and recordOf never read it (profile.ts).
+  */
+  profile: Profile | null
+  pdraft: ProfileDraft
   /** what the lender sees of a "yes" without understanding: none of it costs her a question */
   checks: Omit<ChecksPayload, "afford" | "aprGap">
 
@@ -186,7 +225,8 @@ export type Event =
   | { type: "sayToOfficer"; text: string }
   | { type: "previewVoice" }
   | { type: "dictated"; alts: string[]; error?: string }
-  | { type: "begin" }
+  /** profile: hers, if it is already known (a returning borrower): her four questions are skipped */
+  | { type: "begin"; profile?: Profile | null }
   | { type: "micOpened"; ok: boolean }
   | { type: "restart" }
   | { type: "officerStepsAway" }
@@ -197,6 +237,17 @@ export type Event =
   | { type: "consent"; yes: boolean }
   | { type: "moneySet"; value: number | null }
   | { type: "moneyConfirm"; yes: boolean }
+  // her life, by pictures: null means she skipped that one
+  | { type: "profileWork"; archetype: Archetype | null }
+  | { type: "profileTiming"; rhythm: Rhythm | null }
+  /** a season chip, on or off */
+  | { type: "profileSeason"; season: Season }
+  | { type: "profileAmount"; value: number | null }
+  | { type: "profileOther"; value: number | null }
+  | { type: "profileConfirm"; yes: boolean }
+  | { type: "profileFix"; part: Part }
+  /** she'd rather not say: nothing is kept */
+  | { type: "profileSkip" }
   | { type: "showCard"; i: number }
   | { type: "nextCard" }
   | { type: "prevCard" }
@@ -244,6 +295,8 @@ export type Effect =
   | { kind: "post"; outcome: Outcome; from: FlowState }
   /** the recordings of a session that ended are let go */
   | { kind: "revoke"; urls: string[] }
+  /** keep her confirmed profile for Sarathi and for her next session: never with the lender's data (profile.ts) */
+  | { kind: "keepProfile"; key: string; profile: Profile }
 
 /** The officer's settings, as this device keeps them. "voice" is the officer's pick of speaker. */
 export type Saved = { loan: Loan; officerLang: Lang; handsFree: boolean; fastVoice: boolean; lang: Lang; voiceEngine: "natural" | "phone"; voice: string }
@@ -282,6 +335,8 @@ const session = (env: Pick<Env, "now" | "uuid">) => ({
   clips: {},
   lastOk: null,
   money: { step: "income" as const, income: null, otherEmi: null, heard: null },
+  profile: null as Profile | null,
+  pdraft: { step: "work", p: emptyProfile(), redo: false } as ProfileDraft,
   checks: { trap: null, notSure: 0, officerAway: false } as FlowState["checks"],
 })
 
@@ -322,10 +377,19 @@ export function step(state: FlowState, ev: Event, env: Env): { state: FlowState;
 
 export const answerModeOf = (s: FlowState, canListen: boolean): AnswerMode => (s.consent?.voice === false || !canListen ? "tap" : s.handsFree ? "hands" : "hold")
 
+/**
+  What the home earns and already pays: from her profile if she gave one (planned on a hard month,
+  since the instalment doesn't stop in one), else from the two money questions.
+*/
+export function householdOf(s: FlowState): { income: number | null; otherEmi: number | null } {
+  if (s.profile) return { income: planIncome(s.profile), otherEmi: s.profile.other.monthly }
+  return { income: s.money.income, otherEmi: s.money.otherEmi }
+}
+
 /** Her instalment in her own money: a day's share, what is left for the home, and the RBI half-of-income line. */
 export function affordLineOf(s: FlowState) {
   const t = s.t
-  const m = s.money
+  const m = householdOf(s)
   const a = affordability(t.emi, m.income, m.otherEmi)
   const L = CHECK_LINES[s.lang]
   const parts = [L.perDay(t.emi, a.perDay)]
@@ -347,10 +411,11 @@ export function exampleOf(s: FlowState, f: FactId) {
 
 /** What the lender sees of the checks: shares and levels, never her income. */
 export function checksOf(s: FlowState): ChecksPayload {
-  const a = affordability(s.t.emi, s.money.income, s.money.otherEmi)
+  const m = householdOf(s)
+  const a = affordability(s.t.emi, m.income, m.otherEmi)
   return {
     ...s.checks,
-    afford: { level: a.level, share: a.share, otherLoans: s.money.otherEmi === null ? null : s.money.otherEmi > 0 },
+    afford: { level: a.level, share: a.share, otherLoans: m.otherEmi === null ? null : m.otherEmi > 0 },
     aprGap: aprGap(s.t.printedApr, s.t.apr),
   }
 }
@@ -464,6 +529,10 @@ class Tx {
   private get L() {
     return CHECK_LINES[this.s.lang]
   }
+  /** Jeevan Chitra's lines: only asked for in a language that has them (hasProfile) */
+  private get P() {
+    return PROFILE_LINES[this.s.lang as ProfileLang]
+  }
   /** Something new starts: whatever was being said stops, and so does listening Samjha started on its own. */
   private newScene() {
     this.do({ kind: "hush" })
@@ -535,7 +604,7 @@ class Tx {
       case "dictated":
         return this.applyDictation(ev.alts, ev.error)
       case "begin":
-        return this.beginSession()
+        return this.beginSession(ev.profile ?? null)
       case "micOpened":
         if (!ev.ok) this.patch({ recordAudio: false })
         return
@@ -554,9 +623,32 @@ class Tx {
       case "consent":
         return this.consentAnswer(ev.yes)
       case "moneySet":
+        // the money step's "skip", pressed where her four questions took its place: she'd rather not say
+        if (this.s.phase === "profile" && ev.value === null) return this.profileSkip()
         return this.moneySet(ev.value)
       case "moneyConfirm":
         return this.moneyConfirm(ev.yes)
+      case "profileWork":
+        if (this.atStep("work")) this.setDraft({ archetype: ev.archetype ?? "other" }, "work")
+        return
+      case "profileTiming":
+        if (this.atStep("timing")) this.setDraft({ rhythm: ev.rhythm }, "timing")
+        return
+      case "profileSeason":
+        return this.toggleSeason(ev.season)
+      case "profileAmount":
+        return this.profileAmount(ev.value)
+      case "profileOther":
+        if (this.atStep("other")) this.setDraft({ other: { kinds: ev.value ? this.s.pdraft.p.other.kinds : [], monthly: ev.value } }, "other")
+        return
+      case "profileConfirm":
+        if (!this.atStep("readback")) return
+        return ev.yes ? this.profileDone() : this.runProfile("fix")
+      case "profileFix":
+        if (this.atStep("readback") || this.atStep("fix")) this.profileFix(ev.part)
+        return
+      case "profileSkip":
+        return this.profileSkip()
       case "showCard":
         return this.showCard(ev.i)
       case "nextCard":
@@ -613,7 +705,7 @@ class Tx {
       case "intro":
         return this.runIntro()
       case "money":
-        return this.runMoney("income")
+        return this.herLife()
       case "card":
         return this.showCard(n.i)
       case "ask":
@@ -640,6 +732,7 @@ class Tx {
     if (p === "explain") this.showCard(this.s.explainIndex)
     else if (p === "consent") this.runConsent()
     else if (p === "money") this.runMoney(this.s.money.step)
+    else if (p === "profile") return hasProfile(lang) ? this.runProfile(this.s.pdraft.step) : this.runMoney("income")
     else if (p === "ask" || p === "pictures") this.reAsk()
     else if (p === "confirm" && this.s.heardValue !== null) this.confirm(this.s.heardValue, this.s.heardText, this.s.pending.via, this.s.pending.clip)
   }
@@ -657,11 +750,11 @@ class Tx {
     this.patch({ dictation: { text: best?.text ?? "", fields }, voiceIssue: alts.length ? null : this.s.voiceIssue })
   }
 
-  private beginSession() {
+  private beginSession(profile: Profile | null) {
     if (loanProblems(this.s.loan).length) return
     this.newScene()
     const keys = meaningKeys(this.s.t, this.env.rnd)
-    this.patch({ ...session(this.env), started: this.env.now, order: shuffle(FACTS, this.env.rnd), phase: "handover", roundStart: {}, keys })
+    this.patch({ ...session(this.env), started: this.env.now, order: shuffle(FACTS, this.env.rnd), phase: "handover", roundStart: {}, keys, profile })
     if (this.s.recordAudio && !this.env.android) this.do({ kind: "openMic" })
   }
 
@@ -771,6 +864,207 @@ class Tx {
     this.prompt(m.step === "income" ? this.L.incomeAsk : this.L.otherAsk)
   }
 
+  // ---------------- borrower: her life (Jeevan Chitra) ----------------
+
+  /** After the intro: her four questions, or straight to the loan when her profile is known; the two money questions in the other languages. */
+  private herLife() {
+    if (this.s.profile) return this.showCard(0)
+    if (hasProfile(this.s.lang)) return this.runProfile("work")
+    this.runMoney("income")
+  }
+
+  private atStep(step: ProfileStep) {
+    return this.s.phase === "profile" && this.s.pdraft.step === step
+  }
+
+  private runProfile(step: ProfileStep, draft: Partial<ProfileDraft> = {}) {
+    if (!hasProfile(this.s.lang)) return this.runMoney("income")
+    const id = this.newScene()
+    this.patch({ silences: 0, phase: "profile", pdraft: { ...this.s.pdraft, ...draft, step } })
+    this.speak(this.profileLine(step), id, { to: "listen" })
+  }
+
+  private profileLine(step: ProfileStep) {
+    const P = this.P
+    switch (step) {
+      case "work":
+        return P.workAsk
+      case "timing":
+        return P.timingAsk
+      case "amounts":
+        return P.amountsAsk
+      case "bad":
+        return P.badAsk
+      case "other":
+        return P.otherAsk
+      case "readback":
+        return readBack(this.s.pdraft.p, this.s.lang as ProfileLang)
+      case "fix":
+        return P.fixAsk
+    }
+  }
+
+  /** Fill in what she said or tapped, then go on. */
+  private setDraft(p: Partial<Profile>, from: ProfileStep) {
+    const d = this.s.pdraft
+    this.patch({ pdraft: { ...d, p: { ...d.p, ...p } } })
+    this.profileNext(from)
+  }
+
+  /** The step after this one, in order; while one part is being changed, back to the read-back. */
+  private profileNext(from: ProfileStep) {
+    const d = this.s.pdraft
+    // one amount heard, or the good month tapped: the hard month is asked on its own
+    if (from === "amounts" && d.p.good !== null && d.p.bad === null) return this.runProfile("bad")
+    if (d.redo) return this.runProfile("readback", { redo: false })
+    const order: ProfileStep[] = ["work", "timing", "amounts", "other", "readback"]
+    this.runProfile(order[order.indexOf(from === "bad" ? "amounts" : from) + 1])
+  }
+
+  private profileAmount(v: number | null) {
+    if (this.atStep("amounts")) return this.setDraft(v === null ? { good: null, bad: null } : { good: v }, "amounts")
+    if (!this.atStep("bad")) return
+    const g = this.s.pdraft.p.good
+    // a "hard month" bigger than the good one was the good one
+    this.setDraft(v !== null && g !== null && v > g ? { good: v, bad: g } : { bad: v }, "bad")
+  }
+
+  /** A season chip: its months join the hard months, or leave them. Nothing is said. */
+  private toggleSeason(season: Season) {
+    if (!this.atStep("timing") && !this.atStep("amounts") && !this.atStep("bad")) return
+    const d = this.s.pdraft
+    const months = SEASON_MONTHS[season]
+    const on = months.every((m) => d.p.lowMonths.includes(m))
+    const lowMonths = on ? d.p.lowMonths.filter((m) => !months.includes(m)) : [...new Set([...d.p.lowMonths, ...months])].sort((a, b) => a - b)
+    this.patch({ pdraft: { ...d, p: { ...d.p, lowMonths } } })
+  }
+
+  /** She said one part is wrong: only that part is cleared and asked again, then the read-back. */
+  private profileFix(part: Part) {
+    const cleared: Record<Part, Partial<Profile>> = {
+      work: { archetype: "other" },
+      timing: { rhythm: null, lowMonths: [] },
+      amounts: { good: null, bad: null },
+      other: { other: { kinds: [], monthly: null } },
+    }
+    this.runProfile(part, { p: { ...this.s.pdraft.p, ...cleared[part] }, redo: true })
+  }
+
+  /** She said it's right: kept for her loan's explanation and for Sarathi, never for the lender. */
+  private profileDone() {
+    const p = this.s.pdraft.p
+    const id = this.newScene()
+    this.patch({ profile: p })
+    this.do({ kind: "keepProfile", key: borrowerKey(this.s.loan.borrower), profile: p })
+    this.speak(this.P.thanks, id, { to: "card", i: 0 })
+  }
+
+  /** She'd rather not say: nothing is kept, and the loan is explained without her units. */
+  private profileSkip() {
+    if (this.s.phase !== "profile") return
+    const id = this.newScene()
+    this.patch({ pdraft: { step: "work", p: emptyProfile(), redo: false } })
+    this.speak(this.L.moneySkip, id, { to: "card", i: 0 })
+  }
+
+  /** Not a word Samjha knows for this question: once, she is asked to say it again or tap; then it waits for a tap. */
+  private profileUnclear() {
+    const silences = this.s.silences + 1
+    this.patch({ silences })
+    if (silences < 2) this.prompt(this.P.unclear)
+  }
+
+  private profileAnswer(alts: string[], auto: boolean) {
+    const d = this.s.pdraft
+    const lang = this.s.lang
+    if (!alts.length) {
+      if (!auto) return
+      const silences = this.s.silences + 1
+      this.patch({ silences })
+      // the pictures are on screen; after one gentle repeat, wait for a tap
+      if (silences < 2) this.prompt(this.profileLine(d.step))
+      return
+    }
+    const c = command(alts[0])
+    if (c?.cmd === "switchLang" && c.lang) return this.setLang(c.lang)
+    // "I don't know" her income is a skip; "I didn't understand" the question means ask it again
+    const dontKnow = alts.some(saysDontKnow)
+    const skip = dontKnow || alts.some((a) => SKIP_WORDS.some((w) => normText(a).includes(normText(w))))
+    if (c?.cmd === "repeat" || c?.cmd === "example" || (c?.cmd === "notUnderstood" && !dontKnow)) return this.runProfile(d.step)
+    const first = <T>(f: (a: string) => T | null): T | null => {
+      for (const a of alts) {
+        const v = f(a)
+        if (v !== null) return v
+      }
+      return null
+    }
+    const months = first((a) => {
+      const m = lowMonthsOf(a, lang)
+      return m.length ? m : null
+    })
+    switch (d.step) {
+      case "work": {
+        const a = first(archetypeOf)
+        if (a || skip) return this.setDraft({ archetype: a ?? "other" }, "work")
+        break
+      }
+      case "timing": {
+        const r = first((a) => rhythmOf(a, lang))
+        if (r || months) return this.setDraft({ rhythm: r ?? d.p.rhythm, lowMonths: months ?? d.p.lowMonths }, "timing")
+        if (skip) return this.profileNext("timing")
+        break
+      }
+      case "amounts": {
+        const hit = first((a) => {
+          const x = amountsOf(a, lang)
+          return x.good !== null ? x : null
+        })
+        const lowMonths = months ? [...new Set([...d.p.lowMonths, ...months])].sort((a, b) => a - b) : d.p.lowMonths
+        if (hit) return this.setDraft({ good: hit.good, bad: hit.bad, lowMonths }, "amounts")
+        if (skip) return this.setDraft({ good: null, bad: null }, "amounts")
+        break
+      }
+      case "bad": {
+        const n = first((a) => amountsOf(a, lang).good)
+        if (n !== null) return this.profileAmount(n)
+        if (alts.some(saysNothing)) return this.profileAmount(0)
+        if (alts.some(saysSame)) return this.profileAmount(d.p.good)
+        if (skip) return this.profileAmount(null)
+        break
+      }
+      case "other": {
+        const o = first((a) => {
+          const x = obligationsOf(a, lang)
+          return x.none || x.monthly !== null || x.kinds.length ? x : null
+        })
+        if (o?.none) return this.setDraft({ other: { kinds: [], monthly: 0 } }, "other")
+        const kinds = [...new Set([...d.p.other.kinds, ...(o?.kinds ?? [])])]
+        if (o && o.monthly !== null) return this.setDraft({ other: { kinds, monthly: o.monthly } }, "other")
+        // she named a chit fund or a loan, or said yes, but no amount: ask how much
+        if (o || alts.map(yesNo).find((v) => v !== null) === true) {
+          this.patch({ pdraft: { ...d, p: { ...d.p, other: { kinds, monthly: null } } } })
+          return this.prompt(this.P.otherHowMuch)
+        }
+        if (skip) return this.setDraft({ other: { kinds: [], monthly: null } }, "other")
+        break
+      }
+      case "readback": {
+        const yn = alts.map(yesNo).find((v) => v !== null) ?? null
+        const part = first((a) => partOf(a, lang))
+        if (yn === false || (part && yn !== true)) return part ? this.profileFix(part) : this.runProfile("fix")
+        if (yn === true || c?.cmd === "next" || alts.some(saysRight)) return this.profileDone()
+        return this.prompt(this.pack.say.yesNoOnly)
+      }
+      case "fix": {
+        const part = first((a) => partOf(a, lang))
+        if (part) return this.profileFix(part)
+        // she couldn't say which part: all four again
+        return this.runProfile("work", { p: emptyProfile(), redo: false })
+      }
+    }
+    this.profileUnclear()
+  }
+
   private showCard(i: number) {
     const id = this.newScene()
     const f = FACTS[i]
@@ -787,12 +1081,17 @@ class Tx {
   private cardLine(f: FactId) {
     const t = this.s.t
     if (f === "total") return this.fx[f].explain + (aprGap(t.printedApr, t.apr) ? " " + this.L.aprGap : "")
-    if (f === "monthly") return this.fx[f].explain + " " + affordLineOf(this.s)
+    if (f === "monthly") {
+      // her units first: one instalment as days of her own work's money
+      const p = this.s.profile
+      const units = p && hasProfile(this.s.lang) ? unitLine(t, p, this.s.lang) : ""
+      return [this.fx[f].explain, units, affordLineOf(this.s)].filter(Boolean).join(" ")
+    }
     return this.fx[f].explain
   }
 
   private nextCard() {
-    if (this.s.phase === "intro") return this.runMoney("income")
+    if (this.s.phase === "intro") return this.herLife()
     if (this.s.phase !== "explain") return
     if (this.s.explainIndex < FACTS.length - 1) this.showCard(this.s.explainIndex + 1)
     else this.teachIntro()
@@ -1103,6 +1402,8 @@ class Tx {
       }
       case "money":
         return this.moneyAnswer(alts, auto)
+      case "profile":
+        return this.profileAnswer(alts, auto)
       case "intro":
       case "explain": {
         if (quiet) return auto && this.s.phase === "explain" ? this.nextCard() : undefined
@@ -1111,7 +1412,7 @@ class Tx {
         if (c?.cmd === "next") return this.nextCard()
         if (c && this.s.phase === "explain") this.noteRevisit(FACTS[this.s.explainIndex])
         if (c?.cmd === "example" && this.s.phase === "explain") return this.example()
-        if (c) return this.s.phase === "intro" ? this.runMoney("income") : this.repeatCard()
+        if (c) return this.s.phase === "intro" ? this.herLife() : this.repeatCard()
         return auto ? this.nextCard() : undefined
       }
       case "ask":

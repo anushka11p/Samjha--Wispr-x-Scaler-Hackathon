@@ -4,39 +4,8 @@
 */
 import { afterEach, describe, expect, it } from "vitest"
 import { DEMO_LOAN, FACTS } from "@/lib/kfs"
-import { initialState, listenPlan, recordOf, step, type Effect, type Env, type Event, type FlowState } from "./machine"
-
-const seeded = (seed: number) => () => {
-  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-  return seed / 2 ** 32
-}
-
-function makeEnv(over: Partial<Env> = {}): Env {
-  let ids = 0
-  return { now: 1_765_000_000_000, perf: 0, rnd: seeded(42), uuid: () => `sid-${++ids}`, canListen: false, micOpen: false, android: false, ...over }
-}
-
-function freeze<T>(o: T): T {
-  if (o && typeof o === "object" && !Object.isFrozen(o)) {
-    Object.freeze(o)
-    for (const v of Object.values(o)) freeze(v)
-  }
-  return o
-}
-
-/** A stand-in for the browser: every line is said at once, so its follow-up runs straight away. */
-function drive(s: FlowState, ev: Event, env: Env, log: Effect[] = []): FlowState {
-  const out = step(freeze(s), ev, env)
-  let state = out.state
-  for (const e of out.effects) {
-    log.push(e)
-    if (e.kind === "say" && e.next) state = drive(state, { type: "spoke", scene: e.scene, next: e.next }, env, log)
-    if (e.kind === "seal") state = drive(state, { type: "sealed", scene: e.scene, record: recordOf(state, "kfs0", env.now), hash: "hash0" }, env, log)
-  }
-  return state
-}
-
-const fresh = (env: Env) => initialState({}, env, { issue: null, speaker: "test" })
+import { listenPlan, step, type Effect, type Env, type Event, type FlowState } from "./machine"
+import { drive, fresh, makeEnv } from "./harness"
 
 /** Officer hands over and steps away; she says yes, skips the money question and hears the five cards. */
 function toQuestions(env: Env, log: Effect[] = []) {

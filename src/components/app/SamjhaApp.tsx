@@ -21,6 +21,7 @@ import { OfficerSummary } from "./OfficerSummary"
 import { OfficerSetup } from "./OfficerSetup"
 import { Stamp } from "./indian"
 import { AskCard, RewardCard } from "./AfterSeal"
+import { ProfileScreen } from "./ProfileScreen"
 import { SAKHI } from "@/lib/sakhi"
 import { groupSum } from "@/lib/numeracy"
 import { CHECK_LINES } from "@/lib/checks-lines"
@@ -32,6 +33,7 @@ const BUDDY_H: Record<FlowState["phase"], number> = {
   consent: 170,
   intro: 250,
   money: 120,
+  profile: 104,
   explain: 128,
   teachIntro: 240,
   ask: 132,
@@ -77,7 +79,7 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
   const pack = PACKS[s.lang]
   const mood = moodFor(s, v.speaking, v.listening && s.phase !== "officer")
   const teach = ["ask", "confirm", "pictures", "correct", "reexplain"].includes(s.phase)
-  const key = s.phase === "explain" ? `explain-${s.explainIndex}` : teach ? `teach-${s.q?.id}` : s.phase
+  const key = s.phase === "explain" ? `explain-${s.explainIndex}` : teach ? `teach-${s.q?.id}` : s.phase === "profile" ? `profile-${s.pdraft.step}` : s.phase
   const showTop = !["officer", "handback", "handover", "sealed"].includes(s.phase)
   const k = useBuddyScale()
 
@@ -95,6 +97,7 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
             {s.phase === "handover" ? <HandoverScreen s={s} pack={pack} /> : null}
             {s.phase === "consent" ? <ConsentScreen s={s} pack={pack} /> : null}
             {s.phase === "money" ? <MoneyScreen s={s} pack={pack} /> : null}
+            {s.phase === "profile" ? <ProfileScreen s={s} pack={pack} /> : null}
             {s.phase === "intro" || s.phase === "explain" || s.phase === "teachIntro" ? <ExplainScreen s={s} pack={pack} /> : null}
             {teach ? <TeachScreen s={s} pack={pack} /> : null}
             {s.phase === "handback" ? <HandbackScreen /> : null}
