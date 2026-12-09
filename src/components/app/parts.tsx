@@ -84,6 +84,9 @@ export function MicButton({ label, size = 84, className }: { label?: string; siz
 }
 
 /** What Samjha is saying right now: plain text to read along (and for the demo video). */
+/** A screen's middle: centred when it fits, scrolling when it doesn't (a small phone, large text), so it is never drawn over the caption above or the buttons below. */
+export const MIDDLE = "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain py-1 [&>*:first-child]:mt-auto [&>*:last-child]:mb-auto"
+
 export function Caption({ className }: { className?: string }) {
   const v = useVoice()
   return (

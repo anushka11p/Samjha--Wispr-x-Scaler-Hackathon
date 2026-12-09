@@ -15,7 +15,8 @@ import { copyUrl, encodeCopy, sealCode } from "@/lib/record"
 import type { Question } from "@/lib/questions"
 import { cn, rupees } from "@/lib/utils"
 import { FACT_TONE, FactSwatch, headline, swatchStyle } from "./visuals"
-import { Caption, KeyboardAnswer, KeyboardToggle, Logo, MicButton, RoundButton, TopBar, Transcript } from "./parts"
+import { Caption, KeyboardAnswer, KeyboardToggle, Logo, MIDDLE, MicButton, RoundButton, TopBar, Transcript } from "./parts"
+import { buddyScale, textScale } from "./buddy-scale"
 import { OfficerSummary } from "./OfficerSummary"
 import { OfficerSetup } from "./OfficerSetup"
 import { Stamp } from "./indian"
@@ -58,6 +59,18 @@ const fade = {
   transition: { duration: 0.25, ease: [0.2, 0.8, 0.2, 1] as const },
 }
 
+/** Sakhi's face gives up height on a small screen or with large text, so the words fit. */
+function useBuddyScale() {
+  const [k, setK] = React.useState(1)
+  React.useEffect(() => {
+    const measure = () => setK(buddyScale(window.innerHeight, textScale()))
+    measure()
+    window.addEventListener("resize", measure)
+    return () => window.removeEventListener("resize", measure)
+  }, [])
+  return k
+}
+
 export function SamjhaApp({ lite = false }: { lite?: boolean }) {
   const s = useFlow()
   const v = useVoice()
@@ -66,12 +79,13 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
   const teach = ["ask", "confirm", "pictures", "correct", "reexplain"].includes(s.phase)
   const key = s.phase === "explain" ? `explain-${s.explainIndex}` : teach ? `teach-${s.q?.id}` : s.phase
   const showTop = !["officer", "handback", "handover", "sealed"].includes(s.phase)
+  const k = useBuddyScale()
 
   return (
     <div className={cn("relative flex h-full w-full flex-col overflow-hidden bg-paper text-forest", lite && "lite")}>
       {showTop ? <TopBar /> : null}
       {showTop && s.consent ? <RecordingPill s={s} /> : null}
-      <motion.div className="relative z-10 shrink-0" initial={false} animate={{ height: BUDDY_H[s.phase] }} transition={{ type: "spring", stiffness: 140, damping: 22 }}>
+      <motion.div className="relative z-10 shrink-0" initial={false} animate={{ height: Math.round(BUDDY_H[s.phase] * k) }} transition={{ type: "spring", stiffness: 140, damping: 22 }}>
         <OrbBuddy mood={mood} level={v.level} className="absolute inset-0" />
       </motion.div>
       <div className="relative z-10 min-h-0 flex-1">
@@ -144,7 +158,7 @@ function ConsentScreen({ s, pack }: { s: FlowState; pack: Pack }) {
   return (
     <div className="flex h-full flex-col px-5 pb-7">
       <Caption className="mb-1" />
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
+      <div className={cn(MIDDLE, "-mx-5 items-center px-5 text-center")}>
         <div className="display text-[30px] font-semibold leading-tight">{pack.ui.consentTitle}</div>
         <p className="mt-3 max-w-[18rem] text-[16px] leading-snug text-forest/80">{pack.ui.consentBody(keep)}</p>
         <p className="mt-3 max-w-[19rem] text-[14px] leading-snug text-forest/70">{SAKHI[s.lang].consentDetail}</p>
@@ -187,7 +201,7 @@ function ExplainScreen({ s, pack }: { s: FlowState; pack: Pack }) {
   return (
     <div className="flex h-full flex-col px-4 pb-4">
       <Caption className="mb-2" />
-      <div className="flex min-h-0 flex-1 flex-col justify-center">
+      <div className={cn(MIDDLE, "-mx-4 px-4")}>
         {s.phase === "explain" ? <FactSwatch fact={FACTS[s.explainIndex]} pack={pack} t={s.t} /> : null}
         {s.phase === "explain" ? (
           <button type="button" onClick={() => flow.example()} className="clay clay-press mx-auto mt-3 rounded-full px-3.5 py-1.5 text-[13px] font-medium">
@@ -250,7 +264,7 @@ function MoneyScreen({ s, pack }: { s: FlowState; pack: Pack }) {
   return (
     <div className="flex h-full flex-col px-4 pb-3">
       <Caption className="mb-2" />
-      <div className="flex min-h-0 flex-1 flex-col justify-center">
+      <div className={cn(MIDDLE, "-mx-4 px-4")}>
         <div className="mb-3 text-center text-[17px] font-semibold">{L.ui.money}</div>
         {m.heard !== null ? (
           <div className="card w-full rounded-[24px] p-5 text-center">
@@ -417,7 +431,7 @@ function TeachScreen({ s, pack }: { s: FlowState; pack: Pack }) {
   return (
     <div className="flex h-full flex-col px-4 pb-3">
       <Caption className="mb-2" />
-      <div className="flex min-h-0 flex-1 flex-col justify-center">
+      <div className={cn(MIDDLE, "-mx-4 px-4")}>
         <AnimatePresence mode="wait">
           <motion.div key={s.phase} initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.2 }}>
             {s.phase === "ask" ? <FactSwatch fact={q.fact} pack={pack} t={s.t} n={q.n} month={q.month} reveal={false} question askKind={q.kind} /> : null}
