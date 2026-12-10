@@ -314,6 +314,10 @@ class Flow {
   alone(yes: boolean) {
     this.dispatch({ type: "alone", yes })
   }
+  /** DPDP: may the sound of her answers be kept, here, for the officer? */
+  keep(yes: boolean) {
+    this.dispatch({ type: "keep", yes })
+  }
   /** the kiosk: amount questions show their pictures at once */
   setPictureFirst(on: boolean) {
     this.dispatch({ type: "setPictureFirst", on })
@@ -327,7 +331,8 @@ class Flow {
     this.setFastVoice(l.settings.fastVoice)
     this.setVoiceEngine(l.settings.voiceEngine)
     if (l.settings.speaker) this.setSpeaker(l.settings.speaker)
-    this.setRecordAudio(l.settings.recordAudio)
+    // the officer's console can't play her clips back, so the kiosk keeps none and doesn't ask
+    this.setRecordAudio(false)
     this.setPictureFirst(true)
     await this.beginSession()
     this.officerStepsAway()

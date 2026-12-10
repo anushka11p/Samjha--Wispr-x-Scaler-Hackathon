@@ -11,7 +11,8 @@ const words = (s: string) =>
 
 const has = (text: string, phrases: string[]) => {
   const t = " " + words(text).join(" ") + " "
-  return phrases.some((p) => t.includes(" " + normText(p) + " "))
+  // the phrase is split into words the same way, so "don't" matches "don't"
+  return phrases.some((p) => t.includes(" " + words(p).join(" ") + " "))
 }
 const hasPart = (text: string, parts: string[]) => {
   const t = normText(text)
@@ -46,6 +47,27 @@ const SHOULD_PAY = [
   "should i pay", "can i pay", "shall i pay", "should i give", "pay now",
 ]
 export const asksToPay = (text: string) => has(text, SHOULD_PAY)
+
+/** "पैसा नहीं है": on the reminder call, the money isn't there. Whole phrases, in five languages. */
+const NO_MONEY = [
+  "पैसा नहीं है", "पैसे नहीं हैं", "पैसे नहीं है", "पैसा नहीं", "पैसे नहीं", "नहीं है पैसा", "इंतज़ाम नहीं", "इंतजाम नहीं",
+  "paisa nahi", "paise nahi", "paisa nahi hai", "paise nahi hai", "paisa nahin", "paise nahin",
+  "पैसे नाहीत", "पैसे नाही", "पैसा नाही",
+  "பணம் இல்லை", "பணம் இல்ல", "காசு இல்லை", "காசு இல்ல",
+  "ಹಣ ಇಲ್ಲ", "ಹಣವಿಲ್ಲ", "ದುಡ್ಡು ಇಲ್ಲ", "ದುಡ್ಡಿಲ್ಲ",
+  "no money", "don't have the money", "dont have the money", "do not have the money", "not enough money", "can't pay", "cannot pay",
+]
+export const saysNoMoney = (text: string) => has(text, NO_MONEY)
+
+/** "फ़ोन मत करना": on a reminder call, she wants no more of them. Whole phrases, five languages. */
+const STOP_CALLING = [
+  "फ़ोन मत", "फोन मत", "कॉल मत", "फ़ोन न करें", "फोन न करें", "कॉल न करें", "phone mat", "call mat",
+  "फोन करू नका", "कॉल करू नका", "फोन नको",
+  "போன் பண்ணாதீங்க", "போன் பண்ணாதே", "கால் பண்ணாதீங்க", "அழைக்க வேண்டாம்",
+  "ಫೋನ್ ಮಾಡಬೇಡಿ", "ಫೋನ್ ಮಾಡಬೇಡ", "ಕರೆ ಮಾಡಬೇಡಿ",
+  "stop calling", "don't call", "dont call", "do not call", "no more calls",
+]
+export const saysStopCalling = (text: string) => has(text, STOP_CALLING)
 
 /** "I don't know" is not a "no": it means explain again. */
 const DONT_KNOW = [

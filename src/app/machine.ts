@@ -85,12 +85,15 @@ import { choiceOf, hasScenarios, makeScenario, MAX_SCENARIOS, pickFact, scenario
 import { numberAsk, numberHelp, numberWhy, otherLine, sarathiLine, SCENARIO_LINES, simplerStory, storyOf, whenText, whyLine } from "@/lib/scenario-lines"
 import { daysOf, daysToDueDay, decide, emptyDraft, sarathiNext, snapOf, weakFacts, type Decision, type Draft, type SarathiStep } from "@/lib/sarathi"
 import { ALONE_LINES, hasAlone, quietAmounts } from "@/lib/alone"
+import { KEEP_LINES, hasKeep } from "@/lib/keep"
 import type { ScenarioPayload } from "@/lib/sync"
 
 export type Phase =
   | "officer"
   | "handover"
   | "consent"
+  /** DPDP: keeping a recording of her voice, asked on its own after her yes to listening (keep.ts) */
+  | "keep"
   /** "क्या आप अकेली हैं?": asked before any amount is said out loud (alone.ts) */
   | "alone"
   | "intro"
@@ -299,6 +302,7 @@ export type Event =
   | { type: "borrowerStart" }
   | { type: "consent"; yes: boolean }
   | { type: "alone"; yes: boolean }
+  | { type: "keep"; yes: boolean }
   | { type: "setPictureFirst"; on: boolean }
   | { type: "moneySet"; value: number | null }
   | { type: "moneyConfirm"; yes: boolean }
@@ -756,6 +760,8 @@ class Tx {
         return this.consentAnswer(ev.yes)
       case "alone":
         return this.aloneAnswer(ev.yes)
+      case "keep":
+        return this.keepAnswer(ev.yes)
       case "setPictureFirst":
         return this.patch({ pictureFirst: ev.on })
       case "moneySet":
@@ -890,6 +896,7 @@ class Tx {
     if (this.scenarioActive && !hasScenarios(lang) && (p === "choose" || (["ask", "pictures", "confirm"].includes(p) && this.s.q?.scenario))) return this.toRecall()
     if (p === "explain") this.showCard(this.s.explainIndex)
     else if (p === "consent") this.runConsent()
+    else if (p === "keep") return hasKeep(lang) ? this.runKeep() : this.afterKeep()
     else if (p === "alone") return hasAlone(lang) ? this.runAlone() : this.runIntro()
     else if (p === "money") this.runMoney(this.s.money.step)
     else if (p === "profile") return hasProfile(lang) ? this.runProfile(this.s.pdraft.step) : this.runMoney("income")
@@ -937,13 +944,36 @@ class Tx {
   private runConsent() {
     const id = this.newScene()
     this.patch({ silences: 0, phase: "consent" })
-    this.speak(this.pack.say.consent(this.keepsAudio), id, { to: "listen" })
+    // keeping her voice is never part of this question: it is asked on its own (keep.ts)
+    this.speak(this.pack.say.consent(false), id, { to: "listen" })
   }
 
   private consentAnswer(yes: boolean) {
     if (this.s.phase !== "consent") return
-    this.patch({ consent: { voice: yes, keepAudio: yes && this.keepsAudio }, consentAt: new Date(this.env.now).toISOString() })
+    this.patch({ consent: { voice: yes, keepAudio: false }, consentAt: new Date(this.env.now).toISOString() })
     if (!yes) return this.declined()
+    // a recording is kept only with a yes to its own question, in her language
+    if (this.keepsAudio && hasKeep(this.s.lang)) return this.runKeep()
+    this.afterKeep()
+  }
+
+  /** DPDP: may the sound of her answers be kept, on this device, for the officer? */
+  private runKeep() {
+    if (!hasKeep(this.s.lang)) return this.afterKeep()
+    const id = this.newScene()
+    this.patch({ silences: 0, phase: "keep" })
+    this.speak(KEEP_LINES[this.s.lang].ask, id, { to: "listen" })
+  }
+
+  private keepAnswer(yes: boolean) {
+    if (this.s.phase !== "keep" || !hasKeep(this.s.lang) || !this.s.consent) return
+    this.patch({ consent: { ...this.s.consent, keepAudio: yes && this.keepsAudio } })
+    const id = this.newScene()
+    this.speak(yes ? KEEP_LINES[this.s.lang].yes : KEEP_LINES[this.s.lang].no, id, hasAlone(this.s.lang) ? { to: "alone" } : { to: "intro" })
+  }
+
+  private afterKeep() {
+    if (this.s.consent?.keepAudio) this.patch({ consent: { ...this.s.consent, keepAudio: false } })
     if (hasAlone(this.s.lang)) this.runAlone()
     else this.runIntro()
   }
@@ -1904,6 +1934,12 @@ class Tx {
         if (quiet) return auto ? this.silence() : undefined
         const yn = alts.map(yesNo).find((v) => v !== null)
         if (typeof yn === "boolean") return this.aloneAnswer(yn)
+        return this.prompt(this.pack.say.yesNoOnly)
+      }
+      case "keep": {
+        if (quiet) return auto ? this.silence() : undefined
+        const yn = alts.map(yesNo).find((v) => v !== null)
+        if (typeof yn === "boolean") return this.keepAnswer(yn)
         return this.prompt(this.pack.say.yesNoOnly)
       }
       case "money":

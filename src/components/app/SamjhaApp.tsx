@@ -5,9 +5,9 @@
 import * as React from "react"
 import { AnimatePresence, motion } from "motion/react"
 import QRCode from "qrcode"
-import { ArrowLeft, ArrowRight, Check, Headphones, Hourglass, Mic, Play, RotateCcw, User, Users, X } from "lucide-react"
+import { ArrowLeft, ArrowRight, Check, Headphones, Hourglass, Mic, MicOff, Play, RotateCcw, User, Users, X } from "lucide-react"
 import { flow, useFlow, type FlowState } from "@/app/flow"
-import { useVoice, say, mic } from "@/voice/speech"
+import { useVoice, say } from "@/voice/speech"
 import { OrbBuddy, type Mood } from "@/components/buddy/OrbBuddy"
 import { FACTS, firstNameOf } from "@/lib/kfs"
 import { LANGS, PACKS, type Pack } from "@/lib/i18n"
@@ -28,6 +28,7 @@ import { ScenarioScreen } from "./ScenarioScreen"
 import { numberWhy, SCENARIO_LINES } from "@/lib/scenario-lines"
 import { hasScenarios, sealUsesHeadline } from "@/lib/scenarios"
 import { SAKHI } from "@/lib/sakhi"
+import { KEEP_LINES, hasKeep } from "@/lib/keep"
 import { groupSum } from "@/lib/numeracy"
 import { CHECK_LINES } from "@/lib/checks-lines"
 import { INCOME_CHOICES, OTHER_EMI_CHOICES } from "@/lib/checks"
@@ -36,6 +37,7 @@ const BUDDY_H: Record<FlowState["phase"], number> = {
   officer: 0,
   handover: 240,
   consent: 170,
+  keep: 150,
   alone: 150,
   intro: 250,
   money: 120,
@@ -107,6 +109,7 @@ export function SamjhaApp({ lite = false, kiosk = false }: { lite?: boolean; kio
             {s.phase === "officer" ? kiosk ? <KioskIdle /> : <OfficerSetup /> : null}
             {s.phase === "handover" ? <HandoverScreen s={s} pack={pack} /> : null}
             {s.phase === "consent" ? <ConsentScreen s={s} pack={pack} /> : null}
+            {s.phase === "keep" ? <KeepScreen s={s} /> : null}
             {s.phase === "alone" ? <AloneScreen s={s} /> : null}
             {s.phase === "money" ? <MoneyScreen s={s} pack={pack} /> : null}
             {s.phase === "profile" ? <ProfileScreen s={s} pack={pack} /> : null}
@@ -184,13 +187,12 @@ function HandoverScreen({ s, pack }: { s: FlowState; pack: Pack }) {
 // ---------------- consent ----------------
 
 function ConsentScreen({ s, pack }: { s: FlowState; pack: Pack }) {
-  const keep = s.recordAudio && mic.stream !== null
   return (
     <div className="flex h-full flex-col px-5 pb-7">
       <Caption className="mb-1" />
       <div className={cn(MIDDLE, "-mx-5 items-center px-5 text-center")}>
         <div className="display text-[30px] font-semibold leading-tight">{pack.ui.consentTitle}</div>
-        <p className="mt-3 max-w-[18rem] text-[16px] leading-snug text-forest/80">{pack.ui.consentBody(keep)}</p>
+        <p className="mt-3 max-w-[18rem] text-[16px] leading-snug text-forest/80">{/* keeping her voice is asked on its own (KeepScreen), never bundled with listening */}{pack.ui.consentBody(false)}</p>
         <p className="mt-3 max-w-[19rem] text-[14px] leading-snug text-forest/70">{SAKHI[s.lang].consentDetail}</p>
         <div className="mt-3 flex items-center gap-2 text-[13px] font-medium text-forest/70">
           <span className="rounded-full bg-cream px-2.5 py-1">{pack.native}</span>
@@ -228,6 +230,29 @@ function AloneScreen({ s }: { s: FlowState }) {
         </button>
         <button type="button" onClick={() => flow.alone(false)} className="clay clay-press flex min-h-[86px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 py-2.5 text-[16px] font-semibold leading-tight">
           <Users className="size-8" strokeWidth={2.2} /> {A.noTile}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** DPDP: may the sound of her answers be kept, right here, for the officer? A no changes nothing else. */
+function KeepScreen({ s }: { s: FlowState }) {
+  if (!hasKeep(s.lang)) return null
+  const K = KEEP_LINES[s.lang]
+  return (
+    <div className="flex h-full flex-col px-5 pb-7">
+      <Caption className="mb-1" />
+      <div className={cn(MIDDLE, "-mx-5 items-center px-5 text-center")}>
+        <div className="display text-[28px] font-semibold leading-tight">{K.title}</div>
+      </div>
+      <MicButton size={72} className="mb-3" />
+      <div className="grid grid-cols-2 gap-3">
+        <button type="button" onClick={() => flow.keep(true)} className="clay-tone clay-press flex min-h-[86px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-moss px-2 py-2.5 text-[16px] font-semibold leading-tight text-forest" style={{ "--clay": "#839958" } as React.CSSProperties}>
+          <Mic className="size-8" strokeWidth={2.2} /> {K.yesTile}
+        </button>
+        <button type="button" onClick={() => flow.keep(false)} className="clay clay-press flex min-h-[86px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 py-2.5 text-[16px] font-semibold leading-tight">
+          <MicOff className="size-8" strokeWidth={2.2} /> {K.noTile}
         </button>
       </div>
     </div>
