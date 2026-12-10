@@ -8,12 +8,13 @@ import { API } from "@/voice/cloud"
 import type { FactId, Loan } from "./kfs"
 import type { CoverFact } from "./coverage"
 import type { Lang } from "./numbers"
+import type { Redeem } from "@/phone/callback"
 
 export type LiveStatus = "waiting" | "inProgress" | "needsYou" | "passed" | "stopped"
 export type LiveSettings = { handsFree: boolean; fastVoice: boolean; voiceEngine: "natural" | "phone"; speaker: string; recordAudio: boolean }
 export type KioskLive = { code: string; loan: Loan; lang: Lang; settings: LiveSettings; status: LiveStatus; explained: number }
-/** recap: at her seal, the facts required for everyone that no situation asked, for the officer to go over in person */
-export type OfficerLive = { code: string; status: LiveStatus; facts: FactId[]; recap: CoverFact[]; opened: boolean; explained: number; reason: string | null; updated: number }
+/** recap: at her seal, the facts required for everyone that no situation asked, for the officer to go over in person; byPhone: her callback opened the code, not a screen here */
+export type OfficerLive = { code: string; status: LiveStatus; facts: FactId[]; recap: CoverFact[]; opened: boolean; byPhone: boolean; explained: number; reason: string | null; updated: number }
 /** The console's session: the code to give her, and the console's own key. */
 export type OfficerSession = { code: string; officerKey: string }
 
@@ -44,6 +45,21 @@ const heard = <T,>(r: { status: number; data: T | null }): Heard<T> => (r.data ?
 export const officerLive = async (code: string, key: string) => heard(await send<OfficerLive>(`/${code}/status`, undefined, asOfficer(key)))
 export const sayExplained = (code: string, key: string) => call<OfficerLive>(`/${code}/explained`, {}, asOfficer(key))
 export const overrideLive = (code: string, reason: string, key: string) => call<OfficerLive>(`/${code}/override`, { reason }, asOfficer(key))
+/** Six digits for her callback, made before any screen has opened the code (server/phone-line.mjs); null if a screen has, or no answer. */
+export const phoneDigits = (code: string, key: string) => call<{ digits: string; expires: number }>(`/${code}/phone`, {}, asOfficer(key))
+
+/** A callback types her six digits (phone/callback.ts): the server's answer for this call; offline if it can't be asked. */
+export async function redeemDigits(callId: string, digits: string): Promise<Redeem> {
+  try {
+    const r = await fetch(`${API}/phone/redeem`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ callId, digits }) })
+    const b = (await r.json().catch(() => null)) as { result?: string; code?: string; key?: string } | null
+    if (r.ok && b?.result === "ok" && b.code && b.key) return { result: "ok", code: b.code, key: b.key }
+    if (b?.result === "none" || b?.result === "used" || b?.result === "expired" || b?.result === "locked") return { result: b.result }
+    return { result: "offline" }
+  } catch {
+    return { result: "offline" }
+  }
+}
 
 /**
   Her screen opens the code: the first time it gets the loan and its key; with that key (after a
@@ -86,4 +102,7 @@ export function poll(ms: number, ask: () => Promise<boolean>): () => void {
 }
 
 /** Her screen's address: this app, at /#/b/CODE. */
+/** Where a screen keeps its key for a code, in this tab only (KioskPage; a callback hands its key over here). */
+export const kioskKeyName = (code: string) => `samjha.kiosk.${code}`
+
 export const kioskUrl = (code: string) => `${location.origin}${location.pathname}#/b/${code}`

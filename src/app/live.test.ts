@@ -193,7 +193,7 @@ describe("a live session on the server", () => {
   it("the kiosk gets the loan to explain; the officer gets status only", () => {
     const l = createLive(body, "ABCDEF", 1000)!
     expect(liveForKiosk(l).loan.emi).toBe(GRACE.emi)
-    expect(Object.keys(liveForOfficer(l)).sort()).toEqual(["code", "explained", "facts", "opened", "reason", "recap", "status", "updated"])
+    expect(Object.keys(liveForOfficer(l)).sort()).toEqual(["byPhone", "code", "explained", "facts", "opened", "reason", "recap", "status", "updated"])
   })
 
   it("takes only a known status and known facts from the kiosk, and a stopped session stays stopped", () => {

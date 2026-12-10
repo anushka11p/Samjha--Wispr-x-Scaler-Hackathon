@@ -137,8 +137,12 @@ export function limited(m, key, now = Date.now(), miss = false) {
 /** What the kiosk gets: the loan to explain, how to say it, and the officer's two actions. */
 export const liveForKiosk = (l) => ({ code: l.code, loan: l.loan, lang: l.lang, settings: l.settings, status: l.status, explained: l.explained })
 
-/** What the officer's console gets: where she is, never what she said; at her seal, the facts never asked, to recap in person; whether her screen has opened the code. */
-export const liveForOfficer = (l) => ({ code: l.code, status: l.status, facts: l.facts, recap: l.recap ?? [], opened: l.claimedAt != null, explained: l.explained, reason: l.reason, updated: l.updated })
+/**
+  What the officer's console gets: where she is, never what she said; at her seal, the facts never
+  asked, to recap in person; whether her screen has opened the code, and whether her callback did
+  (phone-line.mjs), so the console doesn't tell the officer to hand over a screen she isn't at.
+*/
+export const liveForOfficer = (l) => ({ code: l.code, status: l.status, facts: l.facts, recap: l.recap ?? [], opened: l.claimedAt != null, byPhone: l.phone?.used != null, explained: l.explained, reason: l.reason, updated: l.updated })
 
 /** The kiosk's news: a known status (never "stopped": only the officer stops) and known facts. Her seal and the officer's stop are final. */
 export function applyStatus(l, b, now = Date.now()) {

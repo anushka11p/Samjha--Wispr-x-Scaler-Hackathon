@@ -31,6 +31,33 @@ const loan = { ...DEMO_LOAN, graceDays: 5 }
 const settings = { handsFree: true, fastVoice: false, voiceEngine: "natural" as const, speaker: "", recordAudio: false }
 const KEY = "0123456789abcdef".repeat(2)
 
+describe("her callback's six digits", () => {
+  it("the console makes them; a call opens the session once and holds its one screen; then they're spent", async () => {
+    const s = (await L.createLive({ loan, lang: "hi", settings }))!
+    expect(await L.phoneDigits(s.code, "f".repeat(32))).toBeNull()
+    const d = (await L.phoneDigits(s.code, s.officerKey))!
+    expect(d.digits).toMatch(/^[0-9]{6}$/)
+    const r = await L.redeemDigits("call-client-0001", d.digits)
+    expect(r).toMatchObject({ result: "ok", code: s.code })
+    if (r.result !== "ok") throw new Error("not opened")
+    // the call's key is the session's one screen's
+    expect(await L.openKiosk(s.code, r.key)).toMatchObject({ kind: "open", key: r.key })
+    expect(await L.openKiosk(s.code, KEY)).toEqual({ kind: "taken" })
+    expect(await L.redeemDigits("call-client-0002", d.digits)).toEqual({ result: "used" })
+    expect(await L.redeemDigits("call-client-0003", d.digits === "000000" ? "000001" : "000000")).toEqual({ result: "none" })
+  })
+
+  it("no server: offline, never a guess", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("down")))
+    try {
+      expect(await L.redeemDigits("call-client-0004", "123456")).toEqual({ result: "offline" })
+      expect(await L.phoneDigits("ACDEFH", "f".repeat(32))).toBeNull()
+    } finally {
+      route()
+    }
+  })
+})
+
 describe("the app's side of a live code", () => {
   it("the console and her screen each send their own key, and neither stands in for the other", async () => {
     const s = (await L.createLive({ loan, lang: "hi", settings }))!

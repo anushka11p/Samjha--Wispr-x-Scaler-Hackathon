@@ -9,6 +9,7 @@
   say (Sarvam Bulbul audio) and whether to listen. The call's state travels with each turn.
 */
 import { callStep, startCall, type CallCtx, type CallEffect, type CallEvent, type CallLang, type CallState } from "./reminder"
+import { callbackStep, startCallback, type CallbackCtx, type CallbackEffect, type CallbackEvent, type CallbackState, type Redeem } from "./callback"
 
 /** One live call, whatever carries it: a provider's webhook, the simulator, or a test. */
 export interface CallLine {
@@ -46,6 +47,46 @@ export async function runReminder(line: CallLine, ctx: CallCtx, hooks: { onEffec
     const ev = await line.listen()
     ;({ state, effects } = callStep(state, ev, ctx))
     if (ev.type === "hangup") break
+  }
+  hooks.onState?.(state)
+  line.hangup()
+  return state
+}
+
+/**
+  The callback after her missed call (callback.ts), over a line. redeem asks Samjha's server about
+  the six digits she typed (an error there is "offline"). When her session opens, the call isn't
+  hung up: the check goes on over the same line, with the same machine as the browser.
+*/
+export async function runCallback(
+  line: CallLine,
+  ctx: CallbackCtx,
+  hooks: { redeem: (digits: string) => Promise<Redeem>; onEffect?: (e: CallbackEffect) => void; onState?: (s: CallbackState) => void },
+): Promise<CallbackState> {
+  let { state, effects } = startCallback(ctx)
+  for (let turn = 0; turn < 30; turn++) {
+    hooks.onState?.(state)
+    let listen = false
+    let next: CallbackEvent | null = null
+    for (const e of effects) {
+      hooks.onEffect?.(e)
+      if (e.kind === "say") await line.say(e.text, e.lang)
+      else if (e.kind === "listen") listen = true
+      else if (e.kind === "redeem") next = { type: "redeemed", r: await hooks.redeem(e.digits).catch((): Redeem => ({ result: "offline" })) }
+      else if (e.kind === "begin") return state
+      else if (e.kind === "hangup") {
+        line.hangup()
+        return state
+      }
+    }
+    if (!next && !listen) break
+    const ev: CallbackEvent = next ?? (await line.listen())
+    ;({ state, effects } = callbackStep(state, ev, ctx))
+    if (ev.type === "hangup") {
+      hooks.onState?.(state)
+      line.hangup()
+      return state
+    }
   }
   hooks.onState?.(state)
   line.hangup()

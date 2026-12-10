@@ -464,7 +464,8 @@ export function initialState(saved: Partial<Saved>, env: Env, voice: { issue: Vo
     voiceEngine: saved.voiceEngine ?? "natural",
     speaker: saved.voice ?? voice.speaker,
     dictation: null,
-    recordAudio: !env.android,
+    // off until the officer turns it on: keeping her voice is never a default (keep.ts)
+    recordAudio: false,
     micDenied: false,
     voiceIssue: voice.issue,
     showKeyboard: !env.canListen,

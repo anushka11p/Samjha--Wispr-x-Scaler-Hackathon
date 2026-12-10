@@ -1,7 +1,8 @@
 /*
   Her kiosk (/#/b/CODE). The officer's console sent the loan; it opens straight on her start button
   (one tap, because a browser plays no sound before one). One big mic, pictures first, no typing,
-  none of the officer's controls, no login. Leaving it takes a long press on the lock.
+  none of the officer's controls, no login. Leaving it takes two deliberate steps: hold the lock, or
+  tap it (or press Enter on it), then choose "Leave kiosk". A long press is never the only way.
 
   It tells the server where she is (liveStatusOf), never what she answered; the finished session
   goes to the lender as it always did, and is signed there. It checks every few seconds for the
@@ -18,7 +19,7 @@ import { CircleSlash, Hourglass, Lock, LogOut } from "lucide-react"
 import { SamjhaApp } from "@/components/app/SamjhaApp"
 import { flow, useFlow } from "@/app/flow"
 import { liveStatusOf } from "@/app/machine"
-import { kioskLive, openKiosk, poll, sendStatus } from "@/lib/live"
+import { kioskKeyName, kioskLive, openKiosk, poll, sendStatus } from "@/lib/live"
 import { prefersLite } from "@/lib/device"
 
 const HOLD_MS = 1500
@@ -26,8 +27,8 @@ const POLL_MS = 3000
 
 type KioskState = "loading" | "ready" | "missing" | "stopped" | "taken" | "limited" | "offline" | "closed"
 
-/** This tab's key for a code: kept for a reload, gone with the tab. */
-const KEY_OF = (code: string) => `samjha.kiosk.${code}`
+/** This tab's key for a code: kept for a reload, gone with the tab (a callback hands its key over the same way). */
+const KEY_OF = kioskKeyName
 const keptKey = (code: string) => {
   try {
     return sessionStorage.getItem(KEY_OF(code))
@@ -155,7 +156,7 @@ export default function KioskPage() {
   )
 }
 
-/** A small lock in the corner: a long press, then "leave". The back button doesn't leave the kiosk. */
+/** A small lock in the corner: hold it, or tap it, then "leave". The back button doesn't leave the kiosk. */
 function KioskLock() {
   const nav = useNavigate()
   const [open, setOpen] = React.useState(false)
@@ -179,6 +180,11 @@ function KioskLock() {
     setHolding(false)
     if (timer.current) window.clearTimeout(timer.current)
   }
+  // a tap, or Enter or Space, opens the same choice: leaving still takes a second, deliberate press
+  const tap = () => {
+    up()
+    setOpen(true)
+  }
   return (
     <div className="fixed bottom-1.5 right-1.5 z-50" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
       {open ? (
@@ -193,7 +199,8 @@ function KioskLock() {
       ) : (
         <button
           type="button"
-          aria-label="Hold to unlock the kiosk"
+          aria-label="Unlock the kiosk: hold, or tap, then choose Leave kiosk"
+          onClick={tap}
           onPointerDown={down}
           onPointerUp={up}
           onPointerLeave={up}

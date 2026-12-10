@@ -16,7 +16,7 @@ export const LIVE_STATUSES: LiveStatus[]
 export function newCode(taken: Set<string>, rnd?: () => number): string
 export function createLive(body: any, code: string, now?: number): Live | null
 export function liveForKiosk(l: Live): { code: string; loan: Loan; lang: string; settings: LiveSettings; status: LiveStatus; explained: number }
-export function liveForOfficer(l: Live): { code: string; status: LiveStatus; facts: string[]; recap: string[]; opened: boolean; explained: number; reason: string | null; updated: number }
+export function liveForOfficer(l: Live): { code: string; status: LiveStatus; facts: string[]; recap: string[]; opened: boolean; byPhone: boolean; explained: number; reason: string | null; updated: number }
 export function applyStatus(l: Live, b: any, now?: number): Live
 export function explained(l: Live, now?: number): Live
 export function normalizeOverride(l: Live, b: any, now?: number): { flag: Override; stopped: Live } | null

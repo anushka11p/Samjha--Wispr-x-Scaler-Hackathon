@@ -10,14 +10,14 @@
 import * as React from "react"
 import { Link } from "react-router-dom"
 import QRCode from "qrcode"
-import { ArrowRight, Check, CircleSlash, Copy, Hourglass, MessageCircleQuestion, Users } from "lucide-react"
+import { ArrowRight, Check, CircleSlash, Copy, Hourglass, MessageCircleQuestion, Phone, Users } from "lucide-react"
 import { flow, useFlow } from "@/app/flow"
 import { ConsoleStart, OfficerSetup } from "@/components/app/OfficerSetup"
 import { Logo } from "@/components/app/parts"
 import { PACKS } from "@/lib/i18n"
 import { firstNameOf, type FactId } from "@/lib/kfs"
 import type { CoverFact } from "@/lib/coverage"
-import { createLive, kioskUrl, officerLive, overrideLive, poll, sayExplained, type LiveStatus, type OfficerLive, type OfficerSession } from "@/lib/live"
+import { createLive, kioskUrl, officerLive, overrideLive, phoneDigits, poll, sayExplained, type LiveStatus, type OfficerLive, type OfficerSession } from "@/lib/live"
 import { cn } from "@/lib/utils"
 
 const POLL_MS = 2000
@@ -123,6 +123,8 @@ function LiveConsole(p: { code: string; officerKey: string; gone: boolean; live:
   const [stopping, setStopping] = React.useState(false)
   const [reason, setReason] = React.useState("")
   const [explainedAt, setExplainedAt] = React.useState<number | null>(null)
+  // six digits for her call back after a missed call, instead of her screen here (phone-line.mjs)
+  const [digits, setDigits] = React.useState<{ digits: string; expires: number } | "failed" | null>(null)
   const url = kioskUrl(code)
   React.useEffect(() => {
     void QRCode.toDataURL(url, { margin: 1, width: 240, color: { dark: "#1f3a2e", light: "#fbf7ee" } }).then(setQr)
@@ -137,6 +139,7 @@ function LiveConsole(p: { code: string; officerKey: string; gone: boolean; live:
       setExplainedAt(Date.now())
     }
   }
+  const makeDigits = async () => setDigits((await phoneDigits(code, p.officerKey)) ?? "failed")
   const stop = async () => {
     const l = await overrideLive(code, reason, p.officerKey)
     if (l) {
@@ -151,8 +154,8 @@ function LiveConsole(p: { code: string; officerKey: string; gone: boolean; live:
         {p.name} · {p.loanId} · {p.lang}
       </div>
 
-      {/* the code, for her screen */}
-      {!done ? (
+      {/* the code, for her screen; gone once her call holds it (a screen would be refused) */}
+      {!done && !live?.byPhone ? (
         <section className="card mt-3 flex items-center gap-4 rounded-3xl p-4">
           {qr ? <img src={qr} alt="QR code that opens her screen" className="size-[112px] shrink-0 rounded-xl" /> : <div className="size-[112px] shrink-0" />}
           <div className="min-w-0">
@@ -166,6 +169,35 @@ function LiveConsole(p: { code: string; officerKey: string; gone: boolean; live:
               <Copy className="size-3.5" /> {copied ? "Link copied" : "Copy the link"}
             </button>
           </div>
+        </section>
+      ) : null}
+
+      {/* or by phone, from home: six digits for her call back */}
+      {!done && status === "waiting" && !live?.opened ? (
+        <section className="card mt-3 rounded-3xl p-4">
+          <div className="flex items-center gap-2 text-[14px] font-semibold">
+            <Phone className="size-4 text-teal" /> Or by phone, from home
+          </div>
+          {digits && digits !== "failed" ? (
+            <>
+              <div className="mono mt-1 text-[30px] font-semibold tracking-[0.18em]">{digits.digits}</div>
+              <p className="mt-1 text-[13px] leading-snug text-forest/70">
+                She gives Samjha a missed call and presses these on the call back. They work once, until {new Date(digits.expires).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}, on one call. They link the call to this session; they don't prove who she is.{" "}
+                <Link to="/callback" className="font-medium underline decoration-forest/30 underline-offset-2">
+                  Try it in the callback simulator
+                </Link>
+                .
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="mt-1 text-[13px] leading-snug text-forest/70">Six digits she presses on Samjha's call back after her missed call. Simulated: no call is placed.</p>
+              <button type="button" onClick={() => void makeDigits()} className="clay clay-press mt-2 rounded-full px-4 py-2 text-[14px] font-semibold">
+                Make six digits
+              </button>
+              {digits === "failed" ? <p className="mt-1.5 text-[13px] text-haldi-ink">Couldn't make them: her screen may have opened the code, or the server can't be reached.</p> : null}
+            </>
+          )}
         </section>
       ) : null}
 
@@ -195,8 +227,11 @@ function LiveConsole(p: { code: string; officerKey: string; gone: boolean; live:
             body="It opens on one screen only, and closes in fifteen minutes if no screen opens it. If another screen got it first, start again for a new code."
           />
         ) : null}
-        {!p.gone && status === "waiting" && live?.opened ? (
+        {!p.gone && status === "waiting" && live?.opened && !live.byPhone ? (
           <Note icon={<Hourglass className="size-5" />} title={`Waiting for ${p.name} to press start`} body="Give her the screen and step out of earshot. Answers whispered to her don't show her understanding." />
+        ) : null}
+        {!p.gone && status === "waiting" && live?.opened && live.byPhone ? (
+          <Note icon={<Phone className="size-5" />} title={`${p.name}'s call opened the code`} body="She's on her own phone, away from the branch. You'll see here where she is, never what she says." />
         ) : null}
         {status === "inProgress" ? (
           <Note

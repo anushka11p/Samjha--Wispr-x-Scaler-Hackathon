@@ -19,8 +19,9 @@ import zlib from "node:zlib"
 import { fileURLToPath } from "node:url"
 import { canonical } from "./canonical.mjs"
 import { sampleOverrides, sampleScenarioSessions, sampleSessions, sampleSupport, sampleTally } from "./samples.mjs"
-import { applyStatus, claimKiosk, createLive, explained, keyOk, limited, liveForKiosk, liveForOfficer, newCode, normalizeOverride, pruneLive } from "./live.mjs"
+import { applyStatus, claimKiosk, createLive, explained, keyOk, limited, LIMIT_WINDOW, liveForKiosk, liveForOfficer, newCode, normalizeOverride, pruneLive } from "./live.mjs"
 import { changed, newRecord, opens, view } from "./learning.mjs"
+import { findPhone, isCallId, issuePhone, newDigits, PHONE_TRIES, redeemPhone } from "./phone-line.mjs"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DIST = process.env.DIST_DIR || path.join(HERE, "..", "dist")
@@ -784,6 +785,14 @@ async function liveRoute(req, res, code, action) {
       if (!officer) return closed()
       live.set(code, explained(l))
       return json(res, 200, liveForOfficer(live.get(code)))
+    case "POST phone": {
+      // six digits for her callback, before any screen has opened the code (phone-line.mjs)
+      if (!officer) return closed()
+      const p = issuePhone(l, newDigits(new Set([...live.values()].flatMap((x) => (x.phone ? [x.phone.digits] : [])))), now)
+      if (!p) return json(res, 409, { error: "opened" })
+      live.set(code, p)
+      return json(res, 200, { digits: p.phone.digits, expires: p.phone.expires })
+    }
     case "POST override": {
       if (!officer) return closed()
       const o = normalizeOverride(l, await readJson(req))
@@ -796,6 +805,35 @@ async function liveRoute(req, res, code, action) {
     default:
       return json(res, 405, { error: "method" })
   }
+}
+
+/*
+  The callback types the six digits her officer gave her (phone-line.mjs): POST /api/phone/redeem
+  with the call's id. Opened, the call becomes the session's one screen and gets its key. A wrong
+  try, or digits already spent or expired, counts against the call (three end it) and the address
+  (twenty in ten minutes stop it trying).
+*/
+const phoneFails = new Map()
+const callMisses = new Map()
+async function phoneRoute(req, res) {
+  if (req.method !== "POST") return json(res, 405, { error: "method" })
+  pruneLive(live)
+  const ip = addressOf(req)
+  const now = Date.now()
+  const b = await readJson(req)
+  if (!isCallId(b?.callId)) return json(res, 400, { error: "bad_call" })
+  const misses = callMisses.get(b.callId)
+  if (limited(phoneFails, ip, now) || (misses && now - misses.since < LIMIT_WINDOW && misses.n >= PHONE_TRIES)) return json(res, 429, { result: "locked" })
+  const l = findPhone(live.values(), b.digits)
+  const r = l ? redeemPhone(l, b.digits, b.callId, now) : { result: "none" }
+  if (r.result !== "ok") {
+    limited(phoneFails, ip, now, true)
+    callMisses.set(b.callId, { n: (misses && now - misses.since < LIMIT_WINDOW ? misses.n : 0) + 1, since: misses && now - misses.since < LIMIT_WINDOW ? misses.since : now })
+    if (callMisses.size > 5000) for (const [k, v] of callMisses) if (now - v.since >= LIMIT_WINDOW) callMisses.delete(k)
+    return json(res, r.result === "none" ? 404 : r.result === "used" ? 409 : 410, { result: r.result })
+  }
+  live.set(r.l.code, r.l)
+  return json(res, 200, { result: "ok", code: r.l.code, key: r.key, lang: r.l.lang })
 }
 
 /*
@@ -859,9 +897,11 @@ const server = http.createServer(async (req, res) => {
       // one line per call (no content: never what she said), so you can see a phone reach the server
       const t0 = Date.now()
       if (!process.env.VITEST) res.on("finish", () => console.log(`  ${new Date().toISOString().slice(11, 19)}  ${route}  ${res.statusCode}  ${Date.now() - t0}ms  ${origin ? "app" : "web"} ${req.socket.remoteAddress ?? ""}`))
-      // the officer's console and her kiosk: /api/live, /api/live/CODE, /api/live/CODE/claim|status|explained|override
-      const lv = url.pathname.match(/^\/api\/live(?:\/([A-Z0-9]{6}))?(?:\/(claim|status|explained|override))?$/)
+      // the officer's console and her kiosk: /api/live, /api/live/CODE, /api/live/CODE/claim|status|explained|override|phone
+      const lv = url.pathname.match(/^\/api\/live(?:\/([A-Z0-9]{6}))?(?:\/(claim|status|explained|override|phone))?$/)
       if (lv) return await liveRoute(req, res, lv[1], lv[2])
+      // a callback after her missed call types the six digits her officer gave her
+      if (url.pathname === "/api/phone/redeem") return await phoneRoute(req, res)
       // her store of what to explain again: /api/me, /api/me/ID
       const me = url.pathname.match(/^\/api\/me(?:\/([0-9a-f]{24}))?$/)
       if (me) return await learningRoute(req, res, me[1])

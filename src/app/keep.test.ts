@@ -26,11 +26,24 @@ function toConsent(o: { lang?: Lang; mic?: boolean; record?: boolean } = {}) {
     },
   }
   r.go({ type: "setLoan", loan: DEMO_LOAN }).go({ type: "setLang", lang: o.lang ?? "hi" })
-  if (o.record === false) r.go({ type: "setRecordAudio", on: false })
+  // recording is off by default; these tests are about the officer having turned it on, unless they say not
+  r.go({ type: "setRecordAudio", on: o.record ?? true })
   return r.go({ type: "begin", profile: null }).go({ type: "officerStepsAway" }).go({ type: "borrowerStart" })
 }
 
 describe("keeping her voice: a question of its own", () => {
+  it("recording is off until the officer turns it on: she isn't asked, nothing is kept, no microphone opens for it", () => {
+    const env: Env = makeEnv({ canListen: true, micOpen: true })
+    const log: Effect[] = []
+    let s = fresh(env) as FlowState
+    expect(s.recordAudio).toBe(false)
+    for (const ev of [{ type: "setLoan", loan: DEMO_LOAN }, { type: "begin", profile: null }, { type: "officerStepsAway" }, { type: "borrowerStart" }, { type: "consent", yes: true }] as Event[]) s = drive(s, ev, env, log)
+    expect(s.phase).toBe("alone")
+    expect(s.consent?.keepAudio).toBe(false)
+    expect(saidIn(log)).not.toContain(KEEP_LINES.hi.ask)
+    expect(log.some((e) => e.kind === "openMic")).toBe(false)
+  })
+
   it("after her yes to listening, in five languages; the first question no longer bundles it", () => {
     for (const lang of FIVE) {
       const r = toConsent({ lang })
