@@ -57,6 +57,10 @@ export function sampleSessions(count = 36) {
         }
     const started = now - Math.round((i * 9.3 + r() * 6) * 3600 * 1000)
     const minutes = coached ? 2.1 + r() : 3.6 + r() * 2.4
+    const consentVoice = r() < 0.94
+    const keepAudio = r() < 0.6
+    // this draw once chose what she asked Sakhi, which is hers and never sent: kept so the samples stay the same
+    r()
     out.push({
       id: `sample-${i + 1}`,
       loanId: `DHR-2026-${String(500 + i).padStart(4, "0")}`,
@@ -66,8 +70,8 @@ export function sampleSessions(count = 36) {
       borrower: NAMES[i % NAMES.length],
       lang: LANGS[officer],
       voice: "sarvam",
-      consentVoice: r() < 0.94,
-      keepAudio: r() < 0.6,
+      consentVoice,
+      keepAudio,
       consentAt: new Date(started + 20000).toISOString(),
       kfs: "sample",
       needsReview: outcome !== "sealed",
@@ -75,8 +79,15 @@ export function sampleSessions(count = 36) {
       started,
       ended: started + Math.round(minutes * 60000),
       facts,
-      asked: r() < 0.4 ? ["missPayment"] : [],
       checks,
+      // as the phone measures them (machine.ts metrics): the five questions have no profile, and a
+      // check that stopped partway has no check time. Made up for the sample, not measured
+      metrics: {
+        profileMs: null,
+        checkMs: stopped ? null : Math.round(minutes * 60000 * 0.8),
+        repeats: facts.filter((f) => f.tries > 1).length,
+        micFails: facts.reduce((a, f) => a + f.unclear, 0),
+      },
       received: started,
       sample: true,
       voucher: outcome === "sealed" ? `RC20-SAMP-${String(i).padStart(4, "0")}` : undefined,
@@ -120,6 +131,20 @@ export function sampleTally() {
   older samples don't change. Marked sample: true like the rest. Minutes are set longer than the
   five questions: what we expect, not a measured result (the README says so).
 */
+// where each sample situation came from, as the phone records it: copies of scenarios.ts
+// TEMPLATE_VERSION, scenario-lines.ts REVIEW_STATUS and coverage.ts (fair-dashboard.test.ts checks they match)
+const TEMPLATE_V = 2
+const REVIEW = { hi: "team", en: "team", mr: "drafted", ta: "drafted", kn: "drafted" }
+const COVER = ["instalment", "lateFee", "grace", "contact", "total", "earlyPayoff"]
+const CHOICE_TESTS = { green: "instalment", amber: "grace", red: "contact" }
+function provenance(light, fact, ok, nth, lang) {
+  // amber: late, but inside the grace days her paper states; otherwise past them
+  const [rule, number] =
+    fact === "lateFee" ? (light === "amber" ? ["inGrace", "grace"] : ["afterGrace", "lateFee"]) : fact === "monthly" ? ["instalment", "instalment"] : fact === "total" ? ["total", "total"] : [nth % 2 ? "payoffFree" : "payoffCharged", "earlyPayoff"]
+  const tests = COVER.filter((f) => f === CHOICE_TESTS[light] || f === number)
+  return { tests, shown: ok ? tests : [], rule, v: TEMPLATE_V, review: REVIEW[lang] ?? "drafted" }
+}
+
 const SCEN_OFFICERS = [
   ["R. Yadav", "Barhaj", "hi"],
   ["S. Patil", "Baramati", "mr"],
@@ -144,7 +169,7 @@ export function sampleScenarioSessions(count = 12) {
       const numberOk = choiceOk ? r() < 0.86 : null
       const ok = choiceOk && numberOk === true
       streak = ok ? streak + 1 : 0
-      scenarios.push({ light, fact, choiceOk, numberOk, ok, ms: Math.round(3500 + r() * 7000) })
+      scenarios.push({ light, fact, choiceOk, numberOk, ok, ms: Math.round(3500 + r() * 7000), ...provenance(light, fact, ok, scenarios.length, lang) })
     }
     const sealed = streak >= 2
     // the late fee holds the choices; each situation's number is its own fact
@@ -159,6 +184,8 @@ export function sampleScenarioSessions(count = 12) {
     })
     const started = now - Math.round((i * 11.7 + r() * 5) * 3600 * 1000)
     const minutes = 4 + r() * 1.6
+    // a returning borrower's profile is skipped; a new one takes about a minute or two
+    const profileMs = i % 3 === 2 ? null : 50000 + ((i * 7919) % 60000)
     out.push({
       id: `sample-sc-${i + 1}`,
       loanId: `DHR-2026-${String(700 + i).padStart(4, "0")}`,
@@ -180,6 +207,8 @@ export function sampleScenarioSessions(count = 12) {
       checks: { trap: null, notSure: 0, aprGap: null, officerAway: r() < 0.9 },
       mode: "scenario",
       scenarios,
+      // made up for the sample, not measured: each wrong situation is told again, more simply
+      metrics: { profileMs, checkMs: Math.round(minutes * 60000) - (profileMs ?? 0) - 45000, repeats: scenarios.filter((x) => !x.ok).length, micFails: 0 },
       received: started,
       sample: true,
       voucher: sealed ? `RC20-SAMS-${String(i).padStart(4, "0")}` : undefined,

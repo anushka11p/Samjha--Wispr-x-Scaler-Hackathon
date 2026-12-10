@@ -3,13 +3,16 @@
   - completed, needing help, incomplete, unresolved gaps and speech issues, counted apart
   - which facts borrowers don't understand (so branches can fix how they explain them)
   - per language: how sessions went, with speech-recognition trouble shown as ours, not hers
-  - officer coaching: what each officer should explain better, and a flag when answers look coached
+  - officer coaching: what each officer should explain better, and a flag when answers look coached;
+    never a time, a pass rate or a ranking, so handing a hard case back never counts against anyone
+  - by branch (five sessions or more): where explanations need work, never who struggled
+  - time and effort measured apart, as medians against targets, never as a claim
   - "dispute shield": type a loan ID and see how each fact was understood, signed
   - every session exportable as CSV for audits (behind DASHBOARD_KEY when the server sets one)
 */
 import * as React from "react"
 import { Link } from "react-router-dom"
-import { AlertTriangle, ArrowLeft, BadgeCheck, Check, Download, GraduationCap, Languages, Lock, Search, ShieldCheck, X } from "lucide-react"
+import { AlertTriangle, ArrowLeft, BadgeCheck, Building2, Check, Download, GraduationCap, Languages, Lock, Search, ShieldCheck, Smartphone, Timer, X } from "lucide-react"
 import { Logo } from "@/components/app/parts"
 import { API } from "@/voice/cloud"
 import { SITUATIONAL } from "@/lib/scenarios"
@@ -17,7 +20,20 @@ import { cn, rupees } from "@/lib/utils"
 import type { FactId } from "@/lib/kfs"
 
 type FactStat = { fact: FactId; check?: "recall" | "meaning"; asked: number; firstTry: number; needsOfficer: number; approx: number; clarified: number; unclearPer: number; open: number }
-type Officer = { officer: string; branch: string; sessions: number; sealed: number; firstTry: number; facts: number; flags: number; overrides?: number; avgMinutes: number; sealedRate: number; firstTryRate: number; focus: FactId | null }
+/** What to explain better and the audit flags: no time, no pass rate, nothing to rank by */
+type Officer = { officer: string; branch: string; sessions: number; facts: number; flags: number; overrides?: number; focus: FactId | null }
+/** A branch with five sessions or more: the facts that needed a second explanation, as a share of its sessions */
+type Branch = { branch: string; sessions: number; clarify: Array<{ fact: FactId; share: number }> }
+/** Medians of the sessions that measured each (ms), and counts per session */
+type Time = {
+  profile: { ms: number | null; n: number }
+  check: { ms: number | null; n: number }
+  elapsed: { ms: number | null; n: number }
+  repeats: { perSession: number | null; n: number }
+  micFails: { perSession: number | null; n: number }
+}
+type Rule = "inGrace" | "afterGrace" | "instalment" | "total" | "payoffCharged" | "payoffFree"
+type HowWent = { asked: number; choiceRight: number; numberRight: number }
 /** The officer stopped the check from the console, with a reason typed in */
 type Override = { id: string; loanId: string; officer: string; lang: string; reason: string; at: number; status: string; facts: FactId[]; sample?: boolean }
 type LangRow = { lang: string; sessions: number; sealedRate: number; firstTry: number; approx: number; unclearPerSession: number; speechIssues: number; unresolved?: number }
@@ -64,7 +80,6 @@ type Stats = {
   incomplete: number
   unresolvedGaps: number
   speechIssues: number
-  avgMinutes: number
   vouchers: number
   perFact: FactStat[]
   understanding?: Record<"recall" | "meaning", { asked: number; firstTry: number; understood: number }>
@@ -77,8 +92,12 @@ type Stats = {
   recent: Recent[]
   /** Sarathi's red days, with her yes: a support queue, never collections */
   support?: { open: number; done: number; byReason: Record<Reason, number> }
-  scenario?: { sessions: number; byLight: Record<Light, { asked: number; choiceRight: number; numberRight: number }> }
+  scenario?: { sessions: number; byLight: Record<Light, HowWent>; byRule?: Record<Rule, HowWent> }
   minutesByMode?: { recall: number; scenario: number }
+  time?: Time
+  branches?: Branch[]
+  /** branches held back because they had fewer than five sessions */
+  branchesHidden?: number
   overrides?: Override[]
   /** running totals by kind of work, sent in batches with nothing that names her */
   byArchetype?: Array<{ archetype: string; sessions: number; sealedRate: number }>
@@ -86,6 +105,18 @@ type Stats = {
   byArchetypeHidden?: number
 }
 type Light = "green" | "amber" | "red"
+const RULES: Rule[] = ["inGrace", "afterGrace", "instalment", "total", "payoffCharged", "payoffFree"]
+const RULE_NAME: Record<Rule, string> = {
+  inGrace: "Late, inside the grace days",
+  afterGrace: "Late, past the grace days",
+  instalment: "The instalment",
+  total: "All she pays back",
+  payoffCharged: "Paying off early, with a charge",
+  payoffFree: "Paying off early, no charge",
+}
+/** A duration for people: seconds under a minute and a half, else minutes */
+const dur = (ms: number | null) => (ms === null ? "–" : ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${(ms / 60000).toFixed(1)} min`)
+const each = (n: number | null) => (n === null ? "–" : n.toFixed(1))
 type Reason = "sarathi" | "twoLate" | "noMoney"
 type SupportItem = { id: string; loanId: string; lang: string; reason: Reason; at: number; status: "open" | "done"; sample?: boolean }
 type Lookup = {
@@ -296,7 +327,7 @@ export default function LenderPage() {
               ))}
             </section>
             <p className="mt-2 text-[13.5px] text-forest/60">
-              {stats.avgMinutes.toFixed(1)} min per borrower on average. {stats.vouchers} rewards issued ({rupees(stats.vouchers * 20)} in ₹20 recharges).
+              {stats.vouchers} rewards issued ({rupees(stats.vouchers * 20)} in ₹20 recharges).
             </p>
 
             {/* ---------- what confuses borrowers ---------- */}
@@ -344,7 +375,7 @@ export default function LenderPage() {
                 </h2>
                 {stats.confusing ? (
                   <p className="mt-3 text-[15px] leading-relaxed">
-                    <b>{FACT_NAME[stats.confusing.fact]}</b> is the least understood: only {pct(stats.confusing.firstTry)} of borrowers get it right the first time. Officers should explain it with an example before handing over the phone. Borrowers who don't understand a fee are the ones who later say "I was never told".
+                    <b>{FACT_NAME[stats.confusing.fact]}</b> is the least understood: only {pct(stats.confusing.firstTry)} of borrowers get it right the first time. Officers could explain it with an example before handing over the phone: a fee she doesn't understand now is one she may later say she was never told about.
                   </p>
                 ) : (
                   <p className="mt-3 text-[15px] text-forest/70">Not enough sessions yet.</p>
@@ -424,6 +455,26 @@ export default function LenderPage() {
                     )
                   })}
                 </div>
+                {stats.scenario.byRule ? (
+                  <div className="mt-5 border-t border-line pt-4">
+                    <div className="text-[14px] font-semibold text-forest/70">By the rule from her paper, hardest first</div>
+                    <ul className="mt-1.5 divide-y divide-line">
+                      {RULES.filter((r) => stats.scenario!.byRule![r].asked > 0)
+                        .sort((a, b) => stats.scenario!.byRule![a].choiceRight - stats.scenario!.byRule![b].choiceRight)
+                        .map((r) => {
+                          const x = stats.scenario!.byRule![r]
+                          return (
+                            <li key={r} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5 text-[14px]">
+                              <span className="font-medium">{RULE_NAME[r]}</span>
+                              <span className="tabular text-forest/70">
+                                {pct(x.choiceRight)} chose right, of {x.asked}; then {pct(x.numberRight)} said the amount
+                              </span>
+                            </li>
+                          )
+                        })}
+                    </ul>
+                  </div>
+                ) : null}
                 <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
                   {stats.minutesByMode ? (
                     <div>
@@ -552,22 +603,96 @@ export default function LenderPage() {
               </table>
             </section>
 
+            {/* ---------- time and effort, measured apart ---------- */}
+            {stats.time ? (
+              <section className="card mt-4 rounded-2xl p-5">
+                <h2 className="flex items-center gap-2 text-[20px] font-semibold tracking-[-0.01em]">
+                  <Timer className="size-5 text-teal" /> Time and effort, measured apart
+                </h2>
+                <p className="mt-1 max-w-[72ch] text-[14px] leading-relaxed text-forest/70">
+                  Medians, each from the sessions that measured it. The targets are what Samjha is designed for, not results: her profile in about 60 to 90 seconds (a returning borrower skips it), the check in three minutes or less. A faster session is never a better one: Sakhi explains again whenever she needs it, and no officer is shown or ranked by time.
+                </p>
+                <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                  {(
+                    [
+                      ["Her profile", dur(stats.time.profile.ms), `target about 60–90 s; ${stats.time.profile.n} measured`],
+                      ["The check", dur(stats.time.check.ms), `target 3 min or less; ${stats.time.check.n} finished checks`],
+                      ["The whole visit", dur(stats.time.elapsed.ms), `from the officer's start to the end; ${stats.time.elapsed.n} sessions`],
+                      ["Said again", each(stats.time.repeats.perSession), "explanations per session, when she asked or a situation was told more simply"],
+                      ["Microphone missed", each(stats.time.micFails.perSession), "answers per session we couldn't make out: ours to fix, not hers"],
+                    ] as const
+                  ).map(([k, v, d]) => (
+                    <div key={k}>
+                      <div className="text-[14px] font-semibold text-forest/70">{k}</div>
+                      <div className="display tabular mt-1 text-[30px] font-semibold leading-none">{v}</div>
+                      <div className="mt-1 text-[13px] leading-snug text-forest/65">{d}</div>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-4 border-t border-line pt-3 text-[14px] text-forest/75">
+                  Counted apart, never folded into time: <b>{stats.incomplete}</b> stopped partway, and <b>{stats.needingHelp}</b> went back to the officer to explain in person.
+                </p>
+              </section>
+            ) : null}
+
+            {/* ---------- by branch ---------- */}
+            {stats.branches ? (
+              <section className="card mt-4 overflow-x-auto rounded-2xl p-5">
+                <h2 className="flex items-center gap-2 text-[20px] font-semibold tracking-[-0.01em]">
+                  <Building2 className="size-5 text-teal" /> Where disclosure needs work, by branch
+                </h2>
+                <p className="mt-1 max-w-[72ch] text-[14px] leading-relaxed text-forest/70">
+                  For each branch, the facts that needed explaining a second time (answered again, explained again, or explained by the officer), as a share of its sessions. It shows where a branch's explanation needs work, never who struggled. Only branches with five sessions or more are shown
+                  {stats.branchesHidden ? `; ${stats.branchesHidden} held back` : ""}.
+                </p>
+                {stats.branches.length ? (
+                  <table className="mt-3 w-full min-w-[520px] text-left text-[14px]">
+                    <thead className="text-[14px] text-forest/65">
+                      <tr>
+                        <th className="py-2 pr-4 font-semibold">Branch</th>
+                        <th className="pr-4 font-semibold">Sessions</th>
+                        <th className="font-semibold">Needed a second explanation</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stats.branches.map((b) => (
+                        <tr key={b.branch} className="border-t border-line">
+                          <td className="py-3 pr-4 font-semibold">{b.branch}</td>
+                          <td className="tabular pr-4">{b.sessions}</td>
+                          <td>{b.clarify.length ? b.clarify.slice(0, 3).map((c) => `${FACT_NAME[c.fact]} ${pct(c.share)}`).join(" · ") : "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p className="mt-3 text-[15px] text-forest/70">No branch has five sessions yet.</p>
+                )}
+              </section>
+            ) : null}
+
+            {/* ---------- after she signs ---------- */}
+            <section className="card mt-4 rounded-2xl p-5">
+              <h2 className="flex items-center gap-2 text-[20px] font-semibold tracking-[-0.01em]">
+                <Smartphone className="size-5 text-teal" /> After she signs, she can come back to it
+              </h2>
+              <p className="mt-1 max-w-[72ch] text-[14px] leading-relaxed text-forest/70">
+                Her copy of the signed record opens from a QR code on her own phone: the record travels in the link, not through a server. She can hear her answers again and ask Sakhi. With her yes, what to explain again is kept in a store no page here can read, and the reminder call (simulated in this demo) explains it once more. What she does there is hers, so this dashboard counts none of it.
+              </p>
+            </section>
+
             {/* ---------- officers ---------- */}
             <section className="card mt-4 overflow-x-auto rounded-2xl p-5">
               <h2 className="flex items-center gap-2 text-[20px] font-semibold tracking-[-0.01em]">
                 <GraduationCap className="size-5 text-teal" /> Officer coaching
               </h2>
-              <p className="mt-1 max-w-[72ch] text-[14px] text-forest/70">What each officer's borrowers found hardest, so training goes where it helps. This is not a ranking, and time per borrower is shown only to spot rushing: a faster session is never a better one.</p>
-              <table className="mt-3 w-full min-w-[640px] text-left text-[14px]">
+              <p className="mt-1 max-w-[72ch] text-[14px] text-forest/70">What each officer's borrowers found hardest, so training goes where it helps. Not a ranking: no time and no pass rate are shown, because a faster session is never a better one, and handing a hard case back to explain in person is the job, never a mark against anyone.</p>
+              <table className="mt-3 w-full min-w-[520px] text-left text-[14px]">
                 <thead className="text-[14px] text-forest/65">
                   <tr>
                     <th className="py-2 font-semibold">Officer</th>
                     <th className="font-semibold">Branch</th>
                     <th className="font-semibold">Sessions</th>
-                    <th className="font-semibold">Understood</th>
-                    <th className="font-semibold">First try</th>
                     <th className="font-semibold">Explain better</th>
-                    <th className="font-semibold">Avg time</th>
                     <th className="text-right font-semibold">Flags</th>
                   </tr>
                 </thead>
@@ -577,10 +702,7 @@ export default function LenderPage() {
                       <td className="py-3 font-semibold">{o.officer}</td>
                       <td>{o.branch}</td>
                       <td className="tabular">{o.sessions}</td>
-                      <td className="tabular">{pct(o.sealedRate)}</td>
-                      <td className="tabular">{pct(o.firstTryRate)}</td>
                       <td>{o.focus ? FACT_NAME[o.focus] : "—"}</td>
-                      <td className="tabular">{o.avgMinutes.toFixed(1)} min</td>
                       <td className={cn("tabular text-right", o.flags || o.overrides ? "font-semibold text-haldi-ink" : "")}>
                         {o.flags}
                         {o.overrides ? <span className="ml-1 text-[12.5px]">+ {o.overrides} {o.overrides === 1 ? "override" : "overrides"}</span> : null}

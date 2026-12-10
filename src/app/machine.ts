@@ -612,6 +612,8 @@ export function payloadOf(s: FlowState, outcome: Outcome, kfs: string, ended: nu
     mode: s.mode,
     // FIREWALL: each field copied by name, so the story and her kind of work can never ride along
     ...(s.mode === "scenario" ? { scenarios: s.scen.results.map((r) => ({ light: r.light, fact: r.fact, choiceOk: r.choiceOk, numberOk: r.numberOk, ok: r.ok, ms: r.ms, tests: r.tests, shown: r.shown, rule: r.rule, v: r.v, review: r.review })) } : {}),
+    // time and effort, measured apart: never when each clock started
+    metrics: { profileMs: s.metrics.profileMs, checkMs: s.metrics.checkMs, repeats: s.metrics.repeats, micFails: s.metrics.micFails },
     ...(outcome === "sealed" && s.record && s.sealHash ? { record: s.record, hash: s.sealHash } : {}),
   })
 }

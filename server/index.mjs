@@ -55,8 +55,17 @@ try {
   sessions = []
 }
 if (!sessions.length && process.env.SEED_SAMPLES !== "0") sessions = [...sampleSessions(), ...sampleScenarioSessions()]
-// samples kept from before the situation check get its samples too
-else if (sessions.some((x) => x.sample) && !sessions.some((x) => x.sample && x.mode === "scenario")) sessions = [...sessions, ...sampleScenarioSessions()]
+else sessions = refreshSamples(sessions)
+/**
+  Samples stored by an older version (before the situation check, or before time was measured)
+  are made again; her real sessions stay as they were. Samples deleted on purpose don't come back.
+*/
+export function refreshSamples(list) {
+  if (!list.some((x) => x.sample)) return list
+  const old = !list.some((x) => x.sample && x.mode === "scenario") || list.some((x) => x.sample && !x.metrics)
+  return old ? [...list.filter((x) => !x.sample), ...sampleSessions(), ...sampleScenarioSessions()] : list
+}
+
 function save() {
   const tmp = STORE + ".tmp"
   fs.writeFileSync(tmp, JSON.stringify(sessions))
@@ -250,6 +259,8 @@ export function normalizeSession(s) {
     // the check she did: the five questions, or situations from her life (scenarios.ts)
     mode: s.mode === "scenario" ? "scenario" : "recall",
     scenarios: s.mode === "scenario" && Array.isArray(s.scenarios) ? s.scenarios.slice(0, 3).map(cleanScenario) : [],
+    // time and effort, measured apart: counts and durations, each copied by name
+    metrics: cleanMetrics(s.metrics),
     received: Date.now(),
     sample: false,
   }
@@ -353,6 +364,13 @@ function cleanScenario(x) {
   }
 }
 
+/** A whole number in range, or unknown: a duration over an hour or a count over a thousand can't be right. */
+const whole = (x, most) => (typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= most ? x : null)
+const HOUR = 3_600_000
+function cleanMetrics(m) {
+  return { profileMs: whole(m?.profileMs, HOUR), checkMs: whole(m?.checkMs, HOUR), repeats: whole(m?.repeats, 1000), micFails: whole(m?.micFails, 1000) }
+}
+
 /** Only known fields, as numbers and flags: no transcript ever reaches the dashboard. */
 function cleanFact(f) {
   const grades = Array.isArray(f?.grades) ? f.grades.filter((g) => ["exact", "approx", "incorrect"].includes(g)).slice(0, 10) : []
@@ -429,7 +447,6 @@ export function stats(all, includeSamples = true, extra = {}) {
   const sealed = list.filter((s) => s.outcome === "sealed")
   const handback = list.filter((s) => s.outcome === "handback")
   const incomplete = list.filter((s) => s.outcome === "incomplete")
-  const minutes = list.map((s) => (s.ended - s.started) / 60000).filter((m) => m > 0 && m < 60)
   const perFact = FACT_IDS.map((f) => {
     const rows = list.flatMap((s) => s.facts.filter((x) => x.f === f && countsIn(s, x)))
     const first = rows.filter((r) => r.firstTry).length
@@ -462,10 +479,11 @@ export function stats(all, includeSamples = true, extra = {}) {
   const flagged = list.filter(coaching)
   // the officer stopped the check, with a reason: a flag next to the coaching flag
   const overrideList = (extra.overrides ?? []).filter((x) => includeSamples || !x.sample).sort((a, b) => b.at - a.at)
-  // officer coaching: what to explain better, never a speed race
+  // officer coaching: what to explain better and the audit flags. No time, no pass rate, no
+  // first-try rate: a faster officer is not a better one, and handing a hard case back is the job
   const officers = {}
   const officerRow = (name, branch) => {
-    const o = (officers[name || "—"] ||= { officer: name || "—", branch, sessions: 0, sealed: 0, firstTry: 0, facts: 0, flags: 0, overrides: 0, minutes: 0, gaps: {} })
+    const o = (officers[name || "—"] ||= { officer: name || "—", branch, sessions: 0, facts: 0, flags: 0, overrides: 0, gaps: {} })
     if (!o.branch && branch) o.branch = branch
     return o
   }
@@ -473,21 +491,37 @@ export function stats(all, includeSamples = true, extra = {}) {
   for (const s of list) {
     const o = officerRow(s.officer, s.branch)
     o.sessions++
-    if (s.outcome === "sealed") o.sealed++
     for (const f of askedFacts(s)) {
       o.facts++
-      if (f.firstTry) o.firstTry++
       if (!f.firstTry) o.gaps[f.f] = (o.gaps[f.f] || 0) + 1
     }
     if (coaching(s)) o.flags++
-    o.minutes += Math.max(0, (s.ended - s.started) / 60000)
   }
   const board = Object.values(officers)
-    .map((o) => {
-      const top = Object.entries(o.gaps).sort((a, b) => b[1] - a[1])[0]
-      return { ...o, avgMinutes: o.sessions ? o.minutes / o.sessions : 0, firstTryRate: o.facts ? o.firstTry / o.facts : 0, sealedRate: o.sessions ? o.sealed / o.sessions : 0, focus: top ? top[0] : null }
+    .map(({ gaps, ...o }) => {
+      const top = Object.entries(gaps).sort((a, b) => b[1] - a[1])[0]
+      return { ...o, focus: top ? top[0] : null }
     })
     .sort((a, b) => a.officer.localeCompare(b.officer))
+  // where disclosure needs work, by branch: the facts that needed a second explanation, as a share
+  // of the branch's sessions. A branch with fewer than MIN_COHORT sessions is held back
+  const byBranch = {}
+  for (const s of list) {
+    if (!s.branch) continue
+    const b = (byBranch[s.branch] ||= { branch: s.branch, sessions: 0, clarified: {} })
+    b.sessions++
+    for (const f of askedFacts(s)) if (f.tries > 1 || f.helped || f.askedOfficer) b.clarified[f.f] = (b.clarified[f.f] || 0) + 1
+  }
+  const branchRows = Object.values(byBranch).sort((a, b) => a.branch.localeCompare(b.branch))
+  const branches = branchRows
+    .filter((b) => b.sessions >= MIN_COHORT)
+    .map((b) => ({
+      branch: b.branch,
+      sessions: b.sessions,
+      clarify: FACT_IDS.filter((f) => b.clarified[f])
+        .map((f) => ({ fact: f, share: b.clarified[f] / b.sessions }))
+        .sort((x, y) => y.share - x.share),
+    }))
   const langs = {}
   const byLang = {}
   for (const s of list) {
@@ -509,13 +543,33 @@ export function stats(all, includeSamples = true, extra = {}) {
     .sort((a, b) => b.sessions - a.sessions)
   // the situations, by Sarathi's light: did she choose right, and then the number
   const scen = list.filter((s) => s.mode === "scenario")
-  const byLight = Object.fromEntries(
-    LIGHTS.map((l) => {
-      const rows = scen.flatMap((s) => s.scenarios.filter((x) => x.light === l))
-      const numbered = rows.filter((x) => x.choiceOk && x.numberOk !== null)
-      return [l, { asked: rows.length, choiceRight: rows.length ? rows.filter((x) => x.choiceOk).length / rows.length : 0, numberRight: numbered.length ? numbered.filter((x) => x.numberOk).length / numbered.length : 0 }]
-    }),
-  )
+  const howWent = (rows) => {
+    const numbered = rows.filter((x) => x.choiceOk && x.numberOk !== null)
+    return { asked: rows.length, choiceRight: rows.length ? rows.filter((x) => x.choiceOk).length / rows.length : 0, numberRight: numbered.length ? numbered.filter((x) => x.numberOk).length / numbered.length : 0 }
+  }
+  const byLight = Object.fromEntries(LIGHTS.map((l) => [l, howWent(scen.flatMap((s) => s.scenarios.filter((x) => x.light === l)))]))
+  // which situations exposed misunderstanding: by the rule from her paper that each one tested
+  const byRule = Object.fromEntries(RULES.map((r) => [r, howWent(scen.flatMap((s) => s.scenarios.filter((x) => x.rule === r)))]))
+  // time and effort, measured apart: medians of the sessions that measured each, never an average
+  // a few long sessions can drag, and never by officer. Targets, not claims (README)
+  const median = (xs) => {
+    const v = [...xs].sort((a, b) => a - b)
+    const m = v.length >> 1
+    return v.length ? (v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) : null
+  }
+  const measured = (k) => list.map((s) => s.metrics?.[k]).filter((x) => typeof x === "number")
+  const perSession = (k) => {
+    const xs = measured(k)
+    return { perSession: xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null, n: xs.length }
+  }
+  const elapsed = list.map((s) => s.ended - s.started).filter((ms) => ms > 0 && ms < HOUR)
+  const time = {
+    profile: { ms: median(measured("profileMs")), n: measured("profileMs").length },
+    check: { ms: median(measured("checkMs")), n: measured("checkMs").length },
+    elapsed: { ms: median(elapsed), n: elapsed.length },
+    repeats: perSession("repeats"),
+    micFails: perSession("micFails"),
+  }
   const minutesOf = (mode) => {
     // older sessions carry no mode: they were the five questions
     const m = list.filter((s) => (s.mode === "scenario" ? "scenario" : "recall") === mode).map((s) => (s.ended - s.started) / 60000).filter((x) => x > 0 && x < 60)
@@ -533,7 +587,10 @@ export function stats(all, includeSamples = true, extra = {}) {
       done: sup.filter((x) => x.status === "done").length,
       byReason: Object.fromEntries(SUPPORT_REASONS.map((r) => [r, sup.filter((x) => x.reason === r).length])),
     },
-    scenario: { sessions: scen.length, byLight },
+    scenario: { sessions: scen.length, byLight, byRule },
+    time,
+    branches,
+    branchesHidden: branchRows.length - branches.length,
     minutesByMode: { recall: minutesOf("recall"), scenario: minutesOf("scenario") },
     // a kind of work with fewer than MIN_COHORT sessions is held back: a group of one is a person
     byArchetype: byKind.filter((r) => r.sessions >= MIN_COHORT),
@@ -548,7 +605,6 @@ export function stats(all, includeSamples = true, extra = {}) {
     incomplete: incomplete.length,
     unresolvedGaps: list.filter((s) => s.outcome !== "sealed").reduce((a, s) => a + askedFacts(s).filter((f) => !f.passed).length, 0),
     speechIssues: list.filter(speechIssue).length,
-    avgMinutes: minutes.length ? minutes.reduce((a, b) => a + b, 0) / minutes.length : 0,
     vouchers: sealed.filter((s) => s.voucher).length,
     perFact,
     understanding,
@@ -597,9 +653,12 @@ function coaching(s) {
   return all && facts.every((f) => f.firstTry) && m !== null && m < 1500
 }
 
+/** Blank where it wasn't measured: an older app, a skipped profile, a check that stopped partway. */
+const secondsAndCounts = (m) => [m?.profileMs, m?.checkMs].map((ms) => (typeof ms === "number" ? Math.round(ms / 1000) : "")).concat([m?.repeats, m?.micFails].map((n) => (typeof n === "number" ? n : "")))
+
 function csv(res) {
   const rows = [
-    ["session", "loan_id", "borrower", "officer", "branch", "language", "started", "outcome", "needs_review", "minutes", "consent_voice", "keep_audio", "consent_at", "kfs", "facts_disclosed", "exact", "approx", "unresolved", "officer_helped", "unclear_answers", "first_try_facts", "signed", "voucher", "sample"],
+    ["session", "loan_id", "borrower", "officer", "branch", "language", "started", "outcome", "needs_review", "minutes", "consent_voice", "keep_audio", "consent_at", "kfs", "facts_disclosed", "exact", "approx", "unresolved", "officer_helped", "unclear_answers", "first_try_facts", "signed", "voucher", "sample", "profile_seconds", "check_seconds", "repeats", "mic_failures"],
   ]
   for (const s of sessions)
     rows.push([
@@ -614,6 +673,7 @@ function csv(res) {
       s.facts.filter((f) => f.helped || f.askedOfficer).length,
       unclearOf(s),
       s.facts.filter((f) => f.firstTry).length, s.signature ? "yes" : "no", s.voucher || "", s.sample ? "yes" : "no",
+      ...secondsAndCounts(s.metrics),
     ])
   const body = rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n")
   res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="samjha-sessions.csv"' })

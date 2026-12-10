@@ -19,7 +19,7 @@
   second allowlist. domains.test.ts drives a whole session with her profile and Sarathi and checks
   that none of SUPPORT_FIELDS, and none of her amounts, is in what the lender gets.
 */
-import type { ScenarioPayload, SessionFact, SessionPayload } from "./sync"
+import type { ScenarioPayload, SessionFact, SessionMetrics, SessionPayload } from "./sync"
 
 /** A: the session, as the lender's server is sent it. */
 export const LENDER_SESSION_FIELDS = [
@@ -42,6 +42,7 @@ export const LENDER_SESSION_FIELDS = [
   "checks",
   "mode",
   "scenarios",
+  "metrics",
   "record",
   "hash",
 ] as const
@@ -54,6 +55,9 @@ export const LENDER_CHECKS_FIELDS = ["trap", "notSure", "aprGap", "officerAway"]
 
 /** A: one situation: its light, the fact it asked, and how she did. Never the story, the trouble or her work. */
 export const LENDER_SCENARIO_FIELDS = ["light", "fact", "choiceOk", "numberOk", "ok", "ms", "tests", "shown", "rule", "v", "review"] as const
+
+/** A: time and effort, as counts and durations. When each clock started stays on the phone. */
+export const LENDER_METRICS_FIELDS = ["profileMs", "checkMs", "repeats", "micFails"] as const
 
 /** B: names of her fields, so tests can prove none of them reaches the lender at any depth. */
 export const SUPPORT_FIELDS = [
@@ -93,6 +97,7 @@ export function lenderSession(p: SessionPayload): SessionPayload {
   out.facts = (p.facts ?? []).map((f: SessionFact) => pick(f, LENDER_FACT_FIELDS))
   if (p.checks) out.checks = pick(p.checks, LENDER_CHECKS_FIELDS)
   if (p.scenarios) out.scenarios = p.scenarios.map((x: ScenarioPayload) => pick(x, LENDER_SCENARIO_FIELDS))
+  if (p.metrics) out.metrics = pick(p.metrics as SessionMetrics, LENDER_METRICS_FIELDS)
   return out
 }
 

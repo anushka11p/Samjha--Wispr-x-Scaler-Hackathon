@@ -49,6 +49,14 @@ export type ScenarioPayload = {
   review: "team" | "drafted" | "reviewed"
 }
 
+/**
+  Time and effort, measured apart (machine.ts FlowState.metrics): how long her profile and the
+  check took, explanations said again, answers the microphone couldn't make out. Counts and
+  durations only. null: not measured (a returning borrower skips the profile; a check that
+  stopped partway has no check time).
+*/
+export type SessionMetrics = { profileMs: number | null; checkMs: number | null; repeats: number; micFails: number }
+
 export type SessionPayload = {
   id: string
   loanId: string
@@ -82,6 +90,8 @@ export type SessionPayload = {
   /** which check she did: the five questions, or situations from her life (older apps send neither) */
   mode?: "recall" | "scenario"
   scenarios?: ScenarioPayload[]
+  /** older apps send none */
+  metrics?: SessionMetrics
 }
 
 export type SignedReply = { id: string; signed: boolean; signature?: string; signedAt?: number; voucher?: string }

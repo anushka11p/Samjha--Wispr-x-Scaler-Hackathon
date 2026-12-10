@@ -16,6 +16,7 @@ export function addTally(t: any, item: any): any
 export const VOICES: string[]
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function normalizeSession(s: any): any
+export function refreshSamples(list: any[]): any[]
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function upsertSession(list: any[], entry: any): any[]
 export const CHECK: Record<string, "recall" | "meaning">
