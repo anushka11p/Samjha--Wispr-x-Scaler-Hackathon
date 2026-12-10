@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url"
 import { canonical } from "./canonical.mjs"
 import { sampleOverrides, sampleScenarioSessions, sampleSessions, sampleSupport, sampleTally } from "./samples.mjs"
 import { applyStatus, claimKiosk, createLive, explained, keyOk, limited, liveForKiosk, liveForOfficer, newCode, normalizeOverride, pruneLive } from "./live.mjs"
+import { changed, newRecord, opens, view } from "./learning.mjs"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DIST = process.env.DIST_DIR || path.join(HERE, "..", "dist")
@@ -87,6 +88,9 @@ let overrides = readStore(OVERRIDE_STORE, null)
 if (overrides === null) overrides = sessions.some((x) => x.sample) ? sampleOverrides() : []
 // live sessions (console and kiosk): memory only, forgotten two hours after the last news
 const live = new Map()
+// what she'd like explained again (server/learning.mjs): hers, its own file, read only with her key
+const LEARNING_STORE = path.join(DATA, "learning.json")
+let learning = readStore(LEARNING_STORE, {})
 
 /*
   Data retention: RETENTION_DAYS=N deletes real sessions that ended more than N days ago, at start
@@ -734,6 +738,49 @@ async function liveRoute(req, res, code, action) {
   }
 }
 
+/*
+  Her store of what to explain again (server/learning.mjs): POST /api/me keeps it (her yes) and
+  answers her phone's id and key; GET, PUT and DELETE /api/me/ID need that key (x-me-key), and
+  without it answer as if there were no record. No route lists records, and none of the lender's
+  routes reads this store. New records are limited per address, like new live codes.
+*/
+const learnMakes = new Map()
+async function learningRoute(req, res, id) {
+  if (!id) {
+    if (req.method !== "POST") return json(res, 405, { error: "method" })
+    const ip = addressOf(req)
+    const now = Date.now()
+    if (limited(learnMakes, ip, now)) return json(res, 429, { error: "too_many" })
+    limited(learnMakes, ip, now, true)
+    const made = newRecord(await readJson(req), now)
+    if (!made) return json(res, 400, { error: "bad_needs" })
+    learning = { ...learning, [made.record.id]: made.record }
+    writeStore(LEARNING_STORE, learning)
+    return json(res, 200, { id: made.record.id, key: made.key })
+  }
+  const r = Object.hasOwn(learning, id) ? learning[id] : undefined
+  if (!opens(r, req.headers["x-me-key"])) return json(res, 404, { error: "none" })
+  switch (req.method) {
+    case "GET":
+      return json(res, 200, view(r))
+    case "PUT": {
+      const c = changed(r, await readJson(req))
+      if (!c) return json(res, 400, { error: "bad_needs" })
+      learning = { ...learning, [id]: c }
+      writeStore(LEARNING_STORE, learning)
+      return json(res, 200, view(c))
+    }
+    case "DELETE": {
+      const { [id]: _gone, ...rest } = learning
+      learning = rest
+      writeStore(LEARNING_STORE, learning)
+      return json(res, 200, { ok: true })
+    }
+    default:
+      return json(res, 405, { error: "method" })
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost")
   try {
@@ -743,7 +790,7 @@ const server = http.createServer(async (req, res) => {
       res.setHeader("access-control-allow-origin", origin)
       res.setHeader("vary", "origin")
       if (req.method === "OPTIONS") {
-        res.writeHead(204, { "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type, x-officer-key, x-kiosk-key", "access-control-max-age": "86400" })
+        res.writeHead(204, { "access-control-allow-methods": "GET, POST, PUT, DELETE", "access-control-allow-headers": "content-type, x-officer-key, x-kiosk-key, x-me-key", "access-control-max-age": "86400" })
         return res.end()
       }
     }
@@ -755,6 +802,9 @@ const server = http.createServer(async (req, res) => {
       // the officer's console and her kiosk: /api/live, /api/live/CODE, /api/live/CODE/claim|status|explained|override
       const lv = url.pathname.match(/^\/api\/live(?:\/([A-Z0-9]{6}))?(?:\/(claim|status|explained|override))?$/)
       if (lv) return await liveRoute(req, res, lv[1], lv[2])
+      // her store of what to explain again: /api/me, /api/me/ID
+      const me = url.pathname.match(/^\/api\/me(?:\/([0-9a-f]{24}))?$/)
+      if (me) return await learningRoute(req, res, me[1])
       switch (route) {
         case "GET /api/health":
           return json(res, 200, { ok: true, voice: !!KEY, tts: KEY ? TTS_MODEL : null, stt: KEY ? STT_MODEL : null, voices: VOICES, signing: true, sessions: sessions.length })

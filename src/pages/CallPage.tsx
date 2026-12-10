@@ -5,6 +5,8 @@
   or the keypad. It runs the same pure machine a provider's webhook would (phone/reminder.ts) over
   the same line interface (phone/adapter.ts). Her "yes" on a no-money day really reaches the
   support queue on Samjha's server, so the dashboard shows it.
+  What the call explains again comes from what she kept, with her yes, on this phone (kept.ts),
+  read with her key; with nothing kept, a labelled demo box stands in for it.
 */
 import * as React from "react"
 import { Link } from "react-router-dom"
@@ -15,6 +17,9 @@ import { runReminder, type CallLine } from "@/phone/adapter"
 import { CALL_LINES, type CallEvent, type CallLang, type CallState } from "@/phone/reminder"
 import { CALL_HOURS, callsFor } from "@/phone/schedule"
 import { sendSupport } from "@/lib/sync"
+import { keyOnPhone, readKept } from "@/lib/kept"
+import { againOf, type Needs } from "@/lib/needs"
+import { factTitles } from "@/lib/needs-lines"
 import { hush, listen, say } from "@/voice/speech"
 import { cn } from "@/lib/utils"
 
@@ -34,6 +39,14 @@ export default function CallPage() {
   const loan = s.loan
   const [lang, setLang] = React.useState<CallLang>("hi")
   const [weak, setWeak] = React.useState(true)
+  // what she kept on this phone: null while reading, "none" if nothing is kept or it can't be read
+  const [kept, setKept] = React.useState<Needs | "none" | null>(null)
+  React.useEffect(() => {
+    const k = keyOnPhone()
+    if (!k) return setKept("none")
+    void readKept(k).then((r) => setKept(r.kind === "ok" ? r.kept.needs : "none"))
+  }, [])
+  const keptAgain = kept && kept !== "none" ? againOf(kept) : null
   const [phase, setPhase] = React.useState<"idle" | "ringing" | "live" | "ended">("idle")
   const [lines, setLines] = React.useState<Line[]>([])
   const [step, setStep] = React.useState<CallState["step"]>("ask")
@@ -75,7 +88,7 @@ export default function CallPage() {
         setPhase("ended")
       },
     }
-    const final = await runReminder(line, { loan, lang, daysToDue: 2, weak: weak ? ["lateFee"] : [], callId: `call-${Date.now()}` }, {
+    const final = await runReminder(line, { loan, lang, daysToDue: 2, weak: keptAgain ?? (weak ? ["lateFee"] : []), callId: `call-${Date.now()}` }, {
       onEffect: (e) => {
         if (e.kind === "support") void sendSupport(e.request).then(() => setSent(true))
         // designed: her loan would be marked "no reminder calls"; the simulator only shows it
@@ -195,9 +208,19 @@ export default function CallPage() {
                       </button>
                     ))}
                   </div>
-                  <label className="flex items-center justify-center gap-2 text-[13.5px] text-cream/80">
-                    <input type="checkbox" checked={weak} onChange={(e) => setWeak(e.target.checked)} /> She missed the late fee in her check
-                  </label>
+                  {keptAgain ? (
+                    <p className="text-center text-[13.5px] leading-snug text-cream/80">
+                      From what she kept on her phone:{" "}
+                      {keptAgain.length ? <b>{keptAgain.map((f) => factTitles("en")[f]).join(", ")}</b> : "nothing"} to explain again.{" "}
+                      <Link to="/mine" className="underline decoration-cream/40 underline-offset-2">
+                        Her page
+                      </Link>
+                    </p>
+                  ) : (
+                    <label className="flex items-center justify-center gap-2 text-[13.5px] text-cream/80">
+                      <input type="checkbox" checked={weak} onChange={(e) => setWeak(e.target.checked)} /> Demo stand-in, nothing kept here: she missed the late fee
+                    </label>
+                  )}
                   <button type="button" onClick={() => setPhase("ringing")} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-cream text-[15px] font-semibold text-forest">
                     <Phone className="size-4" /> {phase === "ended" ? "Call her again" : "Ring her phone"}
                   </button>
@@ -227,7 +250,7 @@ export default function CallPage() {
           <div className="card rounded-3xl p-5 text-[14.5px] leading-relaxed">
             <h2 className="text-[18px] font-semibold">Rules, not a model</h2>
             <ul className="mt-2 list-disc space-y-1.5 pl-5">
-              <li>Right or wrong, she hears her instalment; a fact she missed in her check (the late fee) is said again.</li>
+              <li>Right or wrong, she hears her instalment; the late fee is said again if she kept it to explain again (her yes, read from her own phone with her key, never from the lender).</li>
               <li>"{CALL_LINES[lang].ready.split("?")[0]}?" A no, or "paisa nahi hai", asks whether to tell the officer. Only her yes sends the loan, her language and the reason to the support queue, never collections.</li>
               <li>"फ़ोन मत करना", or 9 on a menu, stops these calls. The call says it isn't recorded.</li>
               <li>Two late payments also go to support (the lender's own repayment data).</li>

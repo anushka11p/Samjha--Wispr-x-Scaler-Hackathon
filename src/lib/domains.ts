@@ -6,7 +6,8 @@
      unresolved facts, and audit events such as an officer stopping the check, with the reason.
   B. Borrower support: hers. Her life profile, her units, Sarathi's sums, reminders, which facts she
      wants explained again, what she asked Sakhi, her consents and preferences. Never in A; in C
-     only as counts across many borrowers.
+     only as counts across many borrowers. What to explain again is kept only with her yes, in a
+     store of its own that only her phone's key opens (needs.ts, server/learning.mjs).
   C. Operational analytics: counts across many sessions, every group at least MIN_COHORT big, so
      no group is one borrower.
 

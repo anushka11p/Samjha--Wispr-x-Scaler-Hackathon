@@ -637,7 +637,7 @@ export function whenText(days: number, lang: ScenarioLang) {
 
 /**
   Sarathi's answer, from decide(): one short sentence for her light, and the rule of any fact she
-  tripped on in the check (weakFacts), so the reminder lands where she needs it.
+  tripped on in the check (needs.ts), so the reminder lands where she needs it.
 */
 export function sarathiLine(d: Decision, t: Pick<Terms, "emi" | "lateFee" | "grace">, lang: ScenarioLang, weak: FactId[] = []): string {
   const L = SCENARIO_LINES[lang]

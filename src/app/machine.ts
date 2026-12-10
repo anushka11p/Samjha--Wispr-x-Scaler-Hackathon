@@ -84,7 +84,8 @@ import { hasProfile, PROFILE_LINES, readBack, unitLine, type ProfileLang } from 
 import { choiceOf, hasScenarios, isStale, makeScenario, scenarioQuestion, STREAK, type Scenario, type ScenarioLang } from "@/lib/scenarios"
 import { addResult, CARD_OF, COVER_FACTS, emptyCoverage, nextMove, planNext, recapOf, requiredFacts, sealable, shownBy, type CoverFact, type Coverage } from "@/lib/coverage"
 import { numberAsk, numberHelp, numberWhy, otherLine, REVIEW_STATUS, sarathiLine, SCENARIO_LINES, simplerStory, storyOf, whenText, whyLine } from "@/lib/scenario-lines"
-import { MAX_COMING_DAYS, MAX_DUE_DAYS, daysOf, daysToDueDay, decide, emptyDraft, sarathiNext, snapOf, sureOf, weakFacts, type Decision, type Draft, type NumberStep, type SarathiStep } from "@/lib/sarathi"
+import { againOf, needsOf } from "@/lib/needs"
+import { MAX_COMING_DAYS, MAX_DUE_DAYS, daysOf, daysToDueDay, decide, emptyDraft, sarathiNext, snapOf, sureOf, type Decision, type Draft, type NumberStep, type SarathiStep } from "@/lib/sarathi"
 import { ALONE_LINES, hasAlone, quietAmounts } from "@/lib/alone"
 import { KEEP_LINES, hasKeep } from "@/lib/keep"
 import type { ScenarioPayload } from "@/lib/sync"
@@ -1624,10 +1625,8 @@ class Tx {
       return this.speak(preface + this.SL.sarathi.ask[next], id, { to: "listen" })
     }
     const d = decide(this.s.t, snapOf(sa.draft)!)
-    const weak = weakFacts(FACTS.map((f) => {
-      const r = this.s.facts[f]
-      return { fact: f, misses: r.attempts.filter((a) => !a.ok).length, help: r.status === "help" || !!r.helped || !!r.askedOfficer }
-    }))
+    // what she'd like explained again (needs.ts): Sarathi says those rules again whenever it answers
+    const weak = againOf(needsOf(this.s.facts, this.s.asked))
     const line = sarathiLine(d, this.s.t, this.s.lang as ScenarioLang, weak)
     if (d.light === "red") {
       this.patch({ sarathi: { ...sa, step: "handoff", decision: d, line, other: null, told: null } })

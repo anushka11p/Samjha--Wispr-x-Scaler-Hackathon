@@ -22,6 +22,7 @@ import { OfficerSummary } from "./OfficerSummary"
 import { OfficerSetup } from "./OfficerSetup"
 import { Stamp } from "./indian"
 import { AskCard, RewardCard } from "./AfterSeal"
+import { KeepCard } from "./KeepCard"
 import { SarathiScreen } from "./SarathiScreen"
 import { ProfileScreen } from "./ProfileScreen"
 import { ScenarioScreen } from "./ScenarioScreen"
@@ -707,6 +708,7 @@ function SealedScreen({ s, pack }: { s: FlowState; pack: Pack }) {
       </div>
 
       <AskCard s={s} />
+      <KeepCard s={s} />
 
       {kiosk ? null : (
         <button type="button" onClick={() => setShowOfficer((o) => !o)} className="mt-5 w-full rounded-full py-2.5 text-center text-[14px] font-medium text-forest/75 ring-1 ring-line hover:text-forest">

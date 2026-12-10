@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { DEMO_LOAN, terms } from "./kfs"
-import { daysOf, daysToDueDay, decide, sarathiNext, snapOf, sureOf, weakFacts, type Draft, type Snapshot } from "./sarathi"
+import { daysOf, daysToDueDay, decide, sarathiNext, snapOf, sureOf, type Draft, type Snapshot } from "./sarathi"
+import { againOf, needsOf } from "./needs"
+import type { FactRecord } from "./record"
 import { asksToPay } from "./intent"
 import { matchIntent } from "./ask"
 import { SCENARIO_LINES, sarathiLine, otherLine } from "./scenario-lines"
@@ -196,14 +198,19 @@ describe("Sarathi asks only what it needs, one number at a time", () => {
 
 describe("what she tripped on comes back in Sarathi's reminders", () => {
   it("a fact she got wrong at least once, or needed the officer for, is weak; one she got right, or was never asked, is not", () => {
-    const w = weakFacts([
-      { fact: "lateFee", misses: 2 },
-      { fact: "monthly", misses: 0 },
-      { fact: "total", misses: 0, help: true },
-      { fact: "inHand", misses: 0 },
-      { fact: "earlyPayoff", misses: 1 },
-    ])
-    expect(w).toEqual(["lateFee", "total", "earlyPayoff"])
+    // the facts as the session holds them (needs.ts reads them for Sarathi and for her reminders)
+    const tries = (...oks: boolean[]) => oks.map((ok) => ({ q: "q", heard: "", value: null, ok, via: "picture" as const, at: 0, ms: 0 }))
+    const r = (fact: FactRecord["fact"], o: Partial<FactRecord>): FactRecord => ({ fact, status: "passed", tries: 1, attempts: tries(true), ...o })
+    const w = againOf(
+      needsOf({
+        lateFee: r("lateFee", { attempts: tries(false, false, true) }),
+        monthly: r("monthly", {}),
+        total: r("total", { status: "help" }),
+        inHand: r("inHand", {}),
+        earlyPayoff: r("earlyPayoff", { attempts: tries(false, true) }),
+      }),
+    )
+    expect(w).toEqual(["total", "lateFee", "earlyPayoff"])
   })
 })
 

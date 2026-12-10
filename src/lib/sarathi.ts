@@ -22,7 +22,7 @@
   The same rule decides the right answer in the scenario check (scenarios.ts), so what she is
   tested on before signing is exactly what Sarathi helps her with after.
 */
-import type { FactId, Terms } from "./kfs"
+import type { Terms } from "./kfs"
 import { extractNumbers, type Lang } from "./numbers"
 import { hit, type Keys } from "./keys"
 import { saysDontKnow, yesNo } from "./intent"
@@ -195,11 +195,3 @@ export function daysOf(text: string, lang: Lang): number | null {
   return null
 }
 
-/**
-  The facts she tripped on in the check: a wrong answer at least once, or the officer explained it.
-  Taken from her answers as the session already holds them, so nothing new is stored about her.
-  Sarathi says these rules again whenever it answers her.
-*/
-export function weakFacts(list: Array<{ fact: FactId; misses: number; help?: boolean }>): FactId[] {
-  return list.filter((f) => f.misses > 0 || !!f.help).map((f) => f.fact)
-}
