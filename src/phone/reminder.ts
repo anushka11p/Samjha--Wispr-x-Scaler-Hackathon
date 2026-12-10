@@ -1,5 +1,7 @@
 /*
-  The reminder call two days before her first instalment (the spaced check): ONE question,
+  The reminder call two days before her first instalment (the spaced check). First, naming only
+  Samjha, whether she can talk alone; nothing about a loan (no lender, no amount, no loan word) is
+  said until she says yes. Not alone: she picks a safer time and the call ends. Then ONE question,
   "परसों किश्त है, कितना देना है?". She answers by voice or on the phone's keypad.
 
   A pure machine, like the session's (machine.ts): callStep(state, event, ctx) gives the next
@@ -11,19 +13,34 @@
   - "पैसा नहीं है" (or a 2 on the keypad) asks whether to tell the officer; only her yes sends the
     loan, her language and the reason to the support queue, never collections.
   - The call says it isn't recorded: her voice is only turned into text to understand the answer.
-  - "फ़ोन मत करना" (or a 9 on a menu) stops these calls: withdrawing is as easy as agreeing.
+  - "फ़ोन मत करना" (or a 9 on a menu) stops these calls: withdrawing is as easy as agreeing. Before
+    her yes, the goodbye doesn't mention a loan either.
 
-  Five languages. Marathi, Tamil and Kannada are machine-drafted and need a native speaker's review.
+  The privacy question, the safer times and their lines are the call back's (callback.ts), so both
+  calls ask the same way. Five languages. Marathi, Tamil and Kannada are machine-drafted and need a
+  native speaker's review; the new Hindi opening was drafted by the team and needs a native check.
 */
 import type { FactId, Loan } from "@/lib/kfs"
 import { pickFromAlternatives } from "@/lib/numbers"
 import { saysNoMoney, saysStopCalling, yesNo } from "@/lib/intent"
 import { gradeNumber, understood } from "@/lib/grade"
 import { rupees } from "@/lib/utils"
+import { CALLBACK_LINES, timeOf, yesOf, type SafeTime } from "./callback"
 
 export type CallLang = "hi" | "mr" | "ta" | "kn" | "en"
 export type CallCtx = { loan: Loan; lang: CallLang; daysToDue: number; weak: FactId[]; callId: string }
-export type CallState = { step: "ask" | "ready" | "handoff" | "done"; tries: number; outcome: "right" | "wrong" | "told" | null; heard: number | null }
+export type CallState = {
+  /** private: can she talk alone? later: when to call instead. Then the one question, the money, the officer */
+  step: "private" | "later" | "ask" | "ready" | "handoff" | "done"
+  /** tries at the amount */
+  tries: number
+  /** silences or answers not understood before her yes: the question once more, then goodbye */
+  unclear: number
+  outcome: "right" | "wrong" | "told" | "later" | "silent" | null
+  heard: number | null
+  /** not alone: the safer time she picked */
+  at: SafeTime | null
+}
 export type CallEvent = { type: "heard"; alts: string[] } | { type: "keys"; digits: string } | { type: "silence" } | { type: "hangup" }
 export type CallEffect =
   | { kind: "say"; text: string; lang: CallLang }
@@ -31,10 +48,19 @@ export type CallEffect =
   | { kind: "support"; request: { loanId: string; lang: CallLang; reason: "noMoney"; sessionId: string } }
   /** she wants no more reminder calls: her consent to them is withdrawn */
   | { kind: "optOut"; request: { loanId: string; callId: string } }
+  /** not alone: call again at the time she picked; nothing about her loan was said */
+  | { kind: "callBack"; at: SafeTime }
   | { kind: "hangup" }
 
 type CallLines = {
-  hello: (lender: string) => string
+  /** names only Samjha: whoever picks up learns nothing about a loan */
+  greet: string
+  /** can she talk alone? (the time is the reminder's: about a minute) */
+  private: string
+  /** after her yes: who the call is from, and that it isn't recorded */
+  from: (lender: string) => string
+  /** no answer to the first question: goodbye, with nothing about a loan */
+  silenceBye: string
   ask: (when: string) => string
   right: (emi: string) => string
   wrong: (said: string, emi: string) => string
@@ -51,7 +77,10 @@ type CallLines = {
 
 export const CALL_LINES: Record<CallLang, CallLines> = {
   hi: {
-    hello: (l) => `नमस्ते, मैं सखी हूँ, ${l} की ओर से। यह कॉल रिकॉर्ड नहीं होती; आपकी आवाज़ सिर्फ़ जवाब समझने के लिए है।`,
+    greet: "नमस्ते, मैं सखी हूँ, समझा सेवा से।",
+    private: "क्या आप अभी अकेले में एक मिनट बात कर सकती हैं? हाँ के लिए 1 दबाइए, बाद में के लिए 2।",
+    from: (l) => `मैं ${l} की ओर से फ़ोन कर रही हूँ। यह कॉल रिकॉर्ड नहीं होती; आपकी आवाज़ सिर्फ़ जवाब समझने के लिए है।`,
+    silenceBye: "कोई बात नहीं। नमस्ते।",
     ask: (w) => `${w} आपकी किश्त है। कितना देना है? रकम बोलिए, या नंबर दबाकर हैश दबाइए।`,
     right: (e) => `हाँ, बिल्कुल सही: ${e}।`,
     wrong: (s, e) => `आपने ${s} कहा। किश्त ${e} की है।`,
@@ -66,7 +95,10 @@ export const CALL_LINES: Record<CallLang, CallLines> = {
     bye: "धन्यवाद। नमस्ते।",
   },
   mr: {
-    hello: (l) => `नमस्कार, मी सखी, ${l} कडून बोलते आहे. हा कॉल रेकॉर्ड होत नाही; तुमचा आवाज फक्त उत्तर समजण्यासाठी आहे.`,
+    greet: "नमस्कार, मी सखी, समझा सेवेकडून.",
+    private: "तुम्ही आत्ता एकट्याने एक मिनिट बोलू शकता का? हो साठी 1 दाबा, नंतर साठी 2.",
+    from: (l) => `मी ${l} कडून बोलते आहे. हा कॉल रेकॉर्ड होत नाही; तुमचा आवाज फक्त उत्तर समजण्यासाठी आहे.`,
+    silenceBye: "ठीक आहे. नमस्कार.",
     ask: (w) => `${w} तुमचा हप्ता आहे. किती भरायचे? रक्कम सांगा, किंवा नंबर दाबून हॅश दाबा.`,
     right: (e) => `हो, अगदी बरोबर: ${e}.`,
     wrong: (s, e) => `तुम्ही ${s} म्हणालात. हप्ता ${e} चा आहे.`,
@@ -81,7 +113,10 @@ export const CALL_LINES: Record<CallLang, CallLines> = {
     bye: "धन्यवाद. नमस्कार.",
   },
   ta: {
-    hello: (l) => `வணக்கம், நான் சகி, ${l} சார்பா பேசுறேன். இந்த அழைப்பு பதிவு ஆகாது; உங்க பதிலைப் புரிஞ்சுக்க மட்டும் தான் உங்க குரல்.`,
+    greet: "வணக்கம், நான் சகி, சம்ஜா சேவையிலிருந்து.",
+    private: "இப்போ நீங்க தனியா ஒரு நிமிஷம் பேச முடியுமா? ஆமான்னா 1 அழுத்துங்க, அப்புறம்னா 2.",
+    from: (l) => `நான் ${l} சார்பா பேசுறேன். இந்த அழைப்பு பதிவு ஆகாது; உங்க பதிலைப் புரிஞ்சுக்க மட்டும் தான் உங்க குரல்.`,
+    silenceBye: "பரவாயில்லை. வணக்கம்.",
     ask: (w) => `${w} உங்க தவணை. எவ்வளவு கட்டணும்? தொகையைச் சொல்லுங்க, இல்லனா நம்பரை அழுத்தி ஹேஷ் அழுத்துங்க.`,
     right: (e) => `ஆமா, சரியா சொன்னீங்க: ${e}.`,
     wrong: (s, e) => `நீங்க ${s}ன்னு சொன்னீங்க. தவணை ${e}.`,
@@ -96,7 +131,10 @@ export const CALL_LINES: Record<CallLang, CallLines> = {
     bye: "நன்றி. வணக்கம்.",
   },
   kn: {
-    hello: (l) => `ನಮಸ್ಕಾರ, ನಾನು ಸಖಿ, ${l} ಕಡೆಯಿಂದ ಮಾತಾಡ್ತಿದ್ದೀನಿ. ಈ ಕರೆ ರೆಕಾರ್ಡ್ ಆಗುವುದಿಲ್ಲ; ನಿಮ್ಮ ಉತ್ತರ ಅರ್ಥ ಮಾಡಿಕೊಳ್ಳಲು ಮಾತ್ರ ನಿಮ್ಮ ಧ್ವನಿ.`,
+    greet: "ನಮಸ್ಕಾರ, ನಾನು ಸಖಿ, ಸಮ್ಝಾ ಸೇವೆಯಿಂದ.",
+    private: "ಈಗ ನೀವು ಒಬ್ಬರೇ ಒಂದು ನಿಮಿಷ ಮಾತಾಡಬಹುದಾ? ಹೌದು ಅಂದ್ರೆ 1 ಒತ್ತಿ, ಆಮೇಲೆ ಅಂದ್ರೆ 2.",
+    from: (l) => `ನಾನು ${l} ಕಡೆಯಿಂದ ಮಾತಾಡ್ತಿದ್ದೀನಿ. ಈ ಕರೆ ರೆಕಾರ್ಡ್ ಆಗುವುದಿಲ್ಲ; ನಿಮ್ಮ ಉತ್ತರ ಅರ್ಥ ಮಾಡಿಕೊಳ್ಳಲು ಮಾತ್ರ ನಿಮ್ಮ ಧ್ವನಿ.`,
+    silenceBye: "ಪರವಾಗಿಲ್ಲ. ನಮಸ್ಕಾರ.",
     ask: (w) => `${w} ನಿಮ್ಮ ಕಂತು ಇದೆ. ಎಷ್ಟು ಕಟ್ಟಬೇಕು? ಮೊತ್ತ ಹೇಳಿ, ಅಥವಾ ನಂಬರ್ ಒತ್ತಿ ಹ್ಯಾಷ್ ಒತ್ತಿ.`,
     right: (e) => `ಹೌದು, ಸರಿಯಾಗಿ ಹೇಳಿದಿರಿ: ${e}.`,
     wrong: (s, e) => `ನೀವು ${s} ಅಂದಿರಿ. ಕಂತು ${e}.`,
@@ -111,7 +149,10 @@ export const CALL_LINES: Record<CallLang, CallLines> = {
     bye: "ಧನ್ಯವಾದ. ನಮಸ್ಕಾರ.",
   },
   en: {
-    hello: (l) => `Hello, this is Sakhi, calling for ${l}. This call is not recorded; your voice is only used to understand your answer.`,
+    greet: "Hello, this is Sakhi, from the Samjha service.",
+    private: "Can you talk on your own for a minute now? Press 1 for yes, or 2 for later.",
+    from: (l) => `I'm calling for ${l}. This call is not recorded; your voice is only used to understand your answer.`,
+    silenceBye: "No problem. Goodbye.",
     ask: (w) => `Your instalment is due ${w}. How much do you pay? Say the amount, or type it and press hash.`,
     right: (e) => `Yes, exactly right: ${e}.`,
     wrong: (s, e) => `You said ${s}. The instalment is ${e}.`,
@@ -144,8 +185,8 @@ const say = (text: string, lang: CallLang): CallEffect => ({ kind: "say", text, 
 export function startCall(ctx: CallCtx): { state: CallState; effects: CallEffect[] } {
   const L = CALL_LINES[ctx.lang]
   return {
-    state: { step: "ask", tries: 0, outcome: null, heard: null },
-    effects: [say(L.hello(ctx.loan.lender), ctx.lang), say(L.ask(whenWord(ctx.daysToDue, ctx.lang)), ctx.lang), { kind: "listen" }],
+    state: { step: "private", tries: 0, unclear: 0, outcome: null, heard: null, at: null },
+    effects: [say(L.greet, ctx.lang), say(L.private, ctx.lang), { kind: "listen" }],
   }
 }
 
@@ -162,14 +203,34 @@ export function callStep(s: CallState, ev: CallEvent, ctx: CallCtx): { state: Ca
     return { state: { ...st, step: "ready" as const }, effects: [...lines.map((l) => say(l, ctx.lang)), { kind: "listen" as const }] }
   }
   if (ev.type === "hangup" || s.step === "done") return { state: { ...s, step: "done" }, effects: [] }
+  // before her yes, whoever picked up hears nothing about a loan: the call back's own lines
+  const C = CALLBACK_LINES[ctx.lang]
+  const alone = s.step !== "private" && s.step !== "later"
+  const end = (st: CallState, text: string, before: CallEffect[] = []) => ({ state: { ...st, step: "done" as const }, effects: [...before, say(text, ctx.lang), { kind: "hangup" as const }] })
   // she wants no more of these calls: said at any point, or 9 on a menu (an amount is typed with #)
   const stop = (ev.type === "heard" && ev.alts.some(saysStopCalling)) || (ev.type === "keys" && s.step !== "ask" && ev.digits.startsWith("9"))
   if (stop) {
+    const optOut: CallEffect = { kind: "optOut", request: { loanId: ctx.loan.id, callId: ctx.callId } }
+    if (!alone) return end(s, C.stopped, [optOut])
     const out = bye(s, [L.stopped])
-    return { state: out.state, effects: [{ kind: "optOut", request: { loanId: ctx.loan.id, callId: ctx.callId } }, ...out.effects] }
+    return { state: out.state, effects: [optOut, ...out.effects] }
   }
+  // the first question once more after a silence or an answer it can't place, then goodbye
+  const unclear = (text: string) =>
+    s.unclear < 1 ? { state: { ...s, unclear: s.unclear + 1 }, effects: [say(text, ctx.lang), { kind: "listen" as const }] } : end({ ...s, outcome: "silent" }, L.silenceBye)
 
   switch (s.step) {
+    case "private": {
+      const yes = yesOf(ev)
+      if (yes === true) return { state: { ...s, step: "ask", unclear: 0 }, effects: [say(L.from(ctx.loan.lender), ctx.lang), say(L.ask(whenWord(ctx.daysToDue, ctx.lang)), ctx.lang), { kind: "listen" }] }
+      if (yes === false) return { state: { ...s, step: "later", unclear: 0 }, effects: [say(C.later, ctx.lang), { kind: "listen" }] }
+      return unclear(ev.type === "silence" ? L.private : C.again)
+    }
+    case "later": {
+      const at = timeOf(ev, ctx.lang)
+      if (at) return end({ ...s, outcome: "later", at }, C.laterOk(C.when[at]), [{ kind: "callBack", at }])
+      return unclear(ev.type === "silence" ? C.later : C.againTime)
+    }
     case "ask": {
       if (ev.type === "heard" && ev.alts.some(saysNoMoney)) return toHandoff(s)
       const value = ev.type === "heard" ? (pickFromAlternatives(ev.alts, ctx.lang)?.value ?? null) : ev.type === "keys" && /\d/.test(ev.digits) ? Number(ev.digits.replace(/\D/g, "")) : null

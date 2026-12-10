@@ -1,7 +1,8 @@
 /*
   The callback after her missed call. A missed call asks for a call back, nothing more: it is not
   her yes to talk about her loan, and not her yes to be recorded. DESIGNED, NOT PRODUCTION: no
-  telephony provider places this call (adapter.ts); the call simulator (/#/call) and the tests do.
+  telephony provider places this call (adapter.ts); the call back simulator (/#/callback) and the
+  tests do. The reminder call (reminder.ts) asks its first question the same way, with these lines.
 
   1. She gives a missed call.
   2. Samjha calls back and names only itself. The call holds no loan, lender or amount to say:
@@ -199,6 +200,19 @@ const TRIES = 3
 
 const fresh = (step: CallbackStep, s: CallbackState): CallbackState => ({ ...s, step, unclear: 0 })
 
+/** Her yes (1, or a yes said aloud) or her no (2, or a no); null if it's neither. */
+export function yesOf(ev: CallEvent): boolean | null {
+  if (ev.type === "keys") return ev.digits.startsWith("1") ? true : ev.digits.startsWith("2") ? false : null
+  if (ev.type === "heard") return ev.alts.map(yesNo).find((v) => v !== null) ?? null
+  return null
+}
+
+/** A safer time: 1, 2 or 3, pressed or said. */
+export function timeOf(ev: CallEvent, lang: CallLang): SafeTime | null {
+  const n = ev.type === "keys" ? Number(ev.digits[0]) : ev.type === "heard" ? (pickFromAlternatives(ev.alts, lang)?.value ?? null) : null
+  return n !== null && n >= 1 && n <= 3 ? TIMES[n - 1] : null
+}
+
 export function startCallback(ctx: CallbackCtx): { state: CallbackState; effects: CallbackEffect[] } {
   const L = CALLBACK_LINES[ctx.lang]
   return {
@@ -236,7 +250,7 @@ export function callbackStep(s: CallbackState, ev: CallbackEvent, ctx: CallbackC
   const stop = (ev.type === "heard" && ev.alts.some(saysStopCalling)) || (ev.type === "keys" && s.step !== "code" && ev.digits.startsWith("9"))
   if (stop) return end(s, "stopped", L.stopped, [{ kind: "optOut", callId: ctx.callId }])
 
-  const yes = ev.type === "keys" ? (ev.digits.startsWith("1") ? true : ev.digits.startsWith("2") ? false : null) : ev.type === "heard" ? (ev.alts.map(yesNo).find((v) => v !== null) ?? null) : null
+  const yes = yesOf(ev)
 
   switch (s.step) {
     case "private":
@@ -244,8 +258,7 @@ export function callbackStep(s: CallbackState, ev: CallbackEvent, ctx: CallbackC
       if (yes === false) return ask(fresh("later", s), L.later)
       return unclear(ev.type === "silence" ? L.private : L.again)
     case "later": {
-      const n = ev.type === "keys" ? Number(ev.digits[0]) : ev.type === "heard" ? (pickFromAlternatives(ev.alts, ctx.lang)?.value ?? null) : null
-      const at = n !== null && n >= 1 && n <= 3 ? TIMES[n - 1] : null
+      const at = timeOf(ev, ctx.lang)
       if (at) return end({ ...s, at }, "later", L.laterOk(L.when[at]), [{ kind: "callBack", at }])
       return unclear(ev.type === "silence" ? L.later : L.againTime)
     }

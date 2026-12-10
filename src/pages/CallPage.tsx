@@ -2,7 +2,8 @@
   The call simulator (/#/call). DESIGNED, NOT PRODUCTION: no phone call is placed and no telephony
   provider is connected. This page plays both ends of the reminder call two days before her first
   instalment: Samjha speaks through this device's voice, and you answer as her, by speaking, typing
-  or the keypad. It runs the same pure machine a provider's webhook would (phone/reminder.ts) over
+  or the keypad. The call first names only Samjha and asks whether she can talk alone; the lender and
+  her instalment come only after her yes. It runs the same pure machine a provider's webhook would (phone/reminder.ts) over
   the same line interface (phone/adapter.ts). Her "yes" on a no-money day really reaches the
   support queue on Samjha's server, so the dashboard shows it.
   What the call explains again comes from what she kept, with her yes, on this phone (kept.ts),
@@ -15,6 +16,7 @@ import { useFlow } from "@/app/flow"
 import { Logo } from "@/components/app/parts"
 import { runReminder, type CallLine } from "@/phone/adapter"
 import { CALL_LINES, type CallEvent, type CallLang, type CallState } from "@/phone/reminder"
+import { CALLBACK_LINES } from "@/phone/callback"
 import { CALL_HOURS, callsFor } from "@/phone/schedule"
 import { sendSupport } from "@/lib/sync"
 import { keyOnPhone, readKept } from "@/lib/kept"
@@ -34,6 +36,24 @@ function firstDue(dueDay: number | undefined, now = new Date()) {
 }
 const shortDate = (iso: string) => new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })
 
+/** How the call ended, for the line under it. */
+function endNote(end: CallState) {
+  switch (end.outcome) {
+    case "right":
+      return "Her answer: right"
+    case "wrong":
+      return "Her answer: not right, and she was told the amount"
+    case "told":
+      return "Her answer: not heard, so she was told the amount"
+    case "later":
+      return `Not alone: Samjha would call ${end.at ? CALLBACK_LINES.en.when[end.at] : "later"} (not scheduled yet); nothing about her loan was said`
+    case "silent":
+      return "No clear answer before her yes; nothing about her loan was said"
+    default:
+      return "Her answer: none"
+  }
+}
+
 export default function CallPage() {
   const s = useFlow()
   const loan = s.loan
@@ -49,7 +69,7 @@ export default function CallPage() {
   const keptAgain = kept && kept !== "none" ? againOf(kept) : null
   const [phase, setPhase] = React.useState<"idle" | "ringing" | "live" | "ended">("idle")
   const [lines, setLines] = React.useState<Line[]>([])
-  const [step, setStep] = React.useState<CallState["step"]>("ask")
+  const [step, setStep] = React.useState<CallState["step"]>("private")
   const [end, setEnd] = React.useState<CallState | null>(null)
   const [sent, setSent] = React.useState(false)
   const [stopped, setStopped] = React.useState(false)
@@ -139,8 +159,8 @@ export default function CallPage() {
         <section className="flex h-[640px] flex-col overflow-hidden rounded-[36px] bg-forest text-cream shadow-xl">
           <div className="px-6 pt-6 text-center">
             <div className="text-[13px] text-cream/60">{phase === "idle" ? "Her phone" : phase === "ringing" ? "Incoming call" : phase === "live" ? "On the call" : "Call ended"}</div>
-            <div className="mt-1 text-[21px] font-semibold">{loan.lender}</div>
-            <div className="text-[13px] text-cream/60">Samjha reminder · {loan.borrower.name}</div>
+            <div className="mt-1 text-[21px] font-semibold">Samjha</div>
+            <div className="text-[13px] text-cream/60">reminder call · no lender or amount until she's alone</div>
           </div>
 
           <div ref={feed} className="noscroll mt-4 flex-1 space-y-2 overflow-y-auto px-4">
@@ -151,7 +171,7 @@ export default function CallPage() {
             ))}
             {phase === "ended" && end ? (
               <div className="py-2 text-center text-[13px] text-cream/70">
-                Her answer: {end.outcome === "right" ? "right" : end.outcome === "wrong" ? "not right, and she was told the amount" : end.outcome === "told" ? "not heard, so she was told the amount" : "none"}
+                {endNote(end)}
                 {sent ? " · support asked to call her (with her yes)" : ""}
                 {stopped ? " · she asked for no more of these calls" : ""}
               </div>
@@ -250,6 +270,7 @@ export default function CallPage() {
           <div className="card rounded-3xl p-5 text-[14.5px] leading-relaxed">
             <h2 className="text-[18px] font-semibold">Rules, not a model</h2>
             <ul className="mt-2 list-disc space-y-1.5 pl-5">
+              <li>First it names only Samjha and asks whether she can talk alone. The lender and her instalment come only after her yes. If she can't talk, she picks a safer time and nothing about her loan is said; nothing schedules that call yet. It protects what the call says, not the number it comes from: a reminder would come from the lender's 1600xx number.</li>
               <li>Right or wrong, she hears her instalment; the late fee is said again if she kept it to explain again (her yes, read from her own phone with her key, never from the lender).</li>
               <li>"{CALL_LINES[lang].ready.split("?")[0]}?" A no, or "paisa nahi hai", asks whether to tell the officer. Only her yes sends the loan, her language and the reason to the support queue, never collections.</li>
               <li>"फ़ोन मत करना", or 9 on a menu, stops these calls. The call says it isn't recorded.</li>

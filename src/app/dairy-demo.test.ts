@@ -9,7 +9,8 @@
     from her loan paper, each a choice then a number (one slip on the late fee, then two right) →
     the officer sees where she is, never what she said → Sarathi, "पैसा दे दूँ?": amber from the
     rules, with the grace days and due day her paper states → what she'd like explained again,
-    kept with her yes → the reminder call before her instalment says the late-fee rule again.
+    kept with her yes → the reminder call before her instalment asks first whether she can talk
+    alone, then says the late-fee rule again.
 */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import type { AddressInfo } from "node:net"
@@ -153,15 +154,20 @@ describe("the dairy demo, synthetic data, one path", () => {
     const weak = againOf(read.kept.needs)
     expect(weak).toContain("lateFee")
 
-    // the reminder call before her instalment: she says it right, hears so, then the late-fee rule again
+    // the reminder call before her instalment: first only Samjha and "can you talk alone?"; with her yes (1),
+    // she says the amount right, hears so, then the late-fee rule again
     const ctx = { loan: LOAN, lang: "hi" as const, daysToDue: 2, weak, callId: "call-dairy-demo-0002" }
+    const sayings = (effects: { kind: string; text?: string }[]) => effects.flatMap((e) => (e.kind === "say" && e.text ? [e.text] : []))
     const start = startCall(ctx)
-    const step = callStep(start.state, heard("दो हज़ार आठ सौ साठ") as CallEvent, ctx)
-    const onCall = step.effects.flatMap((e) => (e.kind === "say" ? [e.text] : []))
+    expect(sayings(start.effects)).toEqual([CALL_LINES.hi.greet, CALL_LINES.hi.private])
+    const alone = callStep(start.state, { type: "keys", digits: "1" }, ctx)
+    expect(sayings(alone.effects)[0]).toBe(CALL_LINES.hi.from(LOAN.lender))
+    const step = callStep(alone.state, heard("दो हज़ार आठ सौ साठ") as CallEvent, ctx)
     expect(step.state.outcome).toBe("right")
-    expect(onCall).toContain(CALL_LINES.hi.late(rupees(250), 5))
+    expect(sayings(step.effects)).toContain(CALL_LINES.hi.late(rupees(250), 5))
     // with nothing kept, the same call doesn't say it
-    const plain = callStep(start.state, heard("दो हज़ार आठ सौ साठ") as CallEvent, { ...ctx, weak: [] })
-    expect(plain.effects.flatMap((e) => (e.kind === "say" ? [e.text] : []))).not.toContain(CALL_LINES.hi.late(rupees(250), 5))
+    const none = { ...ctx, weak: [] }
+    const plain = callStep(callStep(start.state, { type: "keys", digits: "1" }, none).state, heard("दो हज़ार आठ सौ साठ") as CallEvent, none)
+    expect(sayings(plain.effects)).not.toContain(CALL_LINES.hi.late(rupees(250), 5))
   })
 })

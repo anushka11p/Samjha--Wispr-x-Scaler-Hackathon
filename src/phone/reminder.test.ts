@@ -1,11 +1,13 @@
 /*
-  The reminder call two days before her first instalment: ONE question, "कल / परसों किश्त है,
+  The reminder call two days before her first instalment. First, naming only Samjha: can she talk
+  alone? Nothing about a loan is said until she says yes. Then ONE question, "कल / परसों किश्त है,
   कितना देना है?", by voice or by the phone's keypad. Right or wrong, she hears the amount; a fact
   she missed in her check (the late fee) is said again; "पैसा नहीं है" can reach a person, only
   with her yes, through the support queue (never collections).
 */
 import { describe, expect, it } from "vitest"
 import { CALL_LINES, callStep, NATIVE_REVIEW_CALL, startCall, whenWord, type CallCtx, type CallEffect, type CallEvent, type CallState } from "./reminder"
+import { CALLBACK_LINES } from "./callback"
 import { saysNoMoney } from "@/lib/intent"
 import { DEMO_LOAN, type Loan } from "@/lib/kfs"
 import { rupees } from "@/lib/utils"
@@ -18,12 +20,29 @@ const ctxOf = (lang: L5, o: Partial<CallCtx> = {}): CallCtx => ({ loan: LOAN, la
 const heard = (...alts: string[]): CallEvent => ({ type: "heard", alts })
 const keys = (digits: string): CallEvent => ({ type: "keys", digits })
 
-function call(ctx: CallCtx, events: CallEvent[]) {
+// words that would tell whoever picked up that she has a loan
+const LOAN_WORDS: Record<L5, string[]> = {
+  hi: ["लोन", "कर्ज", "क़र्ज़", "किश्त", "ऋण"],
+  mr: ["कर्ज", "हप्ता", "लोन"],
+  ta: ["கடன்", "தவணை", "லோன்"],
+  kn: ["ಸಾಲ", "ಕಂತು", "ಲೋನ್"],
+  en: ["loan", "instalment", "lender"],
+}
+/** nothing that says she has a loan: no loan word, no rupee amount, no lender, no loan number */
+const nothingOfHerLoan = (said: string[], lang: L5) => {
+  const all = said.join(" ").toLowerCase()
+  return !all.includes("₹") && ![...LOAN_WORDS[lang], LOAN.lender.toLowerCase(), LOAN.id.toLowerCase()].some((w) => all.includes(w))
+}
+
+/** Her yes to "can you talk alone now?". The tests after the first describe begin once she has said it, unless they ask for the call from its start. */
+const ALONE = keys("1")
+
+function call(ctx: CallCtx, events: CallEvent[], o: { fromStart?: boolean } = {}) {
   const effects: CallEffect[] = []
   let out = startCall(ctx)
   let s: CallState = out.state
   effects.push(...out.effects)
-  for (const ev of events) {
+  for (const ev of o.fromStart ? events : [ALONE, ...events]) {
     out = callStep(s, ev, ctx)
     s = out.state
     effects.push(...out.effects)
@@ -32,12 +51,80 @@ function call(ctx: CallCtx, events: CallEvent[]) {
   return { s, effects, said }
 }
 
+describe("first, whether she can talk alone: nothing about a loan before her yes", () => {
+  it("names only Samjha and asks; no lender, no amount, no loan word, in five languages", () => {
+    for (const lang of FIVE) {
+      const { s, said, effects } = call(ctxOf(lang, { weak: ["lateFee"] }), [], { fromStart: true })
+      expect(said).toEqual([CALL_LINES[lang].greet, CALL_LINES[lang].private])
+      expect(nothingOfHerLoan(said, lang)).toBe(true)
+      expect(effects[effects.length - 1]).toEqual({ kind: "listen" })
+      expect(s.step).toBe("private")
+    }
+  })
+
+  it("her yes, by 1 or by voice: then who it's from, that it isn't recorded, and the one question", () => {
+    const YES: Record<L5, string> = { hi: "हाँ", mr: "हो", ta: "ஆமா", kn: "ಹೌದು", en: "yes" }
+    for (const lang of FIVE)
+      for (const yes of [keys("1"), heard(YES[lang])]) {
+        const { s, said } = call(ctxOf(lang), [yes], { fromStart: true })
+        expect(said.slice(2)).toEqual([CALL_LINES[lang].from(LOAN.lender), CALL_LINES[lang].ask(whenWord(2, lang))])
+        expect(s.step).toBe("ask")
+      }
+  })
+
+  it("not alone, by 2 or by voice: a safer time, and nothing about her loan, even a fact she missed", () => {
+    const NO: Record<L5, string> = { hi: "नहीं", mr: "नाही", ta: "இல்லை", kn: "ಇಲ್ಲ", en: "no" }
+    for (const lang of FIVE) {
+      const C = CALLBACK_LINES[lang]
+      for (const no of [keys("2"), heard(NO[lang])]) {
+        const { s, said, effects } = call(ctxOf(lang, { weak: ["lateFee"] }), [no, keys("2")], { fromStart: true })
+        expect(said.slice(2)).toEqual([C.later, C.laterOk(C.when.evening)])
+        expect(effects.filter((e) => e.kind === "callBack")).toEqual([{ kind: "callBack", at: "evening" }])
+        expect(effects[effects.length - 1]).toEqual({ kind: "hangup" })
+        expect(nothingOfHerLoan(said, lang)).toBe(true)
+        expect(s).toMatchObject({ step: "done", outcome: "later", at: "evening" })
+      }
+    }
+    // the time said aloud: "तीन" is tomorrow morning
+    expect(call(ctxOf("hi"), [keys("2"), heard("तीन")], { fromStart: true }).s.at).toBe("morning")
+  })
+
+  it("silence, or an answer it can't place: asked once more, then goodbye, with nothing set and nothing of her loan said", () => {
+    for (const lang of FIVE) {
+      const { s, said, effects } = call(ctxOf(lang), [{ type: "silence" }, heard("हम्म")], { fromStart: true })
+      expect(said.slice(2)).toEqual([CALL_LINES[lang].private, CALL_LINES[lang].silenceBye])
+      expect(effects.some((e) => e.kind === "callBack" || e.kind === "support")).toBe(false)
+      expect(effects[effects.length - 1]).toEqual({ kind: "hangup" })
+      expect(nothingOfHerLoan(said, lang)).toBe(true)
+      expect(s).toMatchObject({ step: "done", outcome: "silent" })
+    }
+  })
+
+  it("9 or 'don't call' before her yes stops the calls, with a goodbye that doesn't mention a loan", () => {
+    for (const lang of FIVE)
+      for (const stop of [keys("9"), heard("please stop calling me")]) {
+        const { s, said, effects } = call(ctxOf(lang), [stop], { fromStart: true })
+        expect(effects.filter((e) => e.kind === "optOut")).toEqual([{ kind: "optOut", request: { loanId: LOAN.id, callId: "call-1" } }])
+        expect(said[said.length - 1]).toBe(CALLBACK_LINES[lang].stopped)
+        expect(nothingOfHerLoan(said, lang)).toBe(true)
+        expect(s.step).toBe("done")
+      }
+  })
+
+  it("a hang-up at the first question: nothing more is said or sent", () => {
+    const { s, effects } = call(ctxOf("hi"), [{ type: "hangup" }], { fromStart: true })
+    expect(s.step).toBe("done")
+    expect(effects.filter((e) => e.kind !== "say" && e.kind !== "listen")).toEqual([])
+  })
+})
+
 describe("one question, two days before", () => {
-  it("says who is calling, that it isn't recorded, then asks the instalment without saying it", () => {
+  it("after her yes: who is calling, that it isn't recorded, then the instalment asked without saying it", () => {
     for (const lang of FIVE) {
       const { s, said, effects } = call(ctxOf(lang), [])
-      expect(said[0]).toBe(CALL_LINES[lang].hello(LOAN.lender))
-      expect(said[1]).toBe(CALL_LINES[lang].ask(whenWord(2, lang)))
+      expect(said.slice(0, 2)).toEqual([CALL_LINES[lang].greet, CALL_LINES[lang].private])
+      expect(said[2]).toBe(CALL_LINES[lang].from(LOAN.lender))
+      expect(said[3]).toBe(CALL_LINES[lang].ask(whenWord(2, lang)))
       expect(said.join(" ")).not.toContain(rupees(LOAN.emi))
       expect(effects[effects.length - 1]).toEqual({ kind: "listen" })
       expect(s.step).toBe("ask")
@@ -139,7 +226,7 @@ describe("the lines", () => {
   it("are there in five languages; Marathi, Tamil and Kannada need native review", () => {
     for (const lang of FIVE) {
       const L = CALL_LINES[lang]
-      for (const line of [L.hello("Dhara"), L.ask("x"), L.right("₹1"), L.wrong("₹1", "₹2"), L.again, L.tell("₹1"), L.late("₹1", 5), L.late("₹1", null), L.ready, L.handoffAsk, L.handoffYes, L.handoffNo, L.bye]) expect(line.trim().length).toBeGreaterThan(3)
+      for (const line of [L.greet, L.private, L.from("Dhara"), L.silenceBye, L.ask("x"), L.right("₹1"), L.wrong("₹1", "₹2"), L.again, L.tell("₹1"), L.late("₹1", 5), L.late("₹1", null), L.ready, L.handoffAsk, L.handoffYes, L.handoffNo, L.bye]) expect(line.trim().length).toBeGreaterThan(3)
     }
     expect([...NATIVE_REVIEW_CALL].sort()).toEqual(["kn", "mr", "ta"])
   })
