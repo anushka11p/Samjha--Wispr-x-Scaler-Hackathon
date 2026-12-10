@@ -89,6 +89,30 @@ Not done, or needs people rather than code:
 - **Rewards that don't break RBI rules.** She gets a "समझदार" badge and a ₹20 mobile recharge from the lender's customer-education budget, never linked to borrowing more. The officer gets coaching on the facts their borrowers find hardest, and the dispute shield when a complaint comes.
 - **Ask Sakhi.** After the five facts she can ask out loud: what if I miss a payment, can I repay early, what does it cost in total, why was a fee taken, where do I complain. Answered only from her own loan's numbers, by fixed rules, so it can't invent terms.
 
+### Situations from her life, and Sarathi (branch `extend/scenarios-sarathi`)
+Fixed rules only: no AI model decides anything below. All of it is built and tested (`npm test`) unless it says otherwise.
+
+- **Her life in four questions (Jeevan Chitra).** Before the five facts, Sakhi asks what work brings money home, when it comes and which months are lean, about how much in a good and a hard month, and what else she pays. Then the instalment is said in her own units, planned on her hard month because the instalment doesn't stop then: with ₹9,000 in a hard month, *"One instalment is about 10 days of your milk money."* She can skip any question, or all of them. The profile stays on her phone: it is never in the record, the payload or the server ([`profile.ts`](src/lib/profile.ts)).
+- **A check of situations, not a quiz** in Hindi, Marathi, Tamil, Kannada and English (the other six languages keep the five questions). With her profile, the check becomes up to three situations from her own work: *"भैंस बीमार है, दवाई ₹800 की लगेगी। हाथ में ₹4,000 हैं। किश्त 3 दिन बाद देनी है।"* She picks one of three things to do (pay now, pay when the money comes, tell the officer early), by voice or by tapping, then gives one amount from her loan for that situation ([`scenarios.ts`](src/lib/scenarios.ts)).
+  - The right choice comes from Sarathi's own rule, `decide()`, never from the generator. A "pay now" situation is always payable today, so only one tile is ever right.
+  - Weighted by her life: money that comes in lumps asks most about the late fee and the grace days; a monthly wage, about the total cost.
+  - A new situation after every miss. Two right in a row seal it; three at most, then the officer explains only what she missed. Facts she was never asked show as "explained", not as failed, on her copy, the officer's record and the dashboard.
+  - Guessing doesn't get through: in our simulation, tapping at random sealed about 3.5% of sessions, against 9.1% for the five questions. A test runs 1,200 random sessions and keeps it under 5%.
+  - Grace days and the due day are new, optional fields on the officer's form. A signed record carries them only when they're entered, so copies signed before still verify.
+- **Sarathi: "समझा, पैसा दे दूँ?"** After the seal she can ask, out loud or with the "पैसा दूँ?" chip, whether to pay her instalment. Sarathi asks one number at a time (money in hand, essentials until the due date, money coming and when, and the due date unless the officer entered it), then answers with a traffic light and one sentence ([`sarathi.ts`](src/lib/sarathi.ts), [`SarathiScreen.tsx`](src/components/app/SarathiScreen.tsx)):
+  - **Green:** after essentials, what's in hand, or what arrives by the due date, covers the instalment. *"Yes, pay it. ₹1,140 will be left after."*
+  - **Amber:** short on the date, but the money comes inside the KFS grace days. *"Wait. The money comes in 5 days: 2 days after the due date, inside the 5 days of grace… no late fee."*
+  - **Red:** not enough before the grace days end. The late fee from her KFS, tell the officer before the date, and don't take a costly loan elsewhere. She is asked what another lender would take back, and her number is shown next to the late fee: Samjha never assumes a moneylender's rate. Then *"Shall I tell the officer?"* Only her yes sends anything, and it holds the loan, her language and the reason, never her amounts.
+  - **What she missed comes back.** A fact she got wrong in the check is said again in every answer: one late-fee slip, and Sarathi says the late-fee rule even on a green day. It's worked out from her answers in the session, so nothing new is stored about her.
+  - **What Sarathi never does:** suggest a new loan, give general credit advice, or chase payments. It explains her KFS rules and her own cash arithmetic, nothing else.
+- **The lender's view** (`/#/lender`): situations by light (how often she chose right, then said the amount right), minutes per borrower for each kind of check, the facts missed most, a **support queue** (never collections) with a "called her" button, and results by kind of work. Results by kind of work come from running totals: phones send her kind of work and whether the check sealed, three sessions at a time and shuffled, with no loan, no session and no time, and the server keeps two numbers per kind. Every new panel opens with sample data, marked as samples.
+
+**Not met, and not measured:** the brief's 3-minute target. The four profile questions come first, so we expect the situation check to take 4–5 minutes; it hasn't been timed with borrowers. The dashboard's sample sessions use 4–5.6 minutes as a placeholder and are marked as samples.
+
+**Needs native review:** every new Marathi, Tamil and Kannada sentence (situations, Sarathi, profile) is machine-drafted ([`NATIVE_REVIEW_SCENARIOS`](src/lib/scenario-lines.ts)).
+
+**Not built yet on this branch:** the separate officer console and borrower kiosk, the shared-phone question (*"क्या आप अकेली हैं?"*), the phone-call mode and the reminder call two days before the instalment.
+
 ---
 
 ## The problem
@@ -163,7 +187,12 @@ flowchart LR
 | `src/lib/numeracy.ts` | Assisted numeracy: the instalments added up in groups (₹2,000 × 15 as three groups of ₹10,000) and the late fee as repeated addition, spoken in her language. |
 | `src/lib/sakhi.ts` | Sakhi's own lines in all eleven languages: her introduction, "you're very close", the step-by-step sums, handing a fact to the officer, the consent details and the labels on her memory card. |
 | `src/lib/i18n.ts` | Everything Sakhi says, with the five facts written as functions of the loan's numbers. |
-| `src/app/flow.ts` | The session state machine: consent → explain → ask → correct (or read back) → re-explain → record or hand back; hands-free listening and its quiet-time rules. |
+| `src/app/machine.ts` | The session as a pure state machine, `step(state, event, env) → (state, effects)`: consent → her life → explain → ask (or situations) → correct (or read back) → re-explain → record or hand back, then Sarathi. No browser in it, so the same machine can run anywhere; `harness.ts` drives it in tests. |
+| `src/app/flow.ts` | The browser's driver for the machine: speech, listening and its quiet-time rules, storage and the lender's server. |
+| `src/lib/profile.ts` | Her life in four questions (kind of work, when money comes, good and hard months, other payments) and the instalment in her own units. Stays on the phone. |
+| `src/lib/scenarios.ts` | Situations from her life: the trouble, her money that day, the three choices and the amount asked, weighted by how her money comes. |
+| `src/lib/sarathi.ts` | `decide(loan, snapshot)`: green, amber or red from her cash, essentials, money coming and the KFS grace days; the days she names (*"परसों"*, *"ஒரு வாரத்துல"*) and what she tripped on in the check. |
+| `src/lib/scenario-lines.ts` | Everything the situations and Sarathi say, in Hindi, Marathi, Tamil, Kannada and English. |
 | `server/index.mjs` | Samjha's own server: holds the Sarvam AI key, turns sentences into speech (Bulbul) and caches them, writes her answers down (Saaras, words and digits at once), signs finished records, and runs the lender dashboard. |
 | `src/voice/cloud.ts` | The phone's side of Sarvam: plays Samjha's sentences (loading the next while one plays) and records her answer, stopping at the first pause. |
 | `src/voice/speech.ts` | Samjha's voice and listening: Sarvam through the server, with sentence chunking, hands-free and push-to-talk listening, a mic meter and answer recording. Amounts are spoken as words (`उनतीस हज़ार चार सौ रुपये`). If the key is missing, the browser's own voice and recogniser take over. |
@@ -273,6 +302,8 @@ npm run build
 - Demo data only: a sample lender and borrower, not a real loan. The demo is a fixed-rate small business loan, because RBI rules bar prepayment penalties on microfinance and floating-rate loans to individuals, and the demo shows an early-payoff charge.
 - The record proves what she said back. It doesn't prove understanding on its own; the teach-back does that.
 - Pilot numbers on the website (80%, half the complaints, under 5 minutes) are targets, not results.
+- Situations and Sarathi have been tested with typed and tapped answers and the simulated voice path, not with real borrowers or real phones in the field. The new Marathi, Tamil and Kannada lines are machine-drafted.
+- Sarathi's answer is only as good as the numbers she gives it, and it can't know about money she doesn't mention.
 
 ## Built by voice
 Built with Wispr Flow and Claude Code. Grok and ChatGPT reviewed the UX and the Tamil and Marathi copy.
