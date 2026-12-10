@@ -7,6 +7,8 @@ import { API } from "@/voice/cloud"
 import type { FactId } from "./kfs"
 import type { SealedRecord, Via } from "./record"
 import type { ChecksPayload } from "./checks"
+import type { CoverFact } from "./coverage"
+import type { Rule } from "./scenarios"
 
 export type SessionFact = {
   f: FactId
@@ -28,9 +30,24 @@ export type SessionFact = {
 
 /**
   One situation of the scenario check, as the lender sees it: Sarathi's light, the number it
-  asked, and how she did. FIREWALL: never the story, the trouble or her kind of work (profile.ts).
+  asked, and how she did; the loan facts it tested and those her answers showed (coverage.ts);
+  the rule behind its number, the template version, and the review status of the language she
+  heard it in, so a line later found wrong can be traced to the sessions that heard it.
+  FIREWALL: never the story, the trouble or her kind of work (profile.ts).
 */
-export type ScenarioPayload = { light: "green" | "amber" | "red"; fact: FactId; choiceOk: boolean; numberOk: boolean | null; ok: boolean; ms: number }
+export type ScenarioPayload = {
+  light: "green" | "amber" | "red"
+  fact: FactId
+  choiceOk: boolean
+  numberOk: boolean | null
+  ok: boolean
+  ms: number
+  tests: CoverFact[]
+  shown: CoverFact[]
+  rule: Rule
+  v: number
+  review: "team" | "drafted" | "reviewed"
+}
 
 export type SessionPayload = {
   id: string

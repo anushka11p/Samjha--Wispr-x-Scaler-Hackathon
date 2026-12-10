@@ -4,6 +4,9 @@ export const SUPPORT_REASONS: string[]
 export const ARCHETYPES: string[]
 /** no count is shown for a group smaller than this */
 export const MIN_COHORT: number
+export const COVER_FACTS: string[]
+export const RULES: string[]
+export const REVIEWS: string[]
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function normalizeSupport(b: any, now?: number): any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

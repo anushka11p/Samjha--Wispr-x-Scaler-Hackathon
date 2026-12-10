@@ -17,6 +17,8 @@ export const CODE_CHARS = "ACDEFHJKMNPRTUVWXY34679"
 export const LIVE_STATUSES = ["waiting", "inProgress", "needsYou", "passed", "stopped"]
 const LANGS = ["hi", "mr", "ta", "kn", "bn", "te", "gu", "pa", "ml", "or", "en"]
 const FACTS = ["inHand", "monthly", "total", "lateFee", "earlyPayoff"]
+/** The facts a situation can test (src/lib/coverage.ts COVER_FACTS): at her seal, those to recap in person. */
+const COVER = ["instalment", "lateFee", "grace", "contact", "total", "earlyPayoff"]
 
 /** A six-character code that no live session has now. */
 export function newCode(taken, rnd = Math.random) {
@@ -69,20 +71,21 @@ function cleanSettings(x = {}) {
 export function createLive(body, code, now = Date.now()) {
   const loan = cleanLoan(body?.loan)
   if (!loan || !LANGS.includes(body?.lang)) return null
-  return { code, loan, lang: body.lang, settings: cleanSettings(body.settings), status: "waiting", facts: [], explained: 0, reason: null, created: now, updated: now }
+  return { code, loan, lang: body.lang, settings: cleanSettings(body.settings), status: "waiting", facts: [], recap: [], explained: 0, reason: null, created: now, updated: now }
 }
 
 /** What the kiosk gets: the loan to explain, how to say it, and the officer's two actions. */
 export const liveForKiosk = (l) => ({ code: l.code, loan: l.loan, lang: l.lang, settings: l.settings, status: l.status, explained: l.explained })
 
-/** What the officer's console gets: where she is, never what she said. */
-export const liveForOfficer = (l) => ({ code: l.code, status: l.status, facts: l.facts, explained: l.explained, reason: l.reason, updated: l.updated })
+/** What the officer's console gets: where she is, never what she said; at her seal, the facts never asked, to recap in person. */
+export const liveForOfficer = (l) => ({ code: l.code, status: l.status, facts: l.facts, recap: l.recap ?? [], explained: l.explained, reason: l.reason, updated: l.updated })
 
 /** The kiosk's news: a known status (never "stopped": only the officer stops) and known facts. */
 export function applyStatus(l, b, now = Date.now()) {
   if (l.status === "stopped" || !LIVE_STATUSES.includes(b?.status) || b.status === "stopped") return l
   const facts = b.status === "needsYou" && Array.isArray(b.facts) ? FACTS.filter((f) => b.facts.includes(f)) : []
-  return { ...l, status: b.status, facts, updated: now }
+  const recap = b.status === "passed" && Array.isArray(b.recap) ? COVER.filter((f) => b.recap.includes(f)) : []
+  return { ...l, status: b.status, facts, recap, updated: now }
 }
 
 /** The officer explained the facts in person: the kiosk asks her just those again. */

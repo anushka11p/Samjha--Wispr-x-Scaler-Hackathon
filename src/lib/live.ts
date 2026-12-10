@@ -4,12 +4,14 @@
 */
 import { API } from "@/voice/cloud"
 import type { FactId, Loan } from "./kfs"
+import type { CoverFact } from "./coverage"
 import type { Lang } from "./numbers"
 
 export type LiveStatus = "waiting" | "inProgress" | "needsYou" | "passed" | "stopped"
 export type LiveSettings = { handsFree: boolean; fastVoice: boolean; voiceEngine: "natural" | "phone"; speaker: string; recordAudio: boolean }
 export type KioskLive = { code: string; loan: Loan; lang: Lang; settings: LiveSettings; status: LiveStatus; explained: number }
-export type OfficerLive = { code: string; status: LiveStatus; facts: FactId[]; explained: number; reason: string | null; updated: number }
+/** recap: at her seal, the facts required for everyone that no situation asked, for the officer to go over in person */
+export type OfficerLive = { code: string; status: LiveStatus; facts: FactId[]; recap: CoverFact[]; explained: number; reason: string | null; updated: number }
 
 async function call<T>(path: string, body?: unknown): Promise<T | null> {
   try {
@@ -24,7 +26,7 @@ async function call<T>(path: string, body?: unknown): Promise<T | null> {
 export const createLive = async (b: { loan: Loan; lang: Lang; settings: LiveSettings }) => (await call<{ code: string }>("", b))?.code ?? null
 export const kioskLive = (code: string) => call<KioskLive>(`/${code}`)
 export const officerLive = (code: string) => call<OfficerLive>(`/${code}/status`)
-export const sendStatus = (code: string, st: { status: string; facts: FactId[] }) => call<{ ok: boolean }>(`/${code}/status`, st)
+export const sendStatus = (code: string, st: { status: string; facts: FactId[]; recap: CoverFact[] }) => call<{ ok: boolean }>(`/${code}/status`, st)
 export const sayExplained = (code: string) => call<OfficerLive>(`/${code}/explained`, {})
 export const overrideLive = (code: string, reason: string) => call<OfficerLive>(`/${code}/override`, { reason })
 

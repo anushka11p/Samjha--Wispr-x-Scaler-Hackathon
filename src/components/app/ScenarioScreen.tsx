@@ -7,7 +7,7 @@
 */
 import * as React from "react"
 import { motion } from "motion/react"
-import { Banknote, CalendarClock, Check, Clock, CloudRain, CloudSun, Coins, GraduationCap, Hourglass, Milk, Phone, Pill, Sparkles, Stethoscope, Thermometer, Wallet, Wheat } from "lucide-react"
+import { Banknote, CalendarClock, CalendarMinus, CalendarX, Check, Clock, CloudRain, CloudSun, Coins, GraduationCap, HandCoins, Hourglass, Milk, PartyPopper, Phone, Pill, Scissors, Sparkles, Stethoscope, Thermometer, TrendingDown, Wallet, Wheat } from "lucide-react"
 import { flow, type FlowState } from "@/app/flow"
 import type { Pack } from "@/lib/i18n"
 import { hasScenarios, type Action, type Shock } from "@/lib/scenarios"
@@ -27,6 +27,12 @@ const SHOCK_ICON: Record<Shock, React.ElementType> = {
   latePay: Clock,
   festival: Sparkles,
   harvest: Wheat,
+  marketDown: TrendingDown,
+  ordersLate: Scissors,
+  fewerDays: CalendarX,
+  wedding: PartyPopper,
+  lowSeason: CalendarMinus,
+  otherKisht: HandCoins,
 }
 const MUST_ICON: Partial<Record<Shock, React.ElementType>> = { animalSick: Pill, illness: Pill, schoolFees: GraduationCap }
 const ACTION_ICON: Record<Action, React.ElementType> = { pay: Banknote, wait: Hourglass, call: Phone }

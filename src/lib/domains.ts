@@ -52,7 +52,7 @@ export const LENDER_FACT_FIELDS = ["f", "tries", "firstTry", "passed", "grade", 
 export const LENDER_CHECKS_FIELDS = ["trap", "notSure", "aprGap", "officerAway"] as const
 
 /** A: one situation: its light, the fact it asked, and how she did. Never the story, the trouble or her work. */
-export const LENDER_SCENARIO_FIELDS = ["light", "fact", "choiceOk", "numberOk", "ok", "ms"] as const
+export const LENDER_SCENARIO_FIELDS = ["light", "fact", "choiceOk", "numberOk", "ok", "ms", "tests", "shown", "rule", "v", "review"] as const
 
 /** B: names of her fields, so tests can prove none of them reaches the lender at any depth. */
 export const SUPPORT_FIELDS = [

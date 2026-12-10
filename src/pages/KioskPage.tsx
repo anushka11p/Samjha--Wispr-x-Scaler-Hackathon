@@ -29,7 +29,7 @@ export default function KioskPage() {
   const lite = React.useMemo(prefersLite, [])
   const s = useFlow()
   const st = liveStatusOf(s)
-  const key = `${st.status}:${st.facts.join(",")}`
+  const key = `${st.status}:${st.facts.join(",")}:${st.recap.join(",")}`
 
   // the officer's loan, once: then straight to her start button
   React.useEffect(() => {

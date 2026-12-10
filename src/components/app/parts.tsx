@@ -208,9 +208,10 @@ export function Progress({ s }: { s: FlowState }) {
   const current = teach ? (s.q?.fact ?? null) : s.phase === "explain" ? FACTS[s.explainIndex] : null
   return (
     <div className="flex items-center gap-1" aria-label="progress">
-      {FACTS.map((f, i) => {
+      {FACTS.map((f) => {
         const st = s.facts[f].status
-        const done = teach ? st === "passed" : s.phase === "explain" ? i < s.explainIndex : s.phase === "teachIntro"
+        // told so far: with situations the cards come just before each one, so not in order
+        const done = teach ? st === "passed" : s.disclosed.includes(f) && f !== current
         const here = f === current
         const tone = FACT_TONE[f]
         const fill = done || here ? (tone.bg === "#fbf9e8" ? "#c9c7a6" : tone.bg) : "rgba(10,51,35,.12)"

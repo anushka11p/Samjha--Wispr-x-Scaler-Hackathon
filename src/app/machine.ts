@@ -81,8 +81,9 @@ import {
   type Season,
 } from "@/lib/profile"
 import { hasProfile, PROFILE_LINES, readBack, unitLine, type ProfileLang } from "@/lib/profile-lines"
-import { choiceOf, hasScenarios, makeScenario, MAX_SCENARIOS, pickFact, scenarioQuestion, STREAK, type Scenario, type ScenarioFact, type ScenarioLang } from "@/lib/scenarios"
-import { numberAsk, numberHelp, numberWhy, otherLine, sarathiLine, SCENARIO_LINES, simplerStory, storyOf, whenText, whyLine } from "@/lib/scenario-lines"
+import { choiceOf, hasScenarios, isStale, makeScenario, scenarioQuestion, STREAK, type Scenario, type ScenarioLang } from "@/lib/scenarios"
+import { addResult, CARD_OF, COVER_FACTS, emptyCoverage, nextMove, planNext, recapOf, requiredFacts, sealable, shownBy, type CoverFact, type Coverage } from "@/lib/coverage"
+import { numberAsk, numberHelp, numberWhy, otherLine, REVIEW_STATUS, sarathiLine, SCENARIO_LINES, simplerStory, storyOf, whenText, whyLine } from "@/lib/scenario-lines"
 import { daysOf, daysToDueDay, decide, emptyDraft, sarathiNext, snapOf, weakFacts, type Decision, type Draft, type SarathiStep } from "@/lib/sarathi"
 import { ALONE_LINES, hasAlone, quietAmounts } from "@/lib/alone"
 import { KEEP_LINES, hasKeep } from "@/lib/keep"
@@ -184,7 +185,20 @@ export type FlowState = {
   /** the check she does: the five questions, or situations from her life (fixed when it starts) */
   mode: "recall" | "scenario"
   /** the scenario check: every situation so far (the last is the one being asked) and how each went */
-  scen: { list: Scenario[]; results: ScenarioPayload[] }
+  scen: {
+    list: Scenario[]
+    results: ScenarioPayload[]
+    /** which facts she has shown, missed, and her streak (coverage.ts) */
+    cover: Coverage
+    /** cards still to show before the next situation, or before the end (every fact is told before she is done) */
+    cards: { list: FactId[]; then: "intro" | "scenario" | "finish" } | null
+  }
+  /**
+    Time and effort, measured apart (targets, not claims: profile ~60–90 s, the check ≤ 3 min).
+    Durations come from env.perf; repeats are explanations said again, micFails answers the
+    microphone couldn't make out. Counts only: nothing she said.
+  */
+  metrics: { profileFrom: number | null; profileMs: number | null; checkFrom: number | null; checkMs: number | null; repeats: number; micFails: number }
 
   // ---- the machine's own bookkeeping: never shown to her ----
   /** goes up whenever Samjha starts something new; a line's follow-up runs only while its scene is still the current one */
@@ -229,6 +243,10 @@ export type Next =
   /** after her no to the voice: then whether she is on her own */
   | { to: "alone" }
   | { to: "life" }
+  /** after her life's questions: the check (situations, each fact explained just before it), or the five cards */
+  | { to: "check" }
+  /** the situation just made: told, then she chooses */
+  | { to: "tell" }
   | { to: "card"; i: number }
   | { to: "ask"; qIndex: number; prev?: Question }
   /** after the officer explained in person: the first fact left, with its explanation first */
@@ -420,7 +438,8 @@ const session = (env: Pick<Env, "now" | "uuid">) => ({
   pdraft: { step: "work", p: emptyProfile(), redo: false } as ProfileDraft,
   checks: { trap: null, notSure: 0, officerAway: false } as FlowState["checks"],
   mode: "recall" as FlowState["mode"],
-  scen: { list: [], results: [] } as FlowState["scen"],
+  scen: { list: [], results: [], cover: emptyCoverage(), cards: null } as FlowState["scen"],
+  metrics: { profileFrom: null, profileMs: null, checkFrom: null, checkMs: null, repeats: 0, micFails: 0 },
 })
 
 export function initialState(saved: Partial<Saved>, env: Env, voice: { issue: VoiceIssue | null; speaker: string }): FlowState {
@@ -470,13 +489,23 @@ export function factsForOfficer(s: FlowState): FactId[] {
   })
 }
 
+/**
+  At her seal: the facts required for everyone that no situation showed (coverage.ts), for the
+  officer to go over in person in twenty seconds. Not failed: never asked. Only the facts required
+  for everyone, so the list says nothing about her work (the total is required only on a monthly wage).
+*/
+export function recapForOfficer(s: FlowState): CoverFact[] {
+  if (s.mode !== "scenario" || s.phase !== "sealed" || !s.scen.cover.asked) return []
+  return recapOf(s.scen.cover, requiredFacts(s.t, null))
+}
+
 export type LiveStatus = "waiting" | "inProgress" | "needsYou" | "passed"
 /** What her kiosk tells the officer's console: where she is, never what she said. */
-export function liveStatusOf(s: FlowState): { status: LiveStatus; facts: FactId[] } {
-  if (s.phase === "officer" || (s.phase === "handover" && !s.retry)) return { status: "waiting", facts: [] }
-  if (s.phase === "handback") return { status: "needsYou", facts: factsForOfficer(s) }
-  if (s.phase === "sealed") return { status: "passed", facts: [] }
-  return { status: "inProgress", facts: [] }
+export function liveStatusOf(s: FlowState): { status: LiveStatus; facts: FactId[]; recap: CoverFact[] } {
+  if (s.phase === "officer" || (s.phase === "handover" && !s.retry)) return { status: "waiting", facts: [], recap: [] }
+  if (s.phase === "handback") return { status: "needsYou", facts: factsForOfficer(s), recap: [] }
+  if (s.phase === "sealed") return { status: "passed", facts: [], recap: recapForOfficer(s) }
+  return { status: "inProgress", facts: [], recap: [] }
 }
 
 /** Her instalment as a day's money: the loan's own arithmetic, nothing of hers, and no verdict on whether she can pay it. */
@@ -573,7 +602,7 @@ export function payloadOf(s: FlowState, outcome: Outcome, kfs: string, ended: nu
     checks: checksOf(s),
     mode: s.mode,
     // FIREWALL: each field copied by name, so the story and her kind of work can never ride along
-    ...(s.mode === "scenario" ? { scenarios: s.scen.results.map((r) => ({ light: r.light, fact: r.fact, choiceOk: r.choiceOk, numberOk: r.numberOk, ok: r.ok, ms: r.ms })) } : {}),
+    ...(s.mode === "scenario" ? { scenarios: s.scen.results.map((r) => ({ light: r.light, fact: r.fact, choiceOk: r.choiceOk, numberOk: r.numberOk, ok: r.ok, ms: r.ms, tests: r.tests, shown: r.shown, rule: r.rule, v: r.v, review: r.review })) } : {}),
     ...(outcome === "sealed" && s.record && s.sealHash ? { record: s.record, hash: s.sealHash } : {}),
   })
 }
@@ -631,6 +660,13 @@ class Tx {
   /** the situations are being asked (not the officer's retry after them) */
   private get scenarioActive() {
     return this.s.mode === "scenario" && !this.s.retry
+  }
+  /** Counts and durations for the check's time and effort (FlowState.metrics). */
+  private metric(m: Partial<FlowState["metrics"]>) {
+    this.patch({ metrics: { ...this.s.metrics, ...m } })
+  }
+  private since(from: number | null) {
+    return from === null ? null : Math.max(0, Math.round(this.env.perf - from))
   }
   /** the situation being asked */
   private get current(): Scenario | null {
@@ -761,8 +797,7 @@ class Tx {
       case "nextCard":
         return this.nextCard()
       case "prevCard":
-        if (this.s.phase === "explain" && this.s.explainIndex > 0) this.showCard(this.s.explainIndex - 1)
-        return
+        return this.prevCard()
       case "repeatCard":
         return this.repeatCard()
       case "confirmTap":
@@ -837,11 +872,17 @@ class Tx {
       case "ask":
         return this.ask(n.qIndex, n.prev)
       case "retryAsk":
+        // nothing left for her to answer again: the check ends as it stands
+        if (!this.s.order.length) return this.finish()
         return this.ask(0, undefined, this.fx[this.s.order[0]].explain)
       case "nextQuestion":
         return this.nextQuestion()
       case "scenario":
         return this.scenarioNext()
+      case "check":
+        return this.startCheck()
+      case "tell":
+        return this.tellScenario(false)
     }
   }
 
@@ -973,7 +1014,7 @@ class Tx {
 
   /** After the intro: her four questions, or straight to the loan when her profile is known; the two money questions in the other languages. */
   private herLife() {
-    if (this.s.profile) return this.showCard(0)
+    if (this.s.profile) return this.startCheck()
     if (hasProfile(this.s.lang)) return this.runProfile("work")
     this.showCard(0)
   }
@@ -984,6 +1025,7 @@ class Tx {
 
   private runProfile(step: ProfileStep, draft: Partial<ProfileDraft> = {}) {
     if (!hasProfile(this.s.lang)) return this.showCard(0)
+    if (this.s.metrics.profileFrom === null) this.metric({ profileFrom: this.env.perf })
     const id = this.newScene()
     this.patch({ silences: 0, phase: "profile", pdraft: { ...this.s.pdraft, ...draft, step } })
     this.speak(this.profileLine(step), id, { to: "listen" })
@@ -1061,7 +1103,8 @@ class Tx {
     const id = this.newScene()
     this.patch({ profile: p })
     this.do({ kind: "keepProfile", key: borrowerKey(this.s.loan.borrower), profile: p })
-    this.speak(this.P.thanks, id, { to: "card", i: 0 })
+    this.metric({ profileMs: this.since(this.s.metrics.profileFrom) })
+    this.speak(this.P.thanks, id, { to: "check" })
   }
 
   /** She'd rather not say: nothing is kept, and the loan is explained without her units. */
@@ -1069,6 +1112,7 @@ class Tx {
     if (this.s.phase !== "profile") return
     const id = this.newScene()
     this.patch({ pdraft: { step: "work", p: emptyProfile(), redo: false } })
+    this.metric({ profileMs: this.since(this.s.metrics.profileFrom) })
     this.speak(this.L.skipped, id, { to: "card", i: 0 })
   }
 
@@ -1170,11 +1214,33 @@ class Tx {
     this.profileUnclear()
   }
 
-  private showCard(i: number) {
+  private showCard(i: number, preface?: string) {
     const id = this.newScene()
     const f = FACTS[i]
+    // the hint (how to go on) with the first card she sees, whichever it is
+    const first = !this.s.disclosed.length
+    if (this.s.metrics.checkFrom === null) this.metric({ checkFrom: this.env.perf })
     this.patch({ phase: "explain", explainIndex: i, disclosed: this.s.disclosed.includes(f) ? this.s.disclosed : [...this.s.disclosed, f] })
-    this.speak(this.cardLine(f) + (i === 0 ? " " + this.pack.say.hint : ""), id, { to: "listen" })
+    this.speak([preface, this.cardLine(f), first ? this.pack.say.hint : ""].filter(Boolean).join(" "), id, { to: "listen" })
+  }
+
+  /**
+    After her life's questions: the situations, or the five cards. With situations, the cards for the
+    facts the first one tests come first, then what the situations are, then the situation; each
+    later situation's new cards come just before it, and any card no situation needed at the end.
+  */
+  private startCheck() {
+    if (!this.scenarioMode) return this.showCard(0)
+    this.patch({ mode: "scenario" })
+    this.newScenario(true)
+  }
+
+  /** Before the first situation: what the situations are, and how to answer them. */
+  private scenarioIntro() {
+    const id = this.newScene()
+    if (this.s.metrics.checkFrom === null) this.metric({ checkFrom: this.env.perf })
+    this.patch({ phase: "teachIntro", mode: "scenario" })
+    this.speak(this.SL.intro, id, { to: "tell" })
   }
 
   /**
@@ -1203,22 +1269,45 @@ class Tx {
   private nextCard() {
     if (this.s.phase === "intro") return this.herLife()
     if (this.s.phase !== "explain") return
+    const q = this.s.scen.cards
+    if (q) {
+      // just in time: the facts the next situation tests, or (at the end) any not told yet
+      if (q.list.length) {
+        this.patch({ scen: { ...this.s.scen, cards: { ...q, list: q.list.slice(1) } } })
+        return this.showCard(FACTS.indexOf(q.list[0]))
+      }
+      this.patch({ scen: { ...this.s.scen, cards: null } })
+      return q.then === "scenario" ? this.tellScenario(false) : q.then === "intro" ? this.scenarioIntro() : this.finish()
+    }
     if (this.s.explainIndex < FACTS.length - 1) this.showCard(this.s.explainIndex + 1)
     else this.teachIntro()
   }
 
+  /** Back to the card before: in order with the five cards; with situations, the card she heard before this one. */
+  private prevCard() {
+    if (this.s.phase !== "explain") return
+    const q = this.s.scen.cards
+    if (!q) return this.s.explainIndex > 0 ? this.showCard(this.s.explainIndex - 1) : undefined
+    const here = FACTS[this.s.explainIndex]
+    const at = this.s.disclosed.indexOf(here)
+    if (at <= 0) return
+    // this card comes again after the one before it
+    this.patch({ scen: { ...this.s.scen, cards: { ...q, list: [here, ...q.list] } } })
+    this.showCard(FACTS.indexOf(this.s.disclosed[at - 1]))
+  }
+
   private repeatCard() {
     if (this.s.phase !== "explain") return
+    this.metric({ repeats: this.s.metrics.repeats + 1 })
     this.noteRevisit(FACTS[this.s.explainIndex])
     this.showCard(this.s.explainIndex)
   }
 
   private teachIntro() {
+    // all five cards told, and she has situations after all: the check starts with them
+    if (this.scenarioMode) return this.startCheck()
     const id = this.newScene()
-    if (this.scenarioMode) {
-      this.patch({ phase: "teachIntro", mode: "scenario" })
-      return this.speak(this.SL.intro, id, { to: "scenario" })
-    }
+    if (this.s.metrics.checkFrom === null) this.metric({ checkFrom: this.env.perf })
     this.patch({ phase: "teachIntro", mode: "recall" })
     this.speak(this.pack.say.teachIntro(this.answerMode), id, { to: "ask", qIndex: 0 })
   }
@@ -1272,7 +1361,7 @@ class Tx {
   private notHeard(line: string) {
     const fails = this.s.hearFails + 1
     this.markUnclear()
-    this.patch({ hearFails: fails })
+    this.patch({ hearFails: fails, metrics: { ...this.s.metrics, micFails: this.s.metrics.micFails + 1 } })
     if (fails >= 2) return this.pictures("mic")
     this.prompt(line)
   }
@@ -1418,10 +1507,11 @@ class Tx {
   /** She asks for the officer: noted, never counted as wrong, and she moves on. */
   private needHelp() {
     if (this.s.phase === "choose") {
-      // asked while choosing: what to do when paying is hard is the late-fee card's lesson
-      const prev = this.s.facts.lateFee
+      // asked while choosing: the card her situation's choice is about
+      const card = this.choiceCard
+      const prev = this.s.facts[card]
       const id = this.newScene()
-      this.patch({ facts: { ...this.s.facts, lateFee: { ...prev, status: "help", askedOfficer: true } }, phase: "reexplain", lastOk: false })
+      this.patch({ facts: { ...this.s.facts, [card]: { ...prev, status: "help", askedOfficer: true } }, phase: "reexplain", lastOk: false })
       return this.speak(SAKHI[this.s.lang].officerNoted, id, { to: "nextQuestion" })
     }
     const q = this.s.q
@@ -1440,14 +1530,24 @@ class Tx {
   }
 
   private finish() {
-    const id = this.newScene()
     const scenario = this.s.mode === "scenario"
     const all = scenario ? this.scenarioSealable() : FACTS.every((f) => this.s.facts[f].status === "passed")
+    // every fact on her paper is told before her seal: a card each for those no situation needed.
+    // On the way to the officer they wait: help comes first, and they are told before any seal after it.
+    const rest = FACTS.filter((f) => !this.s.disclosed.includes(f))
+    if (all && rest.length) {
+      this.patch({ scen: { ...this.s.scen, cards: { list: rest.slice(1), then: "finish" } } })
+      return this.showCard(FACTS.indexOf(rest[0]), this.SL.rest)
+    }
+    if (this.s.metrics.checkMs === null && this.s.metrics.checkFrom !== null) this.metric({ checkMs: this.since(this.s.metrics.checkFrom) })
+    const id = this.newScene()
     if (!all) {
       if (scenario) {
         // what she tried and didn't get right is the officer's to explain; a fact never asked was explained, and stays so
         const facts = { ...this.s.facts }
         for (const f of FACTS) if (facts[f].tries > 0 && facts[f].status !== "passed") facts[f] = { ...facts[f], status: "help" }
+        // and every fact she missed, even one shown later: not enough was right to seal, so the officer goes over each
+        for (const f of Object.keys(this.s.scen.cover.misses) as CoverFact[]) facts[CARD_OF[f]] = { ...facts[CARD_OF[f]], status: "help" }
         this.patch({ facts })
       }
       this.patch({ phase: "handback" })
@@ -1641,37 +1741,85 @@ class Tx {
 
   // ---------------- borrower: the scenario check ----------------
 
-  /** After a situation: two right in a row, or three in all, ends the check; otherwise the next one. */
+  /** The facts required for her before the check can end early (coverage.ts). */
+  private get required(): CoverFact[] {
+    return requiredFacts(this.s.t, this.s.profile)
+  }
+
+  /**
+    After a situation: two right in a row end the check once every required fact is shown; three at
+    most; three misses on one fact go back to the officer. Otherwise the next situation.
+  */
   private scenarioNext() {
-    const r = this.s.scen.results
-    const streak = r.length - 1 - r.map((x) => x.ok).lastIndexOf(false)
-    if (r.length >= MAX_SCENARIOS || streak >= STREAK) return this.finish()
+    const c = this.s.scen.cover
+    if (c.asked > 0 && nextMove(c, this.required) === "finish") return this.finish()
     this.newScenario()
   }
 
   /**
-    A new situation, drawn with the session's dice: a trouble she hasn't had yet, a light other
-    than the last one's. After a miss it asks the same number again; otherwise a number she
-    hasn't got right yet, weighted by her life.
+    A new situation, planned by the coverage engine: the light and number that show the most required
+    facts she hasn't shown (a missed one first), a light other than the last one's, a trouble she
+    hasn't had, the session's dice breaking ties. The cards for the facts it tests come first, if
+    she hasn't heard them yet.
   */
-  private newScenario() {
+  private newScenario(first = false) {
     const s = this.s
     // switched to a language without situations while one was coming: the five questions instead
     if (!hasScenarios(s.lang)) return this.toRecall()
     const prev = this.current
-    const lastResult = s.scen.results[s.scen.results.length - 1]
-    const passed = s.scen.results.filter((r) => r.numberOk).map((r) => r.fact as ScenarioFact)
-    const fact = prev && lastResult && !lastResult.ok ? prev.fact : pickFact(s.profile, this.env.rnd, passed)
+    const required = this.required
+    const plan = planNext(s.scen.cover, required, s.t, s.profile, this.env.rnd, prev?.light)
     const qSeq = s.qSeq + 1
-    const sc = makeScenario(s.t, s.profile, this.env.rnd, { id: `sc-${qSeq}`, fact, shocks: s.scen.list.map((x) => x.shock), light: prev?.light })
-    this.patch({ qSeq, q: null, scen: { ...s.scen, list: [...s.scen.list, sc] } })
+    const sc = makeScenario(s.t, s.profile, this.env.rnd, { id: `sc-${qSeq}`, fact: plan.fact, want: plan.light, late: plan.late, required, shocks: s.scen.list.map((x) => x.shock), light: prev?.light })
+    const cards = FACTS.filter((f) => !s.disclosed.includes(f) && [...sc.tests.choice, ...sc.tests.number].some((c) => CARD_OF[c] === f))
+    this.patch({ qSeq, q: null, scen: { ...s.scen, list: [...s.scen.list, sc], cards: cards.length ? { list: cards.slice(1), then: first ? "intro" : "scenario" } : null } })
+    if (cards.length) return this.showCard(FACTS.indexOf(cards[0]))
+    if (first) return this.scenarioIntro()
     this.tellScenario(false)
+  }
+
+  /**
+    The loan's terms changed after this situation was made from them: nothing graded on the old terms
+    counts, and every fact is told again from the new ones. Never a situation on stale terms.
+  */
+  private restartOnNewTerms() {
+    const facts = { ...this.s.facts }
+    for (const f of FACTS) facts[f] = { ...facts[f], status: "pending" }
+    const id = this.newScene()
+    this.patch({ facts, disclosed: [], scen: { list: [], results: [], cover: emptyCoverage(), cards: null }, q: null, phase: "teachIntro", mode: "scenario" })
+    this.speak(this.SL.changed, id, { to: "check" })
+  }
+
+  /** The card her current situation's choice is about: the instalment (pay now), or the late-fee card (wait, tell the officer). */
+  private get choiceCard(): FactId {
+    const sc = this.current
+    return sc ? CARD_OF[sc.tests.choice[0]] : "lateFee"
+  }
+
+  /** One situation's result, for the lender: what it tested and showed (in the facts' own order), never the story or her work. */
+  private resultOf(sc: Scenario, choiceOk: boolean, numberOk: boolean | null, ms: number): ScenarioPayload {
+    const inOrder = (fs: CoverFact[]) => COVER_FACTS.filter((f) => fs.includes(f))
+    return {
+      light: sc.light,
+      fact: sc.fact,
+      choiceOk,
+      numberOk,
+      ok: choiceOk && numberOk === true,
+      ms,
+      tests: inOrder([...sc.tests.choice, ...sc.tests.number]),
+      shown: inOrder(shownBy(sc.tests, choiceOk, numberOk)),
+      rule: sc.expect.rule,
+      v: sc.template.version,
+      review: REVIEW_STATUS[this.s.lang as ScenarioLang] ?? "drafted",
+    }
   }
 
   /** The situation and its three options (simpler: with the sums done for her); then she chooses. */
   private tellScenario(simpler: boolean, preface?: string) {
     const sc = this.current
     if (!sc) return
+    if (isStale(sc, this.s.t)) return this.restartOnNewTerms()
+    if (simpler) this.metric({ repeats: this.s.metrics.repeats + 1 })
     const id = this.newScene()
     this.patch({ phase: "choose", silences: 0, hearFails: 0, lastOk: null, heardValue: null, heardText: "", askedAt: this.env.perf })
     const lang = this.s.lang as ScenarioLang
@@ -1689,16 +1837,20 @@ class Tx {
     const s = this.s
     const sc = this.current
     if (s.phase !== "choose" || !sc || !(i >= 0 && i <= 2)) return
+    if (isStale(sc, s.t)) return this.restartOnNewTerms()
     const ok = i === sc.answer
-    const prev = s.facts.lateFee
+    const card = this.choiceCard
+    const prev = s.facts[card]
     const attempt: Attempt = { q: `${sc.id}:choice`, heard: heard ?? this.SL.ui.tile[sc.options[i]], value: null, ok, grade: ok ? "exact" : "incorrect", via, at: this.env.now - s.started, ms: Math.round(this.env.perf - s.askedAt) }
-    const rec: FactRecord = { ...prev, tries: prev.tries + 1, attempts: [...prev.attempts, attempt], status: ok ? "passed" : "pending" }
-    const clips = clip ? { ...s.clips, [clipKey("lateFee", rec.attempts.length - 1)]: clip } : s.clips
-    this.patch({ facts: { ...s.facts, lateFee: rec }, clips })
+    // a right choice alone passes nothing (one in three is a guess): its card passes with a right number after it
+    const rec: FactRecord = { ...prev, tries: prev.tries + 1, attempts: [...prev.attempts, attempt], status: ok ? prev.status : "pending" }
+    const clips = clip ? { ...s.clips, [clipKey(card, rec.attempts.length - 1)]: clip } : s.clips
+    this.patch({ facts: { ...s.facts, [card]: rec }, clips })
     if (ok) return this.askQ(scenarioQuestion(sc, s.t, this.env.rnd, `${sc.id}:${sc.fact}`), this.SL.right)
     const L = this.SL
     const id = this.newScene()
-    this.patch({ scen: { ...this.s.scen, results: [...this.s.scen.results, { light: sc.light, fact: sc.fact, choiceOk: false, numberOk: null, ok: false, ms: attempt.ms }] }, phase: "reexplain", lastOk: false })
+    const sc2 = this.s.scen
+    this.patch({ scen: { ...sc2, results: [...sc2.results, this.resultOf(sc, false, null, attempt.ms)], cover: addResult(sc2.cover, sc.tests, false, null) }, phase: "reexplain", lastOk: false })
     this.speak([this.pack.say.wrong, L.rightWas(L.ordinal[sc.answer], L.action[sc.options[sc.answer]]), whyLine(sc, s.t, s.lang as ScenarioLang)].join(" "), id, { to: "scenario" })
   }
 
@@ -1707,12 +1859,16 @@ class Tx {
     const s = this.s
     const sc = this.current
     if (!sc) return
+    if (isStale(sc, s.t)) return this.restartOnNewTerms()
     const ok = understood(grade)
-    const choiceMs = s.facts.lateFee.attempts.find((a) => a.q === `${sc.id}:choice`)?.ms ?? 0
+    const choiceMs = FACTS.flatMap((f) => s.facts[f].attempts).find((a) => a.q === `${sc.id}:choice`)?.ms ?? 0
     const clips = clip ? { ...s.clips, [clipKey(q.fact, rec.attempts.length - 1)]: clip } : s.clips
-    const result: ScenarioPayload = { light: sc.light, fact: sc.fact, choiceOk: true, numberOk: ok, ok, ms: choiceMs + attempt.ms }
+    const result = this.resultOf(sc, true, ok, choiceMs + attempt.ms)
     const id = this.newScene()
-    this.patch({ facts: { ...s.facts, [q.fact]: rec }, clips, scen: { ...s.scen, results: [...s.scen.results, result] }, lastOk: ok, phase: ok ? "correct" : "reexplain" })
+    // the choice and its number together: both right, and the choice's card passes too
+    const card = this.choiceCard
+    const facts = ok && card !== q.fact ? { ...s.facts, [q.fact]: rec, [card]: { ...s.facts[card], status: "passed" as const } } : { ...s.facts, [q.fact]: rec }
+    this.patch({ facts, clips, scen: { ...s.scen, results: [...s.scen.results, result], cover: addResult(s.scen.cover, sc.tests, true, ok) }, lastOk: ok, phase: ok ? "correct" : "reexplain" })
     const p = this.pack
     if (ok) {
       const line = grade === "approx" && typeof value === "number" ? SAKHI[s.lang].approx(value, q.expected as number) : p.say.correct[Math.floor(this.env.rnd() * p.say.correct.length)]
@@ -1740,9 +1896,10 @@ class Tx {
 
   /** Her choice couldn't be made out: the microphone's trouble, never hers. Twice, and the tiles wait for her tap. */
   private chooseNotHeard() {
-    const prev = this.s.facts.lateFee
+    const card = this.choiceCard
+    const prev = this.s.facts[card]
     const fails = this.s.hearFails + 1
-    this.patch({ hearFails: fails, facts: { ...this.s.facts, lateFee: { ...prev, unclear: (prev.unclear ?? 0) + 1 } } })
+    this.patch({ hearFails: fails, metrics: { ...this.s.metrics, micFails: this.s.metrics.micFails + 1 }, facts: { ...this.s.facts, [card]: { ...prev, unclear: (prev.unclear ?? 0) + 1 } } })
     const id = this.newScene()
     this.speak(this.SL.sayChoice, id, fails >= 2 ? undefined : { to: "listen" })
   }
@@ -1750,15 +1907,16 @@ class Tx {
   /** "I didn't understand" the situation: told again with the sums done for her, once; the second time, the officer explains. Never a wrong answer. */
   private chooseUnsure() {
     const s = this.s
-    const prev = s.facts.lateFee
+    const card = this.choiceCard
+    const prev = s.facts[card]
     const unsure = (prev.unsure ?? 0) + 1
     const checks = { ...s.checks, notSure: s.checks.notSure + 1 }
     if (unsure >= 2) {
       const id = this.newScene()
-      this.patch({ checks, facts: { ...s.facts, lateFee: { ...prev, unsure, status: "help" } }, phase: "reexplain", lastOk: false })
+      this.patch({ checks, facts: { ...s.facts, [card]: { ...prev, unsure, status: "help" } }, phase: "reexplain", lastOk: false })
       return this.speak(SAKHI[s.lang].officerNoted, id, { to: "nextQuestion" })
     }
-    this.patch({ checks, facts: { ...s.facts, lateFee: { ...prev, unsure } } })
+    this.patch({ checks, facts: { ...s.facts, [card]: { ...prev, unsure } } })
     this.tellScenario(true, this.L.notSure)
   }
 
@@ -1781,7 +1939,8 @@ class Tx {
     const f = this.s.facts
     const tried = FACTS.filter((x) => f[x].tries > 0)
     if (!tried.length || FACTS.some((x) => f[x].status === "help") || !tried.every((x) => f[x].status === "passed")) return false
-    return this.s.retry || this.s.scen.results.filter((r) => r.ok).length >= STREAK
+    // every fact she missed she later showed (coverage.ts), and two situations right at least
+    return this.s.retry || (sealable(this.s.scen.cover) && this.s.scen.results.filter((r) => r.ok).length >= STREAK)
   }
 
   // ---------------- the microphone ----------------

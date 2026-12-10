@@ -376,3 +376,80 @@ describe("showing what she did, after the situations", () => {
     expect(situationOf(at("sc-9:choice", null), list)).toBeNull()
   })
 })
+
+// ---------------- the library: troubles, declarations, provenance, stale terms ----------------
+
+import { isStale, sourceKey, TEMPLATE_VERSION } from "./scenarios"
+import { REVIEW_STATUS } from "./scenario-lines"
+import { requiredFacts, testedBy } from "./coverage"
+
+describe("a library of troubles from six kinds of work", () => {
+  it("has the troubles her work meets: sick cattle, a market crash, late orders, fewer workdays, a failed monsoon, a wedding, a low month, another instalment", () => {
+    expect(SHOCKS.dairy).toEqual(expect.arrayContaining(["animalSick", "otherKisht"]))
+    expect(SHOCKS.vendor).toContain("marketDown")
+    expect(SHOCKS.tailoring).toEqual(expect.arrayContaining(["ordersLate", "wedding"]))
+    expect(SHOCKS.dailyWage).toContain("fewerDays")
+    expect(SHOCKS.farming).toEqual(expect.arrayContaining(["monsoon", "lowSeason"]))
+    for (const a of ["dairy", "vendor", "tailoring", "dailyWage", "farming", "kirana"] as Archetype[]) expect(SHOCKS[a].length, a).toBeGreaterThanOrEqual(4)
+  })
+
+  it("every trouble has a line in all five languages, and a wedding or another instalment is never put before the kisht as an essential", () => {
+    const all = [...new Set(Object.values(SHOCKS).flat())]
+    for (const l of SCENARIO_LANGS) for (const s of all) expect(SCENARIO_LINES[l].shock[s]("₹1,000").length, `${l} ${s}`).toBeGreaterThan(5)
+    for (let i = 0; i < 40; i++)
+      for (const a of ["tailoring", "kirana", "dairy", "salaried"] as Archetype[]) {
+        const sc = makeScenario(withGrace, profileOf(a), seeded(i + 7), { id: "s", fact: "lateFee" })
+        if (sc.shock === "wedding" || sc.shock === "otherKisht") expect(sc.snap.mustSpend, `${a} ${sc.shock}`).toBe(0)
+      }
+  })
+})
+
+describe("every situation says what it is", () => {
+  it("the facts it tests, those required for her, the right choice, the right number and the rule behind it", () => {
+    const sc = makeScenario(withGrace, profileOf("dairy"), seeded(5), { id: "s1", fact: "lateFee", want: "red", late: "after", required: requiredFacts(withGrace, profileOf("dairy")) })
+    expect(sc.light).toBe("red")
+    expect(sc.tests).toEqual(testedBy("red", "lateFee", sc.late, withGrace))
+    expect(sc.tests).toEqual({ choice: ["contact"], number: ["lateFee"] })
+    expect(sc.highRisk).toEqual(["contact", "lateFee"])
+    expect(sc.expect).toEqual({ choice: "call", number: 250, rule: "afterGrace" })
+    expect(sc.late! > withGrace.grace).toBe(true)
+    expect(sc.answers).toEqual({ choice: ["ordinal", "words", "tap"], number: ["spoken", "typed", "tap"], tolerance: "exact" })
+  })
+
+  it("inside the grace days: ₹0, by the grace rule; the instalment and total: the loan's own, a close answer accepted", () => {
+    const g = makeScenario(withGrace, profileOf("dairy"), seeded(9), { id: "s1", fact: "lateFee", want: "amber", late: "inside" })
+    expect(g.expect).toEqual({ choice: "wait", number: 0, rule: "inGrace" })
+    expect(g.late! <= withGrace.grace).toBe(true)
+    const m = makeScenario(withGrace, profileOf("dairy"), seeded(9), { id: "s2", fact: "monthly", want: "green" })
+    expect(m.expect).toEqual({ choice: "pay", number: 2860, rule: "instalment" })
+    expect(m.answers.tolerance).toBe("close")
+  })
+
+  it("what it asks is what it grades: the question's expected number is the declared one", () => {
+    for (const { t, sc } of many()) expect(scenarioQuestion(sc, t, seeded(1), "q").expected).toBe(sc.expect.number)
+  })
+
+  it("names the loan values it was built from, and the template and version", () => {
+    const sc = makeScenario(withGrace, profileOf("vendor"), seeded(2), { id: "s1", fact: "total" })
+    expect(sc.source.fields).toEqual({ emi: 2860, grace: 7, lateFee: 250, total: withGrace.total })
+    expect(sc.source.key).toBe(sourceKey(withGrace, "total"))
+    expect(sc.template).toEqual({ id: `vendor.${sc.shock}`, version: TEMPLATE_VERSION })
+  })
+
+  it("tracks the review of its lines in each language: Hindi and English written by the team, the other three machine-drafted", () => {
+    expect(REVIEW_STATUS).toEqual({ hi: "team", en: "team", mr: "drafted", ta: "drafted", kn: "drafted" })
+    expect(NATIVE_REVIEW_SCENARIOS).toEqual((Object.keys(REVIEW_STATUS) as Array<keyof typeof REVIEW_STATUS>).filter((l) => REVIEW_STATUS[l] === "drafted"))
+  })
+})
+
+describe("stale terms", () => {
+  it("a situation built on one loan is stale once a value it used changes, and only then", () => {
+    const sc = makeScenario(withGrace, profileOf("dairy"), seeded(4), { id: "s1", fact: "lateFee" })
+    expect(isStale(sc, withGrace)).toBe(false)
+    expect(isStale(sc, terms({ ...DEMO_LOAN, graceDays: 7, lateFee: 300 }))).toBe(true)
+    expect(isStale(sc, terms({ ...DEMO_LOAN, graceDays: 3 }))).toBe(true)
+    expect(isStale(sc, terms({ ...DEMO_LOAN, graceDays: 7, emi: 2900 }))).toBe(true)
+    // the processing fee isn't in a late-fee situation
+    expect(isStale(sc, terms({ ...DEMO_LOAN, graceDays: 7, processingFee: 900 }))).toBe(false)
+  })
+})

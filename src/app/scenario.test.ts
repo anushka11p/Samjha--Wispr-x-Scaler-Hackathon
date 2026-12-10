@@ -11,9 +11,9 @@ import { PACKS } from "@/lib/i18n"
 import { CHECK_LINES } from "@/lib/checks-lines"
 import { SCENARIO_LINES, numberAsk, numberWhy, otherLine, sarathiLine, simplerStory, storyOf, whyLine } from "@/lib/scenario-lines"
 import { daysToDueDay } from "@/lib/sarathi"
-import { SHOCKS, type Scenario, type ScenarioLang } from "@/lib/scenarios"
-import { normalizeSession, stats } from "../../server/index.mjs"
-import { listenPlan, payloadOf, type Effect, type Env, type Event, type FlowState } from "./machine"
+import { SHOCKS, TEMPLATE_VERSION, type Scenario, type ScenarioLang } from "@/lib/scenarios"
+import { COVER_FACTS as SERVER_COVER, normalizeSession, stats } from "../../server/index.mjs"
+import { factsForOfficer, listenPlan, payloadOf, type Effect, type Env, type Event, type FlowState } from "./machine"
 import { drive, fresh, heard, makeEnv, saidIn, seeded } from "./harness"
 
 const SL = SCENARIO_LINES
@@ -58,19 +58,25 @@ const sayNumber = (lang: ScenarioLang, n: number) => heard(n === 0 ? NOTHING[lan
 const ordinal = (lang: ScenarioLang, i: number) => heard(SL[lang].ordinal[i])
 const wrongOf = (sc: Scenario) => (sc.answer + 1) % 3
 
+/** Cards come just before the situation that needs them, and the ones no situation needed at the end: she goes on through each. */
+function onward(s: FlowState, env: Env, log: Effect[] = []) {
+  while (s.phase === "explain") s = drive(s, { type: "nextCard" }, env, log)
+  return s
+}
+
 /** The right choice and the right number, by voice. */
 function rightByVoice(s: FlowState, env: Env, lang: ScenarioLang = "hi", log: Effect[] = []) {
   s = drive(s, ordinal(lang, cur(s).answer), env, log)
-  return drive(s, sayNumber(lang, s.q!.expected as number), env, log)
+  return onward(drive(s, sayNumber(lang, s.q!.expected as number), env, log), env, log)
 }
 
 /** By taps: the choice right or wrong, then (if right) the number right or wrong. */
 function byTaps(s: FlowState, env: Env, choiceOk: boolean, numberOk: boolean, log: Effect[] = []) {
   const sc = cur(s)
   s = drive(s, { type: "choose", option: choiceOk ? sc.answer : wrongOf(sc) }, env, log)
-  if (!choiceOk) return s
+  if (!choiceOk) return onward(s, env, log)
   const q = s.q!
-  return drive(s, { type: "picture", choice: numberOk ? q.expected : q.choices.find((c) => c !== q.expected)! }, env, log)
+  return onward(drive(s, { type: "picture", choice: numberOk ? q.expected : q.choices.find((c) => c !== q.expected)! }, env, log), env, log)
 }
 
 describe("the check is situations from her own life", () => {
@@ -123,6 +129,7 @@ describe("two right in a row seal it; three at most", () => {
     expect(last(log)).toBe(`${SL.hi.right} ${numberAsk(s.q!, s.t, "hi")}`)
     s = drive(s, sayNumber("hi", s.q!.expected as number), env, log)
     expect(s.scen.results).toEqual([expect.objectContaining({ choiceOk: true, numberOk: true, ok: true })])
+    s = onward(s, env, log)
     expect(s.phase).toBe("choose")
     s = rightByVoice(s, env)
     expect(s.phase).toBe("sealed")
@@ -130,15 +137,16 @@ describe("two right in a row seal it; three at most", () => {
 
     const r = s.record!
     expect(r.sc).toEqual(s.scen.list.map((x) => ({ l: x.light, f: x.fact, c: 1, n: 1, ok: 1 })))
-    // never asked: explained, not failed
-    const asked = new Set<string>(["lateFee", ...s.scen.list.map((x) => x.fact)])
+    // never asked: explained, not failed (a choice is kept on the card it is about, a number on its own)
+    const asked = new Set<string>([...s.scen.list.map((x) => CARD_OF[x.tests.choice[0]]), ...s.scen.list.map((x) => x.fact)])
     for (const f of r.facts) expect(f.n > 0).toBe(asked.has(f.f))
     expect(r.facts.find((f) => f.f === "inHand")).toMatchObject({ ok: 0, n: 0 })
 
     const p = payloadOf(s, "sealed", "kfs0", env.now, "browser")
     expect(p.mode).toBe("scenario")
     expect(p.scenarios).toHaveLength(2)
-    expect(Object.keys(p.scenarios![0]).sort()).toEqual(["choiceOk", "fact", "light", "ms", "numberOk", "ok"])
+    // the loan facts it tested and showed, the rule, the template version and review state: no story, nothing of her work
+    expect(Object.keys(p.scenarios![0]).sort()).toEqual(["choiceOk", "fact", "light", "ms", "numberOk", "ok", "review", "rule", "shown", "tests", "v"])
     const text = JSON.stringify(p) + JSON.stringify(r)
     for (const w of ["dairy", "animalSick", "milkDrop", "illness", "shock", "archetype", "rhythm", "lowMonths", "chit"]) expect(text).not.toContain(w)
   })
@@ -169,14 +177,34 @@ describe("two right in a row seal it; three at most", () => {
     expect(log.some((e) => e.kind === "post" && e.outcome === "handback")).toBe(true)
   })
 
+  it("one right in three goes back to the officer even if it showed what she missed: she explains each fact missed, and those are asked again", () => {
+    for (let seed = 1; seed < 400; seed++) {
+      let { s, env } = toCheck({ tap: true, seed })
+      s = byTaps(s, env, false, false)
+      s = byTaps(s, env, false, false)
+      if (s.phase !== "choose") continue
+      s = byTaps(s, env, true, true)
+      const missed = Object.keys(s.scen.cover.misses) as CoverFact[]
+      if (s.phase !== "handback" || !missed.every((f) => s.scen.cover.shown.includes(f))) continue
+      for (const f of missed) expect(factsForOfficer(s)).toContain(CARD_OF[f])
+      s = drive(s, { type: "officerRetry" }, env)
+      expect(s.order.length).toBeGreaterThan(0)
+      s = drive(s, { type: "borrowerStart" }, env)
+      expect(s.phase).toBe("pictures")
+      return
+    }
+    throw new Error("no seed gives one right in three that showed what she missed")
+  })
+
   it("a random tapper seals fewer than 5 sessions in 100", () => {
     const N = 1200
     let sealed = 0
     for (let i = 0; i < N; i++) {
       const tap = seeded(9000 + i)
       let { s, env } = toCheck({ tap: true, seed: 1 + i })
-      for (let n = 0; n < 12 && (s.phase === "choose" || s.phase === "pictures"); n++) {
-        if (s.phase === "choose") s = drive(s, { type: "choose", option: Math.floor(tap() * 3) }, env)
+      for (let n = 0; n < 24 && (s.phase === "choose" || s.phase === "pictures" || s.phase === "explain"); n++) {
+        if (s.phase === "explain") s = drive(s, { type: "nextCard" }, env)
+        else if (s.phase === "choose") s = drive(s, { type: "choose", option: Math.floor(tap() * 3) }, env)
         else s = drive(s, { type: "picture", choice: s.q!.choices[Math.floor(tap() * s.q!.choices.length)] }, env)
       }
       expect(["sealed", "handback"]).toContain(s.phase)
@@ -198,29 +226,35 @@ describe("two right in a row seal it; three at most", () => {
     expect(s.order).not.toContain("inHand")
     s = drive(s, { type: "borrowerStart" }, env)
     for (let n = 0; n < 6 && s.phase === "pictures"; n++) s = drive(s, { type: "picture", choice: s.q!.expected }, env)
+    s = onward(s, env)
     expect(s.phase).toBe("sealed")
     for (const f of s.record!.facts.filter((x) => missed.includes(x.f))) expect(f).toMatchObject({ ok: 1, h: 1 })
   })
 })
 
 describe("what she hears after each answer", () => {
-  it("a wrong choice: the right one and why; no number; the next situation is new and asks the same number", () => {
+  it("a wrong choice: the right one and why; no number; a new trouble next, and what she missed comes back before the end", () => {
     let { s, env } = toCheck()
     const sc1 = cur(s)
+    const missed = sc1.tests.choice[0]
     const log: Effect[] = []
     s = drive(s, ordinal("hi", wrongOf(sc1)), env, log)
     expect(said(log)[0]).toContain(SL.hi.rightWas(SL.hi.ordinal[sc1.answer], SL.hi.action[sc1.options[sc1.answer]]))
     expect(said(log)[0]).toContain(whyLine(sc1, s.t, "hi"))
     expect(s.scen.results[0]).toMatchObject({ choiceOk: false, numberOk: null, ok: false })
-    expect(s.facts.lateFee.attempts.map((a) => a.ok)).toEqual([false])
+    expect(s.facts[CARD_OF[missed]].attempts.map((a) => a.ok)).toEqual([false])
+    expect(s.scen.cover.misses).toEqual({ [missed]: 1 })
+    s = onward(s, env)
     expect(s.phase).toBe("choose")
     const sc2 = cur(s)
-    expect(sc2.fact).toBe(sc1.fact)
     expect(sc2.shock).not.toBe(sc1.shock)
     expect(sc2.light).not.toBe(sc1.light)
+    for (let n = 0; n < 3 && s.phase === "choose"; n++) s = rightByVoice(s, env)
+    expect(s.scen.list.slice(1).some((x) => testsOf(x).includes(missed))).toBe(true)
+    expect(s.phase).toBe("sealed")
   })
 
-  it("a wrong-looking number is read back first; a wrong one gets the right amount, and the same number comes back", () => {
+  it("a wrong-looking number is read back first; a wrong one gets the right amount, and the fact she missed comes back next", () => {
     let { s, env } = toCheck()
     s = drive(s, ordinal("hi", cur(s).answer), env)
     const q = s.q!
@@ -233,8 +267,9 @@ describe("what she hears after each answer", () => {
     s = drive(s, heard("हाँ"), env, log)
     expect(said(log)).toContain(`${PACKS.hi.say.wrong} ${numberWhy(sc1, q, s.t, "hi")}`)
     expect(s.scen.results[0]).toMatchObject({ choiceOk: true, numberOk: false, ok: false })
-    expect(cur(s).fact).toBe(sc1.fact)
+    s = onward(s, env)
     expect(cur(s).id).not.toBe(sc1.id)
+    expect(testsOf(cur(s))).toContain(sc1.tests.number[0])
   })
 
   it("inside the grace days, 'nothing extra' is the right answer, said as words", () => {
@@ -354,6 +389,33 @@ describe("the lender's server", () => {
     expect(normalizeSession(bad).outcome).toBe("handback")
     // the five questions: every fact must pass, as before
     expect(normalizeSession({ ...p, mode: "recall" }).outcome).toBe("handback")
+  })
+
+  it("each situation it gets says which facts it tested and her answers showed, the rule behind its number, the template version and the language's review status", () => {
+    const p = sealedPayload()
+    for (const x of p.scenarios!) {
+      expect(Object.keys(x).sort()).toEqual(["choiceOk", "fact", "light", "ms", "numberOk", "ok", "review", "rule", "shown", "tests", "v"])
+      expect(x).toMatchObject({ v: TEMPLATE_VERSION, review: "team" })
+      expect(x.shown).toEqual(x.ok ? x.tests : [])
+    }
+    expect(normalizeSession(p).scenarios).toEqual(p.scenarios)
+    // Marathi is machine-drafted: the session says so
+    let { s, env } = toCheck({ lang: "mr" })
+    s = rightByVoice(s, env, "mr")
+    expect(payloadOf(s, "incomplete", "kfs0", env.now, "browser").scenarios![0].review).toBe("drafted")
+  })
+
+  it("keeps only known facts, rules and review states in them; anything else is dropped or read as not reviewed", () => {
+    expect(SERVER_COVER).toEqual(COVER_FACTS)
+    const p = sealedPayload()
+    const junk = p.scenarios!.map((x) => ({ ...x, tests: ["lateFee", "dairy", "contact"], shown: ["income", "contact"], rule: "<b>", v: "9", review: "native" }))
+    for (const x of normalizeSession({ ...p, scenarios: junk }).scenarios) {
+      expect(x.tests).toEqual(["lateFee", "contact"])
+      expect(x.shown).toEqual(["contact"])
+      expect(x.rule).toBeNull()
+      expect(x.v).toBe(0)
+      expect(x.review).toBe("drafted")
+    }
   })
 
   it("cleans what it is sent: known fields only, at most three situations", () => {
@@ -507,4 +569,206 @@ describe("Sarathi after the seal: 'paisa de doon?'", () => {
       s = drive(s, heard("2000"), env, log)
       expect(last(log)).toBe(`₹2,000${SL[lang].stop} ${SL[lang].sarathi.ask.must}`)
     })
+})
+
+// ---------------- the coverage engine in a whole session ----------------
+
+import { CARD_OF, COVER_FACTS, requiredFacts, type CoverFact } from "@/lib/coverage"
+import { liveStatusOf } from "./machine"
+
+const testsOf = (sc: Scenario): CoverFact[] => [...new Set([...sc.tests.choice, ...sc.tests.number])]
+const cardsOf = (sc: Scenario) => FACTS.filter((f) => testsOf(sc).some((c) => CARD_OF[c] === f))
+
+describe("each fact explained just before the situation that tests it", () => {
+  it("the first situation's cards, then what the situations are, then the situation: nothing else told yet", () => {
+    const log: Effect[] = []
+    const { s } = toCheck({}, log)
+    const sc = cur(s)
+    expect(s.phase).toBe("choose")
+    expect([...s.disclosed].sort()).toEqual([...cardsOf(sc)].sort())
+    const lines = said(log)
+    const intro = lines.indexOf(SL.hi.intro)
+    expect(intro).toBeGreaterThan(0)
+    expect(lines.slice(intro + 1).some((l) => l.includes(storyOf(sc, s.t, "hi").slice(0, 20)))).toBe(true)
+  })
+
+  it("a later situation's new cards come right before it", () => {
+    for (let seed = 1; seed < 60; seed++) {
+      let { s, env } = toCheck({ seed })
+      const before = [...s.disclosed]
+      s = drive(s, ordinal("hi", cur(s).answer), env)
+      s = drive(s, sayNumber("hi", s.q!.expected as number), env)
+      if (s.phase !== "explain" || s.scen.cards?.then !== "scenario") continue
+      const fresh = FACTS.filter((f) => !before.includes(f) && cardsOf(cur(s)).includes(f))
+      expect(fresh).toContain(FACTS[s.explainIndex])
+      s = onward(s, env)
+      expect(s.phase).toBe("choose")
+      return
+    }
+    throw new Error("no seed shows new cards before a second situation")
+  })
+
+  it("every fact on her paper is told before the seal: the cards no situation needed come at the end", () => {
+    const log: Effect[] = []
+    let { s, env } = toCheck({}, log)
+    s = drive(s, ordinal("hi", cur(s).answer), env, log)
+    s = drive(s, sayNumber("hi", s.q!.expected as number), env, log)
+    s = onward(s, env, log)
+    s = drive(s, ordinal("hi", cur(s).answer), env, log)
+    s = drive(s, sayNumber("hi", s.q!.expected as number), env, log)
+    expect(s.phase).toBe("explain")
+    expect(last(log).startsWith(SL.hi.rest)).toBe(true)
+    s = onward(s, env, log)
+    expect(s.phase).toBe("sealed")
+    expect([...s.disclosed].sort()).toEqual([...FACTS].sort())
+  })
+
+  it("back goes to the card she heard before, and on comes back to this one", () => {
+    let { s, env } = toCheck({ tap: true })
+    s = byTaps(s, env, true, true)
+    s = byTaps(s, env, true, true)
+    expect(s.phase).toBe("sealed")
+    // the same session again, stopped at the cards left at the end
+    ;({ s, env } = toCheck({ tap: true }))
+    s = drive(s, { type: "choose", option: cur(s).answer }, env)
+    s = drive(s, { type: "picture", choice: s.q!.expected }, env)
+    s = onward(s, env)
+    s = drive(s, { type: "choose", option: cur(s).answer }, env)
+    s = drive(s, { type: "picture", choice: s.q!.expected }, env)
+    expect(s.scen.cards?.then).toBe("finish")
+    s = drive(s, { type: "nextCard" }, env)
+    const here = FACTS[s.explainIndex]
+    const before = s.disclosed[s.disclosed.indexOf(here) - 1]
+    s = drive(s, { type: "prevCard" }, env)
+    expect(FACTS[s.explainIndex]).toBe(before)
+    s = drive(s, { type: "nextCard" }, env)
+    expect(FACTS[s.explainIndex]).toBe(here)
+    s = onward(s, env)
+    expect(s.phase).toBe("sealed")
+  })
+
+  it("asking for the officer goes straight to the officer; the cards left are told after, before any seal", () => {
+    let { s, env } = toCheck({ tap: true })
+    s = drive(s, { type: "needHelp" }, env)
+    expect(s.phase).toBe("handback")
+    expect(s.disclosed.length).toBeLessThan(FACTS.length)
+    s = drive(s, { type: "officerRetry" }, env)
+    s = drive(s, { type: "borrowerStart" }, env)
+    for (let n = 0; n < 6 && s.phase === "pictures"; n++) s = drive(s, { type: "picture", choice: s.q!.expected }, env)
+    expect(s.phase).toBe("explain")
+    s = onward(s, env)
+    expect(s.phase).toBe("sealed")
+    expect([...s.disclosed].sort()).toEqual([...FACTS].sort())
+  })
+})
+
+describe("a choice and its number pass together", () => {
+  it("a right choice with a wrong number: her choice's card is not marked understood", () => {
+    let { s, env } = findCheck((sc) => sc.light === "green" && sc.fact !== "monthly", { tap: true })
+    s = byTaps(s, env, true, false)
+    expect(s.facts.monthly.attempts[0]).toMatchObject({ ok: true })
+    expect(s.facts.monthly.status).not.toBe("passed")
+    expect(s.scen.cover.shown).toEqual([])
+  })
+
+  it("both right: both cards are", () => {
+    let { s, env } = findCheck((sc) => sc.light === "green" && sc.fact === "lateFee" && sc.late! > 5, { tap: true })
+    s = byTaps(s, env, true, true)
+    expect(s.facts.monthly.status).toBe("passed")
+    expect(s.facts.lateFee.status).toBe("passed")
+  })
+})
+
+describe("the officer's recap", () => {
+  it("at the seal, the console is told the facts required for everyone that no situation showed, to go over in person, never as failed", () => {
+    for (let seed = 1; seed < 300; seed++) {
+      let { s, env } = toCheck({ tap: true, seed })
+      s = byTaps(s, env, false, false)
+      s = byTaps(s, env, false, false)
+      for (let n = 0; n < 4 && s.phase === "choose"; n++) s = byTaps(s, env, true, true)
+      if (s.phase !== "handback") continue
+      // the officer explains what she missed; she gets those right, hears the cards left, and it seals
+      s = drive(s, { type: "officerRetry" }, env)
+      s = drive(s, { type: "borrowerStart" }, env)
+      for (let n = 0; n < 6 && s.phase === "pictures"; n++) s = drive(s, { type: "picture", choice: s.q!.expected }, env)
+      s = onward(s, env)
+      if (s.phase !== "sealed") continue
+      const recap = liveStatusOf(s).recap
+      if (!recap.length) continue
+      expect(liveStatusOf(s).status).toBe("passed")
+      for (const f of recap) {
+        expect(requiredFacts(s.t, null)).toContain(f)
+        expect(s.scen.cover.shown).not.toContain(f)
+      }
+      return
+    }
+    throw new Error("no seed seals with a fact left to recap")
+  })
+
+  it("never names a fact required only for her kind of work: the officer isn't told it", () => {
+    const salaried: Profile = { v: 1, archetype: "salaried", rhythm: "monthly", good: 20000, bad: 20000, other: { kinds: [], monthly: 0 }, lowMonths: [] }
+    for (let seed = 1; seed < 80; seed++) {
+      let { s, env } = toCheck({ tap: true, seed, profile: salaried })
+      for (let n = 0; n < 4 && s.phase === "choose"; n++) s = byTaps(s, env, true, true)
+      expect(liveStatusOf(s).recap).not.toContain("total")
+    }
+  })
+
+  it("nothing to recap while she is still going, or when the officer is needed", () => {
+    let { s, env } = toCheck({ tap: true })
+    expect(liveStatusOf(s).recap).toEqual([])
+    s = drive(s, { type: "needHelp" }, env)
+    expect(liveStatusOf(s)).toMatchObject({ status: "needsYou", recap: [] })
+  })
+})
+
+describe("stale terms", () => {
+  it("the loan's terms change mid-check: she is told, everything starts again from the new terms, and nothing graded on the old ones counts", () => {
+    const log: Effect[] = []
+    let { s, env } = toCheck({}, log)
+    s = drive(s, { type: "setLoan", loan: { ...GRACE, lateFee: 400 } }, env, log)
+    s = drive(s, { type: "choose", option: cur(s).answer }, env, log)
+    expect(said(log)).toContain(SL.hi.changed)
+    expect(s.scen.results).toEqual([])
+    expect(FACTS.every((f) => s.facts[f].status !== "passed")).toBe(true)
+    s = onward(s, env, log)
+    expect(s.phase).toBe("choose")
+    expect(cur(s).source.fields.lateFee).toBe(400)
+  })
+})
+
+describe("time and effort, measured apart", () => {
+  it("her life's questions and the check are timed apart, and explanations said again are counted", () => {
+    const env = makeEnv({ rnd: seeded(7), canListen: false })
+    let s = fresh(env)
+    const go = (ev: Event) => (s = drive(s, ev, env))
+    go({ type: "setLoan", loan: GRACE })
+    go({ type: "setLang", lang: "hi" })
+    go({ type: "begin", profile: null })
+    go({ type: "officerStepsAway" })
+    go({ type: "borrowerStart" })
+    go({ type: "consent", yes: true })
+    env.perf = 1_000
+    go({ type: "alone", yes: true })
+    expect(s.phase).toBe("profile")
+    env.perf = 61_000
+    go({ type: "profileSkip" })
+    expect(s.metrics.profileMs).toBe(60_000)
+    go({ type: "repeatCard" })
+    expect(s.metrics.repeats).toBe(1)
+    while (s.phase === "explain") go({ type: "nextCard" })
+    env.perf = 241_000
+    for (let n = 0; n < 12 && s.phase === "pictures"; n++) go({ type: "picture", choice: s.q!.expected })
+    expect(s.phase).toBe("sealed")
+    expect(s.metrics.checkMs).toBe(180_000)
+    expect(s.metrics.micFails).toBe(0)
+  })
+
+  it("an answer the mic couldn't make out is counted as the mic's, never as hers", () => {
+    let { s, env } = toCheck()
+    s = drive(s, heard("ब्लब्ला"), env)
+    s = drive(s, heard("ब्लब्ला"), env)
+    expect(s.metrics.micFails).toBe(2)
+    expect(FACTS.every((f) => s.facts[f].tries === 0)).toBe(true)
+  })
 })

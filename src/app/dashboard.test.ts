@@ -120,6 +120,8 @@ describe("the phone sends its count once per session", () => {
     const sc = s.scen.list[s.scen.list.length - 1]
     let now = go({ type: "choose", option: sc.answer })
     if (now.q) now = go({ type: "picture", choice: now.q.expected })
+    // the next situation's cards, or those left before the seal
+    while (now.phase === "explain") now = go({ type: "nextCard" })
     return now
   }
   const tallies = (log: Effect[]) => log.flatMap((e) => (e.kind === "tally" ? [e.item] : []))
@@ -138,7 +140,11 @@ describe("the phone sends its count once per session", () => {
   it("back to the officer and never sealed: counted when the officer starts the next borrower", () => {
     const log: Effect[] = []
     const t = toChoose(log)
-    for (let i = 0; i < 3 && t.get().phase === "choose"; i++) {
+    for (let i = 0; i < 12 && (t.get().phase === "choose" || t.get().phase === "explain"); i++) {
+      if (t.get().phase === "explain") {
+        t.go({ type: "nextCard" })
+        continue
+      }
       const sc = t.get().scen.list[t.get().scen.list.length - 1]
       t.go({ type: "choose", option: (sc.answer + 1) % 3 })
     }

@@ -44,9 +44,10 @@ const toConsent = (o: Parameters<typeof run>[0] = {}) =>
 /** Through the cards to the check, answering right by tapping, until it seals (or 12 taps). */
 function tapThrough(r: ReturnType<typeof run>) {
   if (r.s.phase === "profile") r.go({ type: "profileSkip" })
-  while (r.s.phase === "explain") r.go({ type: "nextCard" })
-  for (let n = 0; n < 12 && (r.s.phase === "choose" || r.s.phase === "pictures"); n++) {
-    if (r.s.phase === "choose") r.go({ type: "choose", option: r.s.scen.list[r.s.scen.list.length - 1].answer })
+  // the cards come just before the situation that needs them, and those left at the end
+  for (let n = 0; n < 30 && (r.s.phase === "explain" || r.s.phase === "choose" || r.s.phase === "pictures"); n++) {
+    if (r.s.phase === "explain") r.go({ type: "nextCard" })
+    else if (r.s.phase === "choose") r.go({ type: "choose", option: r.s.scen.list[r.s.scen.list.length - 1].answer })
     else r.go({ type: "picture", choice: r.s.q!.expected })
   }
   return r
@@ -125,23 +126,24 @@ describe("क्या आप अकेली हैं? before any amount is sa
 describe("the kiosk's status: where she is, never what she said", () => {
   it("waiting, in progress, needs you (which facts), passed", () => {
     const r = run()
-    expect(liveStatusOf(r.s)).toEqual({ status: "waiting", facts: [] })
+    expect(liveStatusOf(r.s)).toEqual({ status: "waiting", facts: [], recap: [] })
     r.go({ type: "begin", profile: sunita }).go({ type: "officerStepsAway" })
     expect(liveStatusOf(r.s).status).toBe("waiting")
     r.go({ type: "borrowerStart" })
-    expect(liveStatusOf(r.s)).toEqual({ status: "inProgress", facts: [] })
+    expect(liveStatusOf(r.s)).toEqual({ status: "inProgress", facts: [], recap: [] })
     r.go({ type: "consent", yes: false }).go({ type: "alone", yes: true })
     tapThrough(r)
-    expect(liveStatusOf(r.s)).toEqual({ status: "passed", facts: [] })
+    // every fact required for everyone was shown in her situations: nothing for the officer to recap
+    expect(liveStatusOf(r.s)).toEqual({ status: "passed", facts: [], recap: [] })
   })
 
   it("after misses, the officer sees which facts, and after explaining, she's in progress again", () => {
     const r = toConsent({ canListen: false }).go({ type: "consent", yes: false }).go({ type: "alone", yes: true })
     if (r.s.phase === "profile") r.go({ type: "profileSkip" })
-    while (r.s.phase === "explain") r.go({ type: "nextCard" })
-    // always the wrong tile, always the wrong amount
-    for (let n = 0; n < 20 && (r.s.phase === "choose" || r.s.phase === "pictures"); n++) {
-      if (r.s.phase === "choose") r.go({ type: "choose", option: (r.s.scen.list[r.s.scen.list.length - 1].answer + 1) % 3 })
+    // always the wrong tile, always the wrong amount (and on through any cards)
+    for (let n = 0; n < 30 && (r.s.phase === "explain" || r.s.phase === "choose" || r.s.phase === "pictures"); n++) {
+      if (r.s.phase === "explain") r.go({ type: "nextCard" })
+      else if (r.s.phase === "choose") r.go({ type: "choose", option: (r.s.scen.list[r.s.scen.list.length - 1].answer + 1) % 3 })
       else r.go({ type: "picture", choice: r.s.q!.choices.find((c) => c !== r.s.q!.expected)! })
     }
     expect(r.s.phase).toBe("handback")
@@ -149,7 +151,8 @@ describe("the kiosk's status: where she is, never what she said", () => {
     expect(st.status).toBe("needsYou")
     expect(st.facts.length).toBeGreaterThan(0)
     expect(st.facts.every((f) => FACTS.includes(f))).toBe(true)
-    expect(Object.keys(st).sort()).toEqual(["facts", "status"])
+    // where she is, which facts need the officer, and (at a seal) which were never asked: never an answer
+    expect(Object.keys(st).sort()).toEqual(["facts", "recap", "status"])
     r.go({ type: "officerRetry" })
     expect(liveStatusOf(r.s).status).toBe("inProgress")
   })
@@ -188,7 +191,7 @@ describe("a live session on the server", () => {
   it("the kiosk gets the loan to explain; the officer gets status only", () => {
     const l = createLive(body, "ABCDEF", 1000)!
     expect(liveForKiosk(l).loan.emi).toBe(GRACE.emi)
-    expect(Object.keys(liveForOfficer(l)).sort()).toEqual(["code", "explained", "facts", "reason", "status", "updated"])
+    expect(Object.keys(liveForOfficer(l)).sort()).toEqual(["code", "explained", "facts", "reason", "recap", "status", "updated"])
   })
 
   it("takes only a known status and known facts from the kiosk, and a stopped session stays stopped", () => {
@@ -204,6 +207,16 @@ describe("a live session on the server", () => {
     const o = normalizeOverride(l, { reason: "She had to leave for the bus, will come back tomorrow" }, 4000)!
     expect(o.stopped.status).toBe("stopped")
     expect(applyStatus(o.stopped, { status: "passed" }, 5000).status).toBe("stopped")
+  })
+
+  it("at her seal: the facts to recap in person, known ones only, and only with a seal", () => {
+    let l = createLive(body, "ABCDEF", 1000)!
+    expect(l.recap).toEqual([])
+    l = applyStatus(l, { status: "needsYou", facts: ["lateFee"], recap: ["grace"] }, 2000)
+    expect(l.recap).toEqual([])
+    l = applyStatus(l, { status: "passed", recap: ["contact", "income", "grace", "dairy"] }, 3000)
+    expect(l.recap).toEqual(["grace", "contact"]) // in the coverage order
+    expect(liveForOfficer(l).recap).toEqual(["grace", "contact"])
   })
 
   it("the officer's in-person explanation counts only while a fact needs them", () => {

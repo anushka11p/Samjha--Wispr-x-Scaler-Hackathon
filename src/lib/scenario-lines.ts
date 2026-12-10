@@ -14,7 +14,13 @@ import { rupees } from "./utils"
 import { SCENARIO_LANGS, type Action, type Scenario, type ScenarioLang, type Shock } from "./scenarios"
 
 export { SCENARIO_LANGS }
-export const NATIVE_REVIEW_SCENARIOS: ScenarioLang[] = ["mr", "ta", "kn"]
+/**
+  Who has read each language's lines. team: written by Samjha's team in that language, not yet
+  reviewed by an independent native speaker. drafted: machine-drafted, must be reviewed by a native
+  speaker before any borrower hears it. reviewed: read and corrected by a native speaker (none yet).
+*/
+export const REVIEW_STATUS: Record<ScenarioLang, "team" | "drafted" | "reviewed"> = { hi: "team", en: "team", mr: "drafted", ta: "drafted", kn: "drafted" }
+export const NATIVE_REVIEW_SCENARIOS: ScenarioLang[] = SCENARIO_LANGS.filter((l) => REVIEW_STATUS[l] === "drafted")
 
 export type ScenarioLines = {
   /** before the first scenario */
@@ -47,6 +53,10 @@ export type ScenarioLines = {
   /** added to the late-fee card when the check is scenarios: what the choice will test */
   graceCard: (grace: number) => string
   callCard: string
+  /** before the cards no situation needed, at the end: every fact on her paper is told */
+  rest: string
+  /** the loan's terms changed during the check: it starts again from the new ones */
+  changed: string
   /** explained: on her copy, a fact told to her but not asked in the situations. sealedSub: under "you understood your loan", what she did */
   ui: { title: string; cash: string; must: string; due: string; coming: string; nothing: string; inDays: (n: number) => string; tile: Record<Action, string>; explained: string; sealedSub: string }
   /** Sarathi, "paisa de doon?" after the seal: one number at a time, then her light and one short answer */
@@ -82,6 +92,12 @@ const hi: ScenarioLines = {
     latePay: () => "इस बार पैसा देर से मिलेगा।",
     festival: () => "त्योहार का समय है, काम ज़्यादा है।",
     harvest: () => "फसल कट गई है, बिकने वाली है।",
+    marketDown: () => "मंडी में भाव गिर गए, सब्ज़ी सस्ती बिकी।",
+    ordersLate: () => "सिलाई के ऑर्डर का पैसा देर से मिलेगा।",
+    fewerDays: () => "इस महीने कम दिन काम मिला।",
+    wedding: () => "घर में शादी थी, पैसा उसमें लग गया।",
+    lowSeason: () => "यह कम कमाई वाला महीना है।",
+    otherKisht: () => "इसी हफ़्ते समूह की किश्त भी भरी, हाथ में कम बचा।",
   },
   cash: (a) => `हाथ में ${a} हैं।`,
   due: (d) => (d === 1 ? "किश्त कल देनी है।" : `किश्त ${d} दिन बाद देनी है।`),
@@ -124,6 +140,8 @@ const hi: ScenarioLines = {
   sayChoice: "पहला, दूसरा या तीसरा कहिए, या तस्वीर दबाइए।",
   graceCard: (g) => `किश्त की तारीख़ के बाद ${g} दिन तक कोई जुर्माना नहीं।`,
   callCard: "किश्त में दिक्कत हो, तो तारीख़ से पहले अफ़सर को बताइए।",
+  rest: "आपके काग़ज़ की बाकी बातें भी सुन लीजिए।",
+  changed: "आपके लोन की शर्तें बदल गई हैं। नई शर्तों से फिर से शुरू करते हैं।",
   sarathi: {
     chip: "पैसा दूँ?",
     start: "ठीक है, देखते हैं।",
@@ -159,6 +177,12 @@ const en: ScenarioLines = {
     latePay: () => "This time the money will come late.",
     festival: () => "It's festival time, and there's more work.",
     harvest: () => "The crop is cut and about to be sold.",
+    marketDown: () => "Prices fell at the market, and the vegetables sold cheap.",
+    ordersLate: () => "The money for the stitching orders will come late.",
+    fewerDays: () => "There were fewer days of work this month.",
+    wedding: () => "There was a wedding at home, and money went into it.",
+    lowSeason: () => "This is a month when less money comes.",
+    otherKisht: () => "The group's instalment was paid this week too, so less is left in hand.",
   },
   cash: (a) => `You have ${a} in hand.`,
   due: (d) => (d === 1 ? "The instalment is due tomorrow." : `The instalment is due in ${d} days.`),
@@ -202,6 +226,8 @@ const en: ScenarioLines = {
   sayChoice: "Say first, second or third, or tap a picture.",
   graceCard: (g) => `For ${g} days after the due date, there is no late fee.`,
   callCard: "If the instalment is hard to pay, tell the officer before the due date.",
+  rest: "Here are the other things on your loan paper.",
+  changed: "Your loan's terms have changed. Let's start again with the new ones.",
   sarathi: {
     chip: "Should I pay?",
     start: "All right, let's see.",
@@ -239,6 +265,12 @@ const mr: ScenarioLines = {
     latePay: () => "या वेळी पैसे उशिरा मिळतील.",
     festival: () => "सणाचे दिवस आहेत, काम जास्त आहे.",
     harvest: () => "पीक कापलं आहे, विकायचं आहे.",
+    marketDown: () => "बाजारात भाव पडले, भाजी स्वस्तात विकली.",
+    ordersLate: () => "शिवणकामाच्या ऑर्डरचे पैसे उशिरा मिळतील.",
+    fewerDays: () => "या महिन्यात कमी दिवस काम मिळालं.",
+    wedding: () => "घरी लग्न होतं, पैसे त्यात गेले.",
+    lowSeason: () => "हा कमी कमाईचा महिना आहे.",
+    otherKisht: () => "याच आठवड्यात बचत गटाचा हप्ताही भरला, हातात कमी उरले.",
   },
   cash: (a) => `हातात ${a} आहेत.`,
   due: (d) => (d === 1 ? "हप्ता उद्या भरायचा आहे." : `हप्ता ${d} दिवसांनी भरायचा आहे.`),
@@ -281,6 +313,8 @@ const mr: ScenarioLines = {
   sayChoice: "पहिला, दुसरा की तिसरा सांगा, किंवा चित्र दाबा.",
   graceCard: (g) => `हप्त्याच्या तारखेनंतर ${g} दिवस दंड नाही.`,
   callCard: "हप्ता भरायला अडचण असेल, तर तारखेआधी अधिकाऱ्यांना सांगा.",
+  rest: "तुमच्या कागदावरच्या बाकी गोष्टीही ऐकून घ्या.",
+  changed: "तुमच्या कर्जाच्या अटी बदलल्या आहेत. नव्या अटींनी पुन्हा सुरू करूया.",
   sarathi: {
     chip: "पैसे देऊ का?",
     start: "ठीक आहे, पाहूया.",
@@ -316,6 +350,12 @@ const ta: ScenarioLines = {
     latePay: () => "இந்த முறை பணம் தாமதமாக வரும்.",
     festival: () => "பண்டிகை காலம், வேலை அதிகம்.",
     harvest: () => "அறுவடை முடிந்தது, விற்க வேண்டும்.",
+    marketDown: () => "சந்தையில் விலை குறைந்தது, காய்கறி மலிவாக விற்றது.",
+    ordersLate: () => "தையல் ஆர்டர் பணம் தாமதமாக வரும்.",
+    fewerDays: () => "இந்த மாதம் குறைந்த நாட்களே வேலை கிடைத்தது.",
+    wedding: () => "வீட்டில் கல்யாணம் நடந்தது, பணம் அதில் போனது.",
+    lowSeason: () => "இது வருமானம் குறைவான மாதம்.",
+    otherKisht: () => "இந்த வாரமே குழு தவணையும் கட்டினோம், கையில் குறைவாக உள்ளது.",
   },
   cash: (a) => `கையில் ${a} இருக்கிறது.`,
   due: (d) => (d === 1 ? "தவணை நாளை கட்ட வேண்டும்." : `தவணை ${d} நாளில் கட்ட வேண்டும்.`),
@@ -358,6 +398,8 @@ const ta: ScenarioLines = {
   sayChoice: "முதலாவது, இரண்டாவது அல்லது மூன்றாவது என்று சொல்லுங்கள், அல்லது படத்தைத் தொடுங்கள்.",
   graceCard: (g) => `தவணைத் தேதிக்குப் பிறகு ${g} நாள் வரை அபராதம் இல்லை.`,
   callCard: "தவணை கட்ட சிரமம் இருந்தால், தேதிக்கு முன் அதிகாரியிடம் சொல்லுங்கள்.",
+  rest: "உங்கள் கடன் தாளில் உள்ள மற்ற விஷயங்களையும் கேளுங்கள்.",
+  changed: "உங்கள் கடனின் நிபந்தனைகள் மாறிவிட்டன. புதிய நிபந்தனைகளுடன் மீண்டும் தொடங்குவோம்.",
   sarathi: {
     chip: "பணம் கட்டலாமா?",
     start: "சரி, பார்க்கலாம்.",
@@ -393,6 +435,12 @@ const kn: ScenarioLines = {
     latePay: () => "ಈ ಬಾರಿ ಹಣ ತಡವಾಗಿ ಬರುತ್ತದೆ.",
     festival: () => "ಹಬ್ಬದ ಸಮಯ, ಕೆಲಸ ಹೆಚ್ಚು.",
     harvest: () => "ಬೆಳೆ ಕೊಯ್ಲಾಗಿದೆ, ಮಾರಾಟ ಮಾಡಬೇಕು.",
+    marketDown: () => "ಮಾರುಕಟ್ಟೆಯಲ್ಲಿ ಬೆಲೆ ಇಳಿಯಿತು, ತರಕಾರಿ ಅಗ್ಗವಾಗಿ ಮಾರಾಯಿತು.",
+    ordersLate: () => "ಹೊಲಿಗೆ ಆರ್ಡರ್‌ಗಳ ಹಣ ತಡವಾಗಿ ಬರುತ್ತದೆ.",
+    fewerDays: () => "ಈ ತಿಂಗಳು ಕಡಿಮೆ ದಿನ ಕೆಲಸ ಸಿಕ್ಕಿತು.",
+    wedding: () => "ಮನೆಯಲ್ಲಿ ಮದುವೆ ಇತ್ತು, ಹಣ ಅದಕ್ಕೆ ಹೋಯಿತು.",
+    lowSeason: () => "ಇದು ಆದಾಯ ಕಡಿಮೆ ಇರುವ ತಿಂಗಳು.",
+    otherKisht: () => "ಇದೇ ವಾರ ಸಂಘದ ಕಂತೂ ಕಟ್ಟಿದೆವು, ಕೈಯಲ್ಲಿ ಕಡಿಮೆ ಉಳಿದಿದೆ.",
   },
   cash: (a) => `ಕೈಯಲ್ಲಿ ${a} ಇದೆ.`,
   due: (d) => (d === 1 ? "ಕಂತು ನಾಳೆ ಕಟ್ಟಬೇಕು." : `ಕಂತು ${d} ದಿನದಲ್ಲಿ ಕಟ್ಟಬೇಕು.`),
@@ -435,6 +483,8 @@ const kn: ScenarioLines = {
   sayChoice: "ಮೊದಲನೆಯದು, ಎರಡನೆಯದು ಅಥವಾ ಮೂರನೆಯದು ಎಂದು ಹೇಳಿ, ಅಥವಾ ಚಿತ್ರವನ್ನು ಒತ್ತಿ.",
   graceCard: (g) => `ಕಂತಿನ ದಿನಾಂಕದ ನಂತರ ${g} ದಿನ ದಂಡ ಇಲ್ಲ.`,
   callCard: "ಕಂತು ಕಟ್ಟಲು ತೊಂದರೆಯಾದರೆ, ದಿನಾಂಕಕ್ಕೆ ಮುಂಚೆ ಅಧಿಕಾರಿಗೆ ಹೇಳಿ.",
+  rest: "ನಿಮ್ಮ ಸಾಲದ ಕಾಗದದಲ್ಲಿರುವ ಉಳಿದ ವಿಷಯಗಳನ್ನೂ ಕೇಳಿ.",
+  changed: "ನಿಮ್ಮ ಸಾಲದ ಷರತ್ತುಗಳು ಬದಲಾಗಿವೆ. ಹೊಸ ಷರತ್ತುಗಳೊಂದಿಗೆ ಮತ್ತೆ ಶುರು ಮಾಡೋಣ.",
   sarathi: {
     chip: "ಹಣ ಕಟ್ಟಲಾ?",
     start: "ಸರಿ, ನೋಡೋಣ.",

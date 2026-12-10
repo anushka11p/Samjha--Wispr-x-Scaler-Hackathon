@@ -16,11 +16,21 @@ import { ConsoleStart, OfficerSetup } from "@/components/app/OfficerSetup"
 import { Logo } from "@/components/app/parts"
 import { PACKS } from "@/lib/i18n"
 import { firstNameOf, type FactId } from "@/lib/kfs"
+import type { CoverFact } from "@/lib/coverage"
 import { createLive, kioskUrl, officerLive, overrideLive, sayExplained, type LiveStatus, type OfficerLive } from "@/lib/live"
 import { cn } from "@/lib/utils"
 
 const POLL_MS = 2000
 const FACT_NAME: Record<FactId, string> = { inHand: "Money in hand", monthly: "Monthly instalment", total: "Total to pay back", lateFee: "Late fee", earlyPayoff: "Early payoff charge" }
+/** The facts her situations can ask (coverage.ts), as the officer goes over them. */
+const COVER_NAME: Record<CoverFact, string> = {
+  instalment: "The instalment and its due date",
+  lateFee: "The late fee",
+  grace: "The grace days",
+  contact: "Telling you before the due date if paying is hard",
+  total: "The total to pay back",
+  earlyPayoff: "The charge for paying it all off early",
+}
 const STEPS: Array<[Exclude<LiveStatus, "stopped">, string]> = [
   ["waiting", "Waiting for her"],
   ["inProgress", "In progress"],
@@ -189,7 +199,20 @@ function LiveConsole(p: { code: string; live: OfficerLive | null; name: string; 
           </div>
         ) : null}
         {status === "passed" ? (
-          <Note icon={<Check className="size-5" />} title={`${p.name} understood her loan`} body="Her record is sealed on her screen and signed by the lender's server. She keeps her own copy." />
+          <Note icon={<Check className="size-5" />} title={`${p.name} understood what she was asked`} body="Her record is sealed on her screen and signed by the lender's server. She keeps her own copy." />
+        ) : null}
+        {status === "passed" && live?.recap?.length ? (
+          <div className="card mt-3 rounded-3xl p-4" data-testid="officer-recap">
+            <div className="text-[15px] font-semibold">Before she signs, go over these in person</div>
+            <ul className="mt-2 space-y-1.5">
+              {live.recap.map((f) => (
+                <li key={f} className="rounded-xl bg-forest/[0.06] px-3 py-2 text-[15px] font-medium">
+                  {COVER_NAME[f]}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-[13.5px] leading-relaxed text-forest/75">Her situations didn't ask these, so they aren't failed: about twenty seconds, in her language.</p>
+          </div>
         ) : null}
         {status === "stopped" ? (
           <Note icon={<CircleSlash className="size-5" />} title="You stopped the check" body={`"${live?.reason ?? ""}". Nothing was marked understood, and the dashboard shows this as a flag.`} />

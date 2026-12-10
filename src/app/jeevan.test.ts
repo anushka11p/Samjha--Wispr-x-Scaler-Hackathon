@@ -32,6 +32,19 @@ function run(s: FlowState, events: Event[], log: Effect[] = []) {
 const said = (log: Effect[]) => saidIn(log)
 const last = (log: Effect[]) => said(log)[said(log).length - 1]
 
+/** On through her check, every answer right, until this fact's card is on her screen (each card comes just before the situation that needs it, or at the end). */
+function untilCard(s: FlowState, f: (typeof FACTS)[number], log: Effect[] = []) {
+  for (let g = 0; g < 40; g++) {
+    if (s.phase === "explain" && FACTS[s.explainIndex] === f) return s
+    const sc = s.scen.list[s.scen.list.length - 1]
+    if (s.phase === "explain") s = run(s, [{ type: "nextCard" }], log)
+    else if (s.phase === "choose") s = run(s, [{ type: "choose", option: sc.answer }], log)
+    else if (s.phase === "pictures") s = run(s, [{ type: "picture", choice: s.q!.expected }], log)
+    else break
+  }
+  throw new Error(`the ${f} card never came`)
+}
+
 /** Sunita, by voice in Hindi: milk, every day, less in summer, ₹15,000 and ₹9,000, a chit fund of ₹1,000. */
 const SUNITA = [heard("मैं दूध बेचती हूँ"), heard("रोज़ आता है, गर्मी में कम"), heard("अच्छे महीने में पंद्रह हज़ार, मुश्किल महीने में नौ हज़ार"), heard("चिट फंड में हर महीने एक हज़ार")]
 const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
@@ -55,7 +68,9 @@ describe("her four questions, by voice", () => {
     expect(after.find((e) => e.kind === "keepProfile")).toEqual({ kind: "keepProfile", key: borrowerKey(DEMO_LOAN.borrower), profile: sunita })
     expect(said(after)[0]).toBe(P.hi.thanks)
     expect(s.phase).toBe("explain")
-    expect(s.explainIndex).toBe(0)
+    // the check starts: the first situation's card, told just before it
+    expect(s.mode).toBe("scenario")
+    expect(s.disclosed).toEqual([FACTS[s.explainIndex]])
   })
 
   it("'it's right' is a yes too", () => {
@@ -67,9 +82,8 @@ describe("her four questions, by voice", () => {
 
   it("says the instalment in her own work's money on the monthly card", () => {
     const log: Effect[] = []
-    let s = run(toLife("hi"), [...SUNITA, heard("हाँ")])
-    s = run(s, [{ type: "nextCard" }], log)
-    expect(FACTS[s.explainIndex]).toBe("monthly")
+    let s = run(toLife("hi"), [...SUNITA, heard("हाँ")], log)
+    s = untilCard(s, "monthly", log)
     expect(last(log)).toContain(unitLine(s.t, sunita, "hi"))
     expect(last(log)).toContain("एक किश्त यानी लगभग 10 दिन की दूध की कमाई")
     // one picture, not two: with her units, the day's-money line isn't said as well; her income never is
@@ -220,7 +234,7 @@ describe("asked once", () => {
     let s = toLife("hi", log, sunita)
     expect(s.phase).toBe("explain")
     expect(said(log)).not.toContain(P.hi.workAsk)
-    s = run(s, [{ type: "nextCard" }], log)
+    s = untilCard(s, "monthly", log)
     expect(last(log)).toContain(unitLine(s.t, sunita, "hi"))
   })
 
@@ -253,11 +267,10 @@ describe("the firewall: the lender never gets her profile", () => {
   /** Sunita's whole session: profile by voice, then situations from her life (scenarios.ts), every answer right. */
   function sealed() {
     let s = run(toLife("hi"), [...SUNITA, heard("हाँ")])
-    for (let i = 0; i < FACTS.length; i++) s = run(s, [{ type: "nextCard" }])
     expect(s.mode).toBe("scenario")
-    for (let g = 0; (s.phase === "choose" || s.phase === "pictures") && g < 20; g++) {
+    for (let g = 0; (s.phase === "explain" || s.phase === "choose" || s.phase === "pictures") && g < 30; g++) {
       const sc = s.scen.list[s.scen.list.length - 1]
-      s = run(s, [s.phase === "choose" ? { type: "choose", option: sc.answer } : { type: "picture", choice: s.q!.expected }])
+      s = run(s, [s.phase === "explain" ? { type: "nextCard" } : s.phase === "choose" ? { type: "choose", option: sc.answer } : { type: "picture", choice: s.q!.expected }])
     }
     expect(s.phase).toBe("sealed")
     return s

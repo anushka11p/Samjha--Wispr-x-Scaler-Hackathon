@@ -325,7 +325,13 @@ const askedFacts = (s) => s.facts.filter((f) => countsIn(s, f))
 
 const LIGHTS = ["green", "amber", "red"]
 /** One situation, known fields only: never the story, the trouble or her kind of work. */
+/** The facts a situation can test, the rules behind its number, and the review states of its lines (coverage.ts, scenarios.ts, scenario-lines.ts). */
+export const COVER_FACTS = ["instalment", "lateFee", "grace", "contact", "total", "earlyPayoff"]
+export const RULES = ["inGrace", "afterGrace", "instalment", "total", "payoffCharged", "payoffFree"]
+export const REVIEWS = ["team", "drafted", "reviewed"]
+
 function cleanScenario(x) {
+  const tests = Array.isArray(x?.tests) ? COVER_FACTS.filter((f) => x.tests.includes(f)) : []
   return {
     light: LIGHTS.includes(x?.light) ? x.light : "red",
     fact: factOr(x?.fact),
@@ -333,6 +339,13 @@ function cleanScenario(x) {
     numberOk: typeof x?.numberOk === "boolean" ? x.numberOk : null,
     ok: !!x?.ok,
     ms: num(x?.ms),
+    tests,
+    // shown only among what it tested
+    shown: Array.isArray(x?.shown) ? tests.filter((f) => x.shown.includes(f)) : [],
+    rule: RULES.includes(x?.rule) ? x.rule : null,
+    v: Number.isInteger(x?.v) && x.v > 0 ? x.v : 0,
+    // a review state it doesn't know is read as not reviewed
+    review: REVIEWS.includes(x?.review) ? x.review : "drafted",
   }
 }
 

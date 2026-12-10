@@ -4,7 +4,6 @@
   of their fields or numbers reaches what the lender is sent.
 */
 import { describe, expect, it } from "vitest"
-import { FACTS } from "@/lib/kfs"
 import { drive, fresh, heard, makeEnv } from "@/app/harness"
 import { payloadOf, recordOf, type Event, type FlowState } from "@/app/machine"
 import { normalizeSession, stats, MIN_COHORT as SERVER_MIN_COHORT } from "../../server/index.mjs"
@@ -18,10 +17,10 @@ const run = (s: FlowState, events: Event[]) => events.reduce((x, ev) => drive(x,
 function sunitaAfterSarathi() {
   let s = run(fresh(env), [{ type: "setLang", lang: "hi" }, { type: "begin" }, { type: "officerStepsAway" }, { type: "borrowerStart" }, { type: "consent", yes: true }, { type: "alone", yes: true }])
   s = run(s, [heard("मैं दूध बेचती हूँ"), heard("रोज़ आता है, गर्मी में कम"), heard("अच्छे महीने में पंद्रह हज़ार, मुश्किल महीने में नौ हज़ार"), heard("चिट फंड में हर महीने एक हज़ार"), heard("हाँ")])
-  for (let i = 0; i < FACTS.length && s.phase === "explain"; i++) s = run(s, [{ type: "nextCard" }])
-  for (let g = 0; (s.phase === "choose" || s.phase === "pictures") && g < 20; g++) {
+  // each card comes just before the situation that needs it, and those left at the end
+  for (let g = 0; (s.phase === "explain" || s.phase === "choose" || s.phase === "pictures") && g < 30; g++) {
     const sc = s.scen.list[s.scen.list.length - 1]
-    s = run(s, [s.phase === "choose" ? { type: "choose", option: sc.answer } : { type: "picture", choice: s.q!.expected }])
+    s = run(s, [s.phase === "explain" ? { type: "nextCard" } : s.phase === "choose" ? { type: "choose", option: sc.answer } : { type: "picture", choice: s.q!.expected }])
   }
   expect(s.phase).toBe("sealed")
   s = run(s, [heard("पैसा दे दूँ?"), heard("सत्रह सौ"), heard("पाँच सौ"), heard("तीन हज़ार"), heard("छह दिन में"), heard("तीन दिन")])

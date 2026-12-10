@@ -12,5 +12,5 @@ export default defineConfig({
   // in development the API runs separately: npm run server (port 8787)
   server: { host: true, port: 5173, proxy: { "/api": "http://localhost:8787" } },
   build: { chunkSizeWarningLimit: 1600 },
-  test: { environment: "node", include: ["src/**/*.test.ts"] },
+  test: { environment: "node", include: ["src/**/*.test.ts"], setupFiles: ["src/test-setup.ts"] },
 } as never)

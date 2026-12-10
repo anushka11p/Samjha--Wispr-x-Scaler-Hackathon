@@ -17,8 +17,14 @@
 
   Fixed rules only, never a model: the situations are drawn with the session's dice (so every
   session and every retry is different), and each answer is checked against the loan's own
-  numbers. Which number she is asked is weighted by her life: a seasonal earner most on the
-  late fee and grace days, someone on a monthly wage most on the total.
+  numbers. Which light and which number come next is the coverage engine's (coverage.ts): the
+  facts required for her that she hasn't shown yet, weighted by her life.
+
+  Every situation says what it is: the facts it tests (its choice and its number), which of those
+  are required for her, the right choice, the right number and the rule that gives it, the loan
+  values it was built from (if one of them changes, it is stale and is made again), the answers
+  it accepts, and its template and version. Her household's circumstances in it are illustrative,
+  made up for the story; the loan's terms in it are her own.
 */
 import type { FactId, Terms } from "./kfs"
 import type { Lang } from "./numbers"
@@ -28,6 +34,7 @@ import type { Archetype, Profile } from "./profile"
 import { hit, words, type Keys } from "./keys"
 import { shuffle } from "./utils"
 import type { Attempt } from "./record"
+import { testedBy, type CoverFact, type Tested } from "./coverage"
 
 export type ScenarioLang = "hi" | "mr" | "ta" | "kn" | "en"
 export const SCENARIO_LANGS: ScenarioLang[] = ["hi", "mr", "ta", "kn", "en"]
@@ -38,24 +45,49 @@ export const ACTIONS: Action[] = ["pay", "wait", "call"]
 /** The right thing to do, by Sarathi's light. */
 export const ACTION_FOR: Record<Light, Action> = { green: "pay", amber: "wait", red: "call" }
 
-export type Shock = "animalSick" | "milkDrop" | "illness" | "schoolFees" | "rain" | "monsoon" | "latePay" | "festival" | "harvest"
+export type Shock =
+  | "animalSick"
+  | "milkDrop"
+  | "illness"
+  | "schoolFees"
+  | "rain"
+  | "monsoon"
+  | "latePay"
+  | "festival"
+  | "harvest"
+  // the market crashed; stitching orders paid late; fewer days of work; a wedding at home; a low month; another instalment the same week
+  | "marketDown"
+  | "ordersLate"
+  | "fewerDays"
+  | "wedding"
+  | "lowSeason"
+  | "otherKisht"
 
 /** The troubles each kind of work meets. */
 export const SHOCKS: Record<Archetype, Shock[]> = {
-  dairy: ["animalSick", "milkDrop", "illness"],
-  vendor: ["rain", "illness", "festival"],
-  tailoring: ["festival", "latePay", "schoolFees"],
-  dailyWage: ["rain", "latePay", "illness"],
-  farming: ["monsoon", "harvest", "schoolFees"],
-  kirana: ["festival", "latePay", "illness"],
-  salaried: ["illness", "schoolFees", "latePay"],
-  other: ["illness", "schoolFees", "latePay"],
+  dairy: ["animalSick", "milkDrop", "illness", "otherKisht"],
+  vendor: ["marketDown", "rain", "illness", "festival"],
+  tailoring: ["ordersLate", "festival", "schoolFees", "wedding"],
+  dailyWage: ["fewerDays", "rain", "latePay", "illness"],
+  farming: ["monsoon", "harvest", "lowSeason", "schoolFees"],
+  kirana: ["festival", "latePay", "illness", "wedding"],
+  salaried: ["illness", "schoolFees", "latePay", "otherKisht"],
+  other: ["illness", "schoolFees", "latePay", "wedding"],
 }
 
-/** Essentials that come first (medicine, school), as a share of the instalment. */
+/**
+  Essentials that come first (medicine, school), as a share of the instalment. A wedding or another
+  instalment is never one: it explains why less is in hand, and is never put before the kisht.
+*/
 const MUST: Partial<Record<Shock, [number, number]>> = { animalSick: [0.4, 0.7], illness: [0.3, 0.6], schoolFees: [0.3, 0.5] }
 /** Troubles where money is still coming, just later: told as "it comes in N days". */
-const COMING: Shock[] = ["latePay", "festival", "harvest", "milkDrop"]
+const COMING: Shock[] = ["latePay", "festival", "harvest", "milkDrop", "ordersLate"]
+
+/** Bumped whenever a template's story, numbers or rules change: the record says which version she heard. */
+export const TEMPLATE_VERSION = 2
+
+/** The rule that gives a situation's number. */
+export type Rule = "inGrace" | "afterGrace" | "instalment" | "total" | "payoffCharged" | "payoffFree"
 
 /** Two right in a row ends the check; three situations at most. */
 export const STREAK = 2
@@ -79,6 +111,18 @@ export type Scenario = {
   late?: number
   /** earlyPayoff: the month she pays it all off */
   month?: number
+  /** what it tests: its choice by its light, its number by its fact (coverage.ts) */
+  tests: Tested
+  /** of those, the ones required for her */
+  highRisk: CoverFact[]
+  /** the right choice, the right number, and the rule that gives the number */
+  expect: { choice: Action; number: number; rule: Rule }
+  /** the loan values it was built from; if one changes, it is stale (isStale) */
+  source: { fields: Record<string, number>; key: string }
+  /** how she may answer, and how close a number must be */
+  answers: { choice: ["ordinal", "words", "tap"]; number: ["spoken", "typed", "tap"]; tolerance: "exact" | "close" }
+  /** which story, and which version of the templates */
+  template: { id: string; version: number }
 }
 
 // ---------------- weighted by her life ----------------
@@ -164,6 +208,40 @@ export type ScenarioOptions = {
   shocks?: Shock[]
   /** the last scenario's light: the next one differs, so the right option keeps changing */
   light?: Light
+  /** the light the coverage engine planned (coverage.ts planNext); otherwise one other than the last */
+  want?: Light
+  /** for the late fee: days late inside the grace days, or past them */
+  late?: "inside" | "after"
+  /** the facts required for her (coverage.ts requiredFacts) */
+  required?: CoverFact[]
+}
+
+/** The loan's own values a situation with this number uses. */
+function fieldsOf(t: Terms, fact: ScenarioFact): Record<string, number> {
+  const base = { emi: t.emi, grace: t.grace, lateFee: t.lateFee }
+  if (fact === "total") return { ...base, total: t.total }
+  if (fact === "earlyPayoff") return { ...base, chargePer100: t.charge.amount, payoffWithin: t.foreclosure.withinMonths, months: t.months }
+  return base
+}
+
+/** A fingerprint of those values. */
+export const sourceKey = (t: Terms, fact: ScenarioFact) => JSON.stringify(fieldsOf(t, fact))
+
+/** Built on terms that have since changed: it must be made again, never asked or graded. */
+export const isStale = (sc: Pick<Scenario, "fact" | "source">, t: Terms) => sc.source.key !== sourceKey(t, sc.fact)
+
+/** The right number, and the rule that gives it, from the loan's own terms. */
+function expectedOf(sc: Pick<Scenario, "fact" | "late" | "month">, t: Terms): { number: number; rule: Rule } {
+  switch (sc.fact) {
+    case "lateFee":
+      return sc.late! > t.grace ? { number: t.lateFee, rule: "afterGrace" } : { number: 0, rule: "inGrace" }
+    case "monthly":
+      return { number: t.emi, rule: "instalment" }
+    case "total":
+      return { number: t.total, rule: "total" }
+    case "earlyPayoff":
+      return t.foreclosure.pct > 0 && sc.month! < t.foreclosure.withinMonths ? { number: t.charge.amount, rule: "payoffCharged" } : { number: 0, rule: "payoffFree" }
+  }
 }
 
 export function makeScenario(t: Terms, p: Profile | null, rnd: () => number, o: ScenarioOptions): Scenario {
@@ -174,16 +252,16 @@ export function makeScenario(t: Terms, p: Profile | null, rnd: () => number, o: 
   // no grace days on the loan: waiting is never right, so it is never the answer
   const lights: Light[] = t.grace > 0 ? ["green", "amber", "red"] : ["green", "red"]
   const others = lights.filter((l) => l !== o.light)
-  const want = pick(others.length ? others : lights, rnd)
+  const want = o.want && lights.includes(o.want) ? o.want : pick(others.length ? others : lights, rnd)
   const snap = snapshotFor(want, shock, t, rnd)
   // the rule decides, never the generator: built to give `want`, and checked by the tests
   const light = decide(t, snap).light
   const options = shuffle(ACTIONS, rnd) as [Action, Action, Action]
   const answer = options.indexOf(ACTION_FOR[light]) as 0 | 1 | 2
-  const sc: Scenario = { id: o.id, archetype, shock, light, snap, options, answer, fact: o.fact }
+  const sc = { id: o.id, archetype, shock, light, snap, options, answer, fact: o.fact } as Scenario
   if (o.fact === "lateFee") {
-    // inside the grace days or past them, either side; with none, any day late costs the fee
-    const inside = t.grace > 0 && rnd() < 0.5
+    // inside the grace days or past them, as planned or either side; with none, any day late costs the fee
+    const inside = t.grace > 0 && (o.late ? o.late === "inside" : rnd() < 0.5)
     sc.late = inside ? 1 + Math.floor(rnd() * t.grace) : t.grace + 1 + Math.floor(rnd() * 10)
   }
   if (o.fact === "earlyPayoff") {
@@ -194,6 +272,13 @@ export function makeScenario(t: Terms, p: Profile | null, rnd: () => number, o: 
     const sides = [ok(before), ok(after)].filter((s) => s.length)
     sc.month = sides.length ? pick(pick(sides, rnd), rnd) : 1
   }
+  sc.tests = testedBy(light, o.fact, sc.late, t)
+  const facts = [...new Set([...sc.tests.choice, ...sc.tests.number])]
+  sc.highRisk = facts.filter((f) => (o.required ?? []).includes(f))
+  sc.expect = { choice: ACTION_FOR[light], ...expectedOf(sc, t) }
+  sc.source = { fields: fieldsOf(t, o.fact), key: sourceKey(t, o.fact) }
+  sc.answers = { choice: ["ordinal", "words", "tap"], number: ["spoken", "typed", "tap"], tolerance: o.fact === "monthly" || o.fact === "total" ? "close" : "exact" }
+  sc.template = { id: `${archetype}.${shock}`, version: TEMPLATE_VERSION }
   return sc
 }
 
@@ -202,19 +287,18 @@ export function scenarioQuestion(sc: Scenario, t: Terms, rnd: () => number, id: 
   const base = { id, fact: sc.fact, kind: "number" as const, variant: 0, scenario: { late: sc.late } }
   switch (sc.fact) {
     case "lateFee":
-      return { ...base, expected: sc.late! > t.grace ? t.lateFee : 0, exclude: [sc.late!], choices: shuffle([0, t.lateFee, t.lateFee * 2], rnd) }
+      return { ...base, expected: sc.expect.number, exclude: [sc.late!], choices: shuffle([0, t.lateFee, t.lateFee * 2], rnd) }
     case "monthly": {
       const near = [Math.round((t.emi * 0.8) / 100) * 100, Math.round((t.emi * 1.25) / 100) * 100].map((v) => (v === t.emi ? v + 100 : v))
-      return { ...base, expected: t.emi, exclude: [], choices: shuffle([t.emi, ...new Set(near)].slice(0, 3), rnd) }
+      return { ...base, expected: sc.expect.number, exclude: [], choices: shuffle([t.emi, ...new Set(near)].slice(0, 3), rnd) }
     }
     case "total": {
       const wrong = [t.amount, t.total + t.emi].filter((v) => v !== t.total)
-      return { ...base, expected: t.total, exclude: [], choices: shuffle([t.total, ...wrong], rnd) }
+      return { ...base, expected: sc.expect.number, exclude: [], choices: shuffle([t.total, ...wrong], rnd) }
     }
     case "earlyPayoff": {
       const a = t.charge.amount || 2
-      const charged = t.foreclosure.pct > 0 && sc.month! < t.foreclosure.withinMonths
-      return { ...base, month: sc.month, expected: charged ? t.charge.amount : 0, exclude: [sc.month!, t.charge.per], choices: shuffle([0, a, a * 2], rnd) }
+      return { ...base, month: sc.month, expected: sc.expect.number, exclude: [sc.month!, t.charge.per], choices: shuffle([0, a, a * 2], rnd) }
     }
   }
 }
