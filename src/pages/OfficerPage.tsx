@@ -17,7 +17,7 @@ import { Logo } from "@/components/app/parts"
 import { PACKS } from "@/lib/i18n"
 import { firstNameOf, type FactId } from "@/lib/kfs"
 import type { CoverFact } from "@/lib/coverage"
-import { createLive, kioskUrl, officerLive, overrideLive, sayExplained, type LiveStatus, type OfficerLive } from "@/lib/live"
+import { createLive, kioskUrl, officerLive, overrideLive, poll, sayExplained, type LiveStatus, type OfficerLive, type OfficerSession } from "@/lib/live"
 import { cn } from "@/lib/utils"
 
 const POLL_MS = 2000
@@ -40,7 +40,11 @@ const STEPS: Array<[Exclude<LiveStatus, "stopped">, string]> = [
 
 export default function OfficerPage() {
   const s = useFlow()
-  const [code, setCode] = React.useState<string | null>(null)
+  // the code to give her, and this console's own key for its actions (server/live.mjs)
+  const [session, setSession] = React.useState<OfficerSession | null>(null)
+  const code = session?.code ?? null
+  // the code closed before her check was done: no screen opened it in time, or the server forgot it
+  const [gone, setGone] = React.useState(false)
   const [live, setLive] = React.useState<OfficerLive | null>(null)
   const [error, setError] = React.useState("")
 
@@ -55,23 +59,30 @@ export default function OfficerPage() {
     const c = await createLive({ loan: st.loan, lang: st.lang, settings: { handsFree: st.handsFree, fastVoice: st.fastVoice, voiceEngine: st.voiceEngine, speaker: st.speaker, recordAudio: st.recordAudio } })
     if (!c) return setError("Couldn't reach Samjha's server. Check the connection and try again.")
     setLive(null)
-    setCode(c)
+    setGone(false)
+    setSession(c)
   }, [])
 
   React.useEffect(() => {
-    if (!code) return
+    if (!session) return
     let off = false
-    const tick = async () => {
-      const l = await officerLive(code)
-      if (!off && l) setLive(l)
-    }
-    void tick()
-    const t = window.setInterval(tick, POLL_MS)
+    // until her check is done or the code has closed: then there's nothing more to hear
+    const stop = poll(POLL_MS, async () => {
+      const r = await officerLive(session.code, session.officerKey)
+      if (off) return false
+      if (r.kind === "gone") {
+        setGone(true)
+        return false
+      }
+      if (r.kind === "offline") return true
+      setLive(r.live)
+      return r.live.status !== "passed" && r.live.status !== "stopped"
+    })
     return () => {
       off = true
-      window.clearInterval(t)
+      stop()
     }
-  }, [code])
+  }, [session])
 
   return (
     <div className="min-h-svh bg-paper text-forest">
@@ -88,7 +99,7 @@ export default function OfficerPage() {
       </header>
       <main className="mx-auto mt-3 h-[calc(100svh-72px)] max-w-[460px] overflow-hidden sm:rounded-[28px] sm:ring-1 sm:ring-line">
         {code ? (
-          <LiveConsole code={code} live={live} name={firstNameOf(s.loan.borrower.name)} lang={PACKS[s.lang].native} loanId={s.loan.id} onLive={setLive} onNext={() => setCode(null)} />
+          <LiveConsole code={code} officerKey={session!.officerKey} gone={gone} live={live} name={firstNameOf(s.loan.borrower.name)} lang={PACKS[s.lang].native} loanId={s.loan.id} onLive={setLive} onNext={() => setSession(null)} />
         ) : (
           <div className="relative flex h-full w-full flex-col bg-paper">
             {error ? <div className="mx-4 mt-3 rounded-2xl bg-haldi/30 px-4 py-2.5 text-[14px]">{error}</div> : null}
@@ -104,7 +115,7 @@ export default function OfficerPage() {
   )
 }
 
-function LiveConsole(p: { code: string; live: OfficerLive | null; name: string; lang: string; loanId: string; onLive: (l: OfficerLive) => void; onNext: () => void }) {
+function LiveConsole(p: { code: string; officerKey: string; gone: boolean; live: OfficerLive | null; name: string; lang: string; loanId: string; onLive: (l: OfficerLive) => void; onNext: () => void }) {
   const { code, live } = p
   const status = live?.status ?? "waiting"
   const [qr, setQr] = React.useState("")
@@ -116,18 +127,18 @@ function LiveConsole(p: { code: string; live: OfficerLive | null; name: string; 
   React.useEffect(() => {
     void QRCode.toDataURL(url, { margin: 1, width: 240, color: { dark: "#1f3a2e", light: "#fbf7ee" } }).then(setQr)
   }, [url])
-  const done = status === "passed" || status === "stopped"
+  const done = status === "passed" || status === "stopped" || p.gone
   const at = STEPS.findIndex(([k]) => k === status)
 
   const explained = async () => {
-    const l = await sayExplained(code)
+    const l = await sayExplained(code, p.officerKey)
     if (l) {
       p.onLive(l)
       setExplainedAt(Date.now())
     }
   }
   const stop = async () => {
-    const l = await overrideLive(code, reason)
+    const l = await overrideLive(code, reason, p.officerKey)
     if (l) {
       p.onLive(l)
       setStopping(false)
@@ -159,7 +170,7 @@ function LiveConsole(p: { code: string; live: OfficerLive | null; name: string; 
       ) : null}
 
       {/* where she is: status only */}
-      {status !== "stopped" ? (
+      {status !== "stopped" && !p.gone ? (
         <ol className="mt-5 grid grid-cols-4 gap-1.5" aria-label="Where she is">
           {STEPS.map(([k, label], i) => (
             <li key={k} className={cn("rounded-2xl px-2 py-2.5 text-center text-[12.5px] font-semibold leading-tight", i === at ? (k === "needsYou" ? "bg-haldi/45" : k === "passed" ? "bg-moss/45" : "bg-forest text-cream") : i < at ? "bg-forest/[0.08] text-forest/70" : "bg-forest/[0.04] text-forest/45")}>
@@ -170,7 +181,21 @@ function LiveConsole(p: { code: string; live: OfficerLive | null; name: string; 
       ) : null}
 
       <section className="mt-4">
-        {status === "waiting" ? (
+        {p.gone ? (
+          <Note
+            icon={<CircleSlash className="size-5" />}
+            title="This code has closed"
+            body="No screen opened it within fifteen minutes, her screen sent no news for two hours, or Samjha's server restarted. Start again for a new code."
+          />
+        ) : null}
+        {p.gone ? null : status === "waiting" && !live?.opened ? (
+          <Note
+            icon={<Hourglass className="size-5" />}
+            title="Open the code on her screen"
+            body="It opens on one screen only, and closes in fifteen minutes if no screen opens it. If another screen got it first, start again for a new code."
+          />
+        ) : null}
+        {!p.gone && status === "waiting" && live?.opened ? (
           <Note icon={<Hourglass className="size-5" />} title={`Waiting for ${p.name} to press start`} body="Give her the screen and step out of earshot. Answers whispered to her don't show her understanding." />
         ) : null}
         {status === "inProgress" ? (
@@ -244,7 +269,7 @@ function LiveConsole(p: { code: string; live: OfficerLive | null; name: string; 
         )
       ) : (
         <button type="button" onClick={p.onNext} className="clay-tone clay-press mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-forest text-[15px] font-semibold text-cream">
-          Next borrower <ArrowRight className="size-4" />
+          {p.gone ? "Start again" : "Next borrower"} <ArrowRight className="size-4" />
         </button>
       )}
     </div>

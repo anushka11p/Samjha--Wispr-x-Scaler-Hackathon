@@ -19,7 +19,7 @@ import zlib from "node:zlib"
 import { fileURLToPath } from "node:url"
 import { canonical } from "./canonical.mjs"
 import { sampleOverrides, sampleScenarioSessions, sampleSessions, sampleSupport, sampleTally } from "./samples.mjs"
-import { applyStatus, createLive, explained, liveForKiosk, liveForOfficer, newCode, normalizeOverride, pruneLive } from "./live.mjs"
+import { applyStatus, claimKiosk, createLive, explained, keyOk, limited, liveForKiosk, liveForOfficer, newCode, normalizeOverride, pruneLive } from "./live.mjs"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DIST = process.env.DIST_DIR || path.join(HERE, "..", "dist")
@@ -667,32 +667,61 @@ function dashboardAllowed(req, url) {
 // ---------------------------------------------------------------- routes
 /*
   The console and the kiosk. No login: the six-character code is the link, and it holds only the
-  loan to explain, for two hours, in memory. The console sees status only.
+  loan to explain, for two hours, in memory. The console starts the session and gets its own key;
+  her screen opens the code once and gets its own key (server/live.mjs). The console sees status only.
 */
+const liveFails = new Map()
+const liveMakes = new Map()
+/** The caller's address; behind a proxy you trust (TRUST_PROXY=1), the first forwarded one. */
+const addressOf = (req) => (process.env.TRUST_PROXY ? String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() : "") || req.socket.remoteAddress || "?"
+
 async function liveRoute(req, res, code, action) {
   pruneLive(live)
+  const ip = addressOf(req)
+  const now = Date.now()
   if (!code) {
     if (req.method !== "POST") return json(res, 405, { error: "method" })
+    if (limited(liveMakes, ip, now)) return json(res, 429, { error: "too_many" })
+    limited(liveMakes, ip, now, true)
     const l = createLive(await readJson(req), newCode(new Set(live.keys())))
     if (!l) return json(res, 400, { error: "bad_loan" })
     live.set(l.code, l)
-    return json(res, 200, { code: l.code })
+    return json(res, 200, { code: l.code, officerKey: l.officerKey })
   }
   const l = live.get(code)
-  if (!l) return json(res, 404, { error: "no_session" })
-  const key = `${req.method} ${action ?? ""}`
-  switch (key) {
+  const route = `${req.method} ${action ?? ""}`
+  // Opening a code is the one step a guess can take: a code that isn't open, or that another
+  // screen has, counts against the address, and twenty in ten minutes stop it opening any code.
+  if (route === "POST claim") {
+    if (limited(liveFails, ip, now)) return json(res, 429, { error: "too_many" })
+    const c = l ? claimKiosk(l, req.headers["x-kiosk-key"], now) : null
+    if (!c) {
+      limited(liveFails, ip, now, true)
+      return json(res, l ? 409 : 404, { error: l ? "claimed" : "no_session" })
+    }
+    live.set(code, c.l)
+    return json(res, 200, { ...liveForKiosk(c.l), kioskKey: c.key })
+  }
+  // Everything else needs one side's own key. Without it the code looks closed: these say nothing
+  // about which codes are open, so they aren't counted, and a session already open keeps working.
+  const officer = !!l && keyOk(l.officerKey, req.headers["x-officer-key"])
+  const kiosk = !!l && keyOk(l.kioskKey, req.headers["x-kiosk-key"])
+  const closed = () => json(res, 404, { error: "no_session" })
+  switch (route) {
     case "GET ":
-      return json(res, 200, liveForKiosk(l))
+      return kiosk ? json(res, 200, liveForKiosk(l)) : closed()
     case "GET status":
-      return json(res, 200, liveForOfficer(l))
+      return officer ? json(res, 200, liveForOfficer(l)) : closed()
     case "POST status":
+      if (!kiosk) return closed()
       live.set(code, applyStatus(l, await readJson(req)))
       return json(res, 200, { ok: true, status: live.get(code).status })
     case "POST explained":
+      if (!officer) return closed()
       live.set(code, explained(l))
       return json(res, 200, liveForOfficer(live.get(code)))
     case "POST override": {
+      if (!officer) return closed()
       const o = normalizeOverride(l, await readJson(req))
       if (!o) return json(res, 400, { error: "reason_needed" })
       live.set(code, o.stopped)
@@ -714,7 +743,7 @@ const server = http.createServer(async (req, res) => {
       res.setHeader("access-control-allow-origin", origin)
       res.setHeader("vary", "origin")
       if (req.method === "OPTIONS") {
-        res.writeHead(204, { "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type", "access-control-max-age": "86400" })
+        res.writeHead(204, { "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type, x-officer-key, x-kiosk-key", "access-control-max-age": "86400" })
         return res.end()
       }
     }
@@ -722,9 +751,9 @@ const server = http.createServer(async (req, res) => {
       const route = `${req.method} ${url.pathname}`
       // one line per call (no content: never what she said), so you can see a phone reach the server
       const t0 = Date.now()
-      res.on("finish", () => console.log(`  ${new Date().toISOString().slice(11, 19)}  ${route}  ${res.statusCode}  ${Date.now() - t0}ms  ${origin ? "app" : "web"} ${req.socket.remoteAddress ?? ""}`))
-      // the officer's console and her kiosk: /api/live, /api/live/CODE, /api/live/CODE/status|explained|override
-      const lv = url.pathname.match(/^\/api\/live(?:\/([A-Z0-9]{6}))?(?:\/(status|explained|override))?$/)
+      if (!process.env.VITEST) res.on("finish", () => console.log(`  ${new Date().toISOString().slice(11, 19)}  ${route}  ${res.statusCode}  ${Date.now() - t0}ms  ${origin ? "app" : "web"} ${req.socket.remoteAddress ?? ""}`))
+      // the officer's console and her kiosk: /api/live, /api/live/CODE, /api/live/CODE/claim|status|explained|override
+      const lv = url.pathname.match(/^\/api\/live(?:\/([A-Z0-9]{6}))?(?:\/(claim|status|explained|override))?$/)
       if (lv) return await liveRoute(req, res, lv[1], lv[2])
       switch (route) {
         case "GET /api/health":
@@ -804,6 +833,8 @@ const server = http.createServer(async (req, res) => {
     else res.end()
   }
 })
+
+export { server }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   server.listen(PORT, () => {

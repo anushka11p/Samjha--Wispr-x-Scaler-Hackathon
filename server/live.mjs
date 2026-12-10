@@ -9,9 +9,25 @@
     the officer (the kiosk then asks her just those again), or stop the check with a typed reason:
     an override, which the dashboard shows as a flag next to the coaching flag.
   - Nothing here can mark a fact understood: only her answers on the kiosk can.
+
+  Who may do what. The console gets a key of its own when it starts the session (officerKey), and
+  only that key reads her status, says "explained" or stops the check. Her screen opens the code
+  once (claimKiosk) and gets its own key (kioskKey): only that screen gets the loan, and only it
+  sends where she is. A second screen with the same code is refused. A code no screen opened
+  closes after fifteen minutes. Opening a code is the one step a guess can take: twenty refused
+  opens from one address, and it can't open a code for ten minutes (limited). Every other step
+  needs a key, which can't be guessed; without it the code looks closed, and that isn't counted,
+  so a screen still asking after a closed code can't lock its branch out. Her seal and the
+  officer's stop are final.
 */
+import crypto from "node:crypto"
 
 export const LIVE_TTL = 2 * 60 * 60 * 1000
+/** a code no screen has opened closes sooner: it was read out, and may have been overheard */
+export const CLAIM_TTL = 15 * 60 * 1000
+/** wrong codes or keys from one address before it is refused, and for how long */
+export const LIMIT = 20
+export const LIMIT_WINDOW = 10 * 60 * 1000
 /** no 0/O, 1/I/L, 2/Z, 5/S, 8/B: easy to read out and type */
 export const CODE_CHARS = "ACDEFHJKMNPRTUVWXY34679"
 export const LIVE_STATUSES = ["waiting", "inProgress", "needsYou", "passed", "stopped"]
@@ -27,6 +43,16 @@ export function newCode(taken, rnd = Math.random) {
     for (let i = 0; i < 6; i++) c += CODE_CHARS[Math.floor(rnd() * CODE_CHARS.length) % CODE_CHARS.length]
     if (!taken.has(c)) return c
   }
+}
+
+const newKey = () => crypto.randomBytes(16).toString("hex")
+
+/** A key compared whole, in constant time: a wrong, short or missing one is refused. */
+export function keyOk(want, given) {
+  if (typeof want !== "string" || !want || typeof given !== "string") return false
+  const a = Buffer.from(want)
+  const b = Buffer.from(given)
+  return a.length === b.length && crypto.timingSafeEqual(a, b)
 }
 
 const str = (x, n) => (typeof x === "string" ? x.slice(0, n) : "")
@@ -71,18 +97,52 @@ function cleanSettings(x = {}) {
 export function createLive(body, code, now = Date.now()) {
   const loan = cleanLoan(body?.loan)
   if (!loan || !LANGS.includes(body?.lang)) return null
-  return { code, loan, lang: body.lang, settings: cleanSettings(body.settings), status: "waiting", facts: [], recap: [], explained: 0, reason: null, created: now, updated: now }
+  return { code, loan, lang: body.lang, settings: cleanSettings(body.settings), status: "waiting", facts: [], recap: [], explained: 0, reason: null, created: now, updated: now, officerKey: newKey(), kioskKey: null, claimedAt: null }
+}
+
+const KEY_RE = /^[0-9a-f]{32}$/
+
+/**
+  Her screen opens the code: the first screen's key is bound to the session (one it brings, so two
+  opens from the same screen at once agree; or a new one); the same screen, with that key, opens
+  it again after a reload. Any other screen: null.
+*/
+export function claimKiosk(l, given, now = Date.now()) {
+  if (!l.kioskKey) {
+    const key = typeof given === "string" && KEY_RE.test(given) ? given : newKey()
+    return { l: { ...l, kioskKey: key, claimedAt: now, updated: now }, key }
+  }
+  return keyOk(l.kioskKey, given) ? { l, key: given } : null
+}
+
+/** Counts wrong codes and keys from one address; true once it has had too many in the window. */
+export function limited(m, key, now = Date.now(), miss = false) {
+  let e = m.get(key)
+  if (!e || now - e.since >= LIMIT_WINDOW) {
+    if (!miss) {
+      m.delete(key)
+      return false
+    }
+    e = { n: 0, since: now }
+  }
+  if (miss) {
+    e = { n: e.n + 1, since: e.since }
+    m.set(key, e)
+    // forget old entries now and then, so the table stays small
+    if (m.size > 5000) for (const [k, v] of m) if (now - v.since >= LIMIT_WINDOW) m.delete(k)
+  }
+  return e.n >= LIMIT
 }
 
 /** What the kiosk gets: the loan to explain, how to say it, and the officer's two actions. */
 export const liveForKiosk = (l) => ({ code: l.code, loan: l.loan, lang: l.lang, settings: l.settings, status: l.status, explained: l.explained })
 
-/** What the officer's console gets: where she is, never what she said; at her seal, the facts never asked, to recap in person. */
-export const liveForOfficer = (l) => ({ code: l.code, status: l.status, facts: l.facts, recap: l.recap ?? [], explained: l.explained, reason: l.reason, updated: l.updated })
+/** What the officer's console gets: where she is, never what she said; at her seal, the facts never asked, to recap in person; whether her screen has opened the code. */
+export const liveForOfficer = (l) => ({ code: l.code, status: l.status, facts: l.facts, recap: l.recap ?? [], opened: l.claimedAt != null, explained: l.explained, reason: l.reason, updated: l.updated })
 
-/** The kiosk's news: a known status (never "stopped": only the officer stops) and known facts. */
+/** The kiosk's news: a known status (never "stopped": only the officer stops) and known facts. Her seal and the officer's stop are final. */
 export function applyStatus(l, b, now = Date.now()) {
-  if (l.status === "stopped" || !LIVE_STATUSES.includes(b?.status) || b.status === "stopped") return l
+  if (l.status === "stopped" || l.status === "passed" || !LIVE_STATUSES.includes(b?.status) || b.status === "stopped") return l
   const facts = b.status === "needsYou" && Array.isArray(b.facts) ? FACTS.filter((f) => b.facts.includes(f)) : []
   const recap = b.status === "passed" && Array.isArray(b.recap) ? COVER.filter((f) => b.recap.includes(f)) : []
   return { ...l, status: b.status, facts, recap, updated: now }
@@ -103,8 +163,8 @@ export function normalizeOverride(l, b, now = Date.now()) {
   return { flag, stopped: { ...l, status: "stopped", reason, updated: now } }
 }
 
-/** Forget sessions with no news for two hours. */
+/** Forget sessions with no news for two hours, and codes no screen opened within fifteen minutes. */
 export function pruneLive(m, now = Date.now()) {
-  for (const [code, l] of m) if (now - l.updated > LIVE_TTL) m.delete(code)
+  for (const [code, l] of m) if (now - l.updated > LIVE_TTL || (l.claimedAt == null && now - l.created > CLAIM_TTL)) m.delete(code)
   return m
 }

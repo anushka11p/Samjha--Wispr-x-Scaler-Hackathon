@@ -6,7 +6,7 @@
   Also: "क्या आप अकेली हैं?" before any amount is said out loud.
 */
 import { describe, expect, it } from "vitest"
-import { applyStatus, CODE_CHARS, createLive, explained, LIVE_STATUSES, LIVE_TTL, liveForKiosk, liveForOfficer, newCode, normalizeOverride, pruneLive } from "../../server/live.mjs"
+import { applyStatus, CLAIM_TTL, claimKiosk, CODE_CHARS, createLive, explained, keyOk, limited, LIVE_STATUSES, LIVE_TTL, liveForKiosk, liveForOfficer, newCode, normalizeOverride, pruneLive } from "../../server/live.mjs"
 import { normalizeSession, stats } from "../../server/index.mjs"
 import { drive, fresh, heard, makeEnv, saidIn } from "./harness"
 import { answerModeOf, liveStatusOf, type Effect, type Env, type Event, type FlowState } from "./machine"
@@ -191,7 +191,7 @@ describe("a live session on the server", () => {
   it("the kiosk gets the loan to explain; the officer gets status only", () => {
     const l = createLive(body, "ABCDEF", 1000)!
     expect(liveForKiosk(l).loan.emi).toBe(GRACE.emi)
-    expect(Object.keys(liveForOfficer(l)).sort()).toEqual(["code", "explained", "facts", "reason", "recap", "status", "updated"])
+    expect(Object.keys(liveForOfficer(l)).sort()).toEqual(["code", "explained", "facts", "opened", "reason", "recap", "status", "updated"])
   })
 
   it("takes only a known status and known facts from the kiosk, and a stopped session stays stopped", () => {
@@ -235,10 +235,86 @@ describe("a live session on the server", () => {
     expect(o.stopped.reason).toBe("She had to leave for the bus")
   })
 
-  it("is forgotten two hours after its last news", () => {
-    const m = new Map([["AAAAAA", createLive(body, "AAAAAA", 0)!], ["BBBBBB", createLive(body, "BBBBBB", LIVE_TTL)!]])
+  it("once her screen has it, is forgotten two hours after its last news", () => {
+    const a = claimKiosk(createLive(body, "AAAAAA", 0)!, null, 0)!.l
+    const b = claimKiosk(createLive(body, "BBBBBB", LIVE_TTL)!, null, LIVE_TTL)!.l
+    const m = new Map([["AAAAAA", a], ["BBBBBB", b]])
     pruneLive(m, LIVE_TTL + 1)
     expect([...m.keys()]).toEqual(["BBBBBB"])
+  })
+
+  it("a code no screen opened is forgotten after fifteen minutes", () => {
+    expect(CLAIM_TTL).toBe(15 * 60 * 1000)
+    const m = new Map([["AAAAAA", createLive(body, "AAAAAA", 0)!], ["BBBBBB", createLive(body, "BBBBBB", 1)!]])
+    pruneLive(m, CLAIM_TTL + 1)
+    expect([...m.keys()]).toEqual(["BBBBBB"])
+    pruneLive(m, CLAIM_TTL + 2)
+    expect([...m.keys()]).toEqual([])
+  })
+})
+
+describe("who may do what with a code", () => {
+  it("the officer's console gets a key of its own when it starts the session; her screen gets none until it opens the code", () => {
+    const l = createLive(body, "ABCDEF", 1000)!
+    expect(l.officerKey).toMatch(/^[0-9a-f]{32}$/)
+    expect(createLive(body, "ABCDEF", 1000)!.officerKey).not.toBe(l.officerKey)
+    expect(l.kioskKey).toBeNull()
+    // neither view carries a key
+    expect(JSON.stringify(liveForKiosk(l))).not.toContain(l.officerKey)
+    expect(JSON.stringify(liveForOfficer(l))).not.toContain(l.officerKey)
+  })
+
+  it("a key is checked whole: a wrong one, a short one or none is refused", () => {
+    const l = createLive(body, "ABCDEF", 1000)!
+    expect(keyOk(l.officerKey, l.officerKey)).toBe(true)
+    expect(keyOk(l.officerKey, l.officerKey.slice(0, 31))).toBe(false)
+    expect(keyOk(l.officerKey, "0".repeat(32))).toBe(false)
+    expect(keyOk(l.officerKey, "")).toBe(false)
+    expect(keyOk(l.officerKey, undefined)).toBe(false)
+    expect(keyOk(null, "")).toBe(false)
+  })
+
+  it("her screen opens a code once: the first screen gets its key, and only that key opens it again", () => {
+    const l = createLive(body, "ABCDEF", 1000)!
+    const first = claimKiosk(l, null, 2000)!
+    expect(first.key).toMatch(/^[0-9a-f]{32}$/)
+    expect(first.key).not.toBe(l.officerKey)
+    expect(first.l).toMatchObject({ kioskKey: first.key, claimedAt: 2000 })
+    // the same screen, after a reload
+    expect(claimKiosk(first.l, first.key, 3000)!.key).toBe(first.key)
+    // another screen with the code
+    expect(claimKiosk(first.l, null, 3000)).toBeNull()
+    expect(claimKiosk(first.l, "f".repeat(32), 3000)).toBeNull()
+  })
+
+  it("her screen may bring its own key, so two opens from the same screen at once both get in; a malformed one is never bound", () => {
+    const mine = "0123456789abcdef".repeat(2)
+    const first = claimKiosk(createLive(body, "ABCDEF", 1000)!, mine, 2000)!
+    expect(first.key).toBe(mine)
+    expect(claimKiosk(first.l, mine, 2001)!.key).toBe(mine)
+    const junk = claimKiosk(createLive(body, "ABCDEF", 1000)!, "not-a-key", 2000)!
+    expect(junk.key).toMatch(/^[0-9a-f]{32}$/)
+    expect(junk.key).not.toBe("not-a-key")
+  })
+
+  it("her seal and the officer's stop are final: nothing her screen sends moves them", () => {
+    let l = applyStatus(createLive(body, "ABCDEF", 1000)!, { status: "passed", recap: ["grace"] }, 2000)
+    expect(applyStatus(l, { status: "inProgress" }, 3000)).toBe(l)
+    expect(applyStatus(l, { status: "needsYou", facts: ["lateFee"] }, 3000)).toBe(l)
+    l = normalizeOverride(applyStatus(createLive(body, "ABCDEF", 1000)!, { status: "inProgress" }, 2000), { reason: "She had to leave for the bus" }, 3000)!.stopped
+    expect(applyStatus(l, { status: "inProgress" }, 4000)).toBe(l)
+  })
+
+  it("too many wrong codes or keys from one place, and it is refused for ten minutes", () => {
+    const m = new Map()
+    for (let i = 0; i < 19; i++) expect(limited(m, "1.2.3.4", 1000 + i, true)).toBe(false)
+    expect(limited(m, "1.2.3.4", 2000, true)).toBe(true)
+    // a right one doesn't count, but doesn't lift it either
+    expect(limited(m, "1.2.3.4", 3000, false)).toBe(true)
+    // somewhere else is not limited
+    expect(limited(m, "5.6.7.8", 3000, false)).toBe(false)
+    // ten minutes after the first miss, it starts again
+    expect(limited(m, "1.2.3.4", 1000 + 10 * 60 * 1000, false)).toBe(false)
   })
 })
 

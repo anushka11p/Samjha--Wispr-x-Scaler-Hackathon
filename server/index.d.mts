@@ -25,3 +25,4 @@ export function expired(list: any[], days: number, now?: number): any[]
 export function cleanChecks(c: any): any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function flagsOf(s: any): string[]
+export const server: import("node:http").Server

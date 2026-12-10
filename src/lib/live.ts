@@ -1,6 +1,8 @@
 /*
   The officer's console and her kiosk, linked by a six-character code (server/live.mjs).
   The kiosk sends where she is, never what she said; the console gets that status only.
+  Each side has its own key: the console's comes when it starts the session, her screen's when it
+  first opens the code. The server refuses each side's actions without its key.
 */
 import { API } from "@/voice/cloud"
 import type { FactId, Loan } from "./kfs"
@@ -11,24 +13,77 @@ export type LiveStatus = "waiting" | "inProgress" | "needsYou" | "passed" | "sto
 export type LiveSettings = { handsFree: boolean; fastVoice: boolean; voiceEngine: "natural" | "phone"; speaker: string; recordAudio: boolean }
 export type KioskLive = { code: string; loan: Loan; lang: Lang; settings: LiveSettings; status: LiveStatus; explained: number }
 /** recap: at her seal, the facts required for everyone that no situation asked, for the officer to go over in person */
-export type OfficerLive = { code: string; status: LiveStatus; facts: FactId[]; recap: CoverFact[]; explained: number; reason: string | null; updated: number }
+export type OfficerLive = { code: string; status: LiveStatus; facts: FactId[]; recap: CoverFact[]; opened: boolean; explained: number; reason: string | null; updated: number }
+/** The console's session: the code to give her, and the console's own key. */
+export type OfficerSession = { code: string; officerKey: string }
 
-async function call<T>(path: string, body?: unknown): Promise<T | null> {
+async function send<T>(path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; data: T | null }> {
   try {
-    const r = await fetch(`${API}/live${path}`, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
-    return r.ok ? ((await r.json()) as T) : null
+    const r = await fetch(
+      `${API}/live${path}`,
+      body === undefined ? { cache: "no-store", headers } : { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) },
+    )
+    return { status: r.status, data: r.ok ? ((await r.json()) as T) : null }
   } catch {
-    return null
+    return { status: 0, data: null }
   }
 }
+const call = async <T,>(path: string, body?: unknown, headers?: Record<string, string>) => (await send<T>(path, body, headers)).data
+const asOfficer = (key: string) => ({ "x-officer-key": key })
+const asKiosk = (key: string) => ({ "x-kiosk-key": key })
 
-/** The officer starts a session for her screen: the code, or null if the server can't be reached. */
-export const createLive = async (b: { loan: Loan; lang: Lang; settings: LiveSettings }) => (await call<{ code: string }>("", b))?.code ?? null
-export const kioskLive = (code: string) => call<KioskLive>(`/${code}`)
-export const officerLive = (code: string) => call<OfficerLive>(`/${code}/status`)
-export const sendStatus = (code: string, st: { status: string; facts: FactId[]; recap: CoverFact[] }) => call<{ ok: boolean }>(`/${code}/status`, st)
-export const sayExplained = (code: string) => call<OfficerLive>(`/${code}/explained`, {})
-export const overrideLive = (code: string, reason: string) => call<OfficerLive>(`/${code}/override`, { reason })
+/** The officer starts a session for her screen: the code and the console's key, or null if the server can't be reached. */
+export const createLive = (b: { loan: Loan; lang: Lang; settings: LiveSettings }) => call<OfficerSession>("", b)
+/**
+  What asking after a code heard: its news; gone (it closed, or isn't this side's: the server
+  answers both the same), so stop asking; or no answer from the server, so ask again.
+*/
+export type Heard<T> = { kind: "ok"; live: T } | { kind: "gone" } | { kind: "offline" }
+const heard = <T,>(r: { status: number; data: T | null }): Heard<T> => (r.data ? { kind: "ok", live: r.data } : r.status === 404 ? { kind: "gone" } : { kind: "offline" })
+
+export const officerLive = async (code: string, key: string) => heard(await send<OfficerLive>(`/${code}/status`, undefined, asOfficer(key)))
+export const sayExplained = (code: string, key: string) => call<OfficerLive>(`/${code}/explained`, {}, asOfficer(key))
+export const overrideLive = (code: string, reason: string, key: string) => call<OfficerLive>(`/${code}/override`, { reason }, asOfficer(key))
+
+/**
+  Her screen opens the code: the first time it gets the loan and its key; with that key (after a
+  reload) it opens again. Otherwise why not: no such code, another screen has it, too many tries
+  from here, or no server.
+*/
+export type KioskOpen = { kind: "open"; live: KioskLive; key: string } | { kind: "missing" | "taken" | "limited" | "offline" }
+export async function openKiosk(code: string, key: string | null): Promise<KioskOpen> {
+  const r = await send<KioskLive & { kioskKey: string }>(`/${code}/claim`, {}, key ? asKiosk(key) : {})
+  if (r.data) {
+    const { kioskKey, ...live } = r.data
+    return { kind: "open", live, key: kioskKey }
+  }
+  return { kind: r.status === 404 ? "missing" : r.status === 409 ? "taken" : r.status === 429 ? "limited" : "offline" }
+}
+export const kioskLive = async (code: string, key: string) => heard(await send<KioskLive>(`/${code}`, undefined, asKiosk(key)))
+export const sendStatus = (code: string, st: { status: string; facts: FactId[]; recap: CoverFact[] }, key: string) => call<{ ok: boolean }>(`/${code}/status`, st, asKiosk(key))
+
+/**
+  Asks now, then `ms` after each answer, until an answer says stop (false) or the screen stops it
+  (the function it returns). One ask at a time: a slow server never gets a queue of them.
+*/
+export function poll(ms: number, ask: () => Promise<boolean>): () => void {
+  let on = true
+  let t: ReturnType<typeof setTimeout> | undefined
+  const run = async () => {
+    let again = true
+    try {
+      again = await ask()
+    } catch {
+      // one answer that went wrong doesn't end the watching
+    }
+    if (on && again) t = setTimeout(run, ms)
+  }
+  void run()
+  return () => {
+    on = false
+    clearTimeout(t)
+  }
+}
 
 /** Her screen's address: this app, at /#/b/CODE. */
 export const kioskUrl = (code: string) => `${location.origin}${location.pathname}#/b/${code}`
