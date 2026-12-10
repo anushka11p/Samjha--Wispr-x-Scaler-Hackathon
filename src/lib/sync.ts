@@ -27,6 +27,12 @@ export type SessionFact = {
   via: Via[]
 }
 
+/**
+  One situation of the scenario check, as the lender sees it: Sarathi's light, the number it
+  asked, and how she did. FIREWALL: never the story, the trouble or her kind of work (profile.ts).
+*/
+export type ScenarioPayload = { light: "green" | "amber" | "red"; fact: FactId; choiceOk: boolean; numberOk: boolean | null; ok: boolean; ms: number }
+
 export type SessionPayload = {
   id: string
   loanId: string
@@ -53,6 +59,9 @@ export type SessionPayload = {
   hash?: string
   /** FIREWALL: her life profile is never sent to the lender (profile.ts). This makes code that tried not compile. */
   profile?: never
+  /** which check she did: the five questions, or situations from her life (older apps send neither) */
+  mode?: "recall" | "scenario"
+  scenarios?: ScenarioPayload[]
 }
 
 export type SignedReply = { id: string; signed: boolean; signature?: string; signedAt?: number; voucher?: string }

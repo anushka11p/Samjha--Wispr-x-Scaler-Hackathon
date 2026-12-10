@@ -12,6 +12,7 @@ import { Link } from "react-router-dom"
 import { AlertTriangle, ArrowLeft, BadgeCheck, Check, Download, GraduationCap, Languages, Lock, Search, ShieldCheck, X } from "lucide-react"
 import { Logo } from "@/components/app/parts"
 import { API } from "@/voice/cloud"
+import { SITUATIONAL } from "@/lib/scenarios"
 import { cn, rupees } from "@/lib/utils"
 import type { FactId } from "@/lib/kfs"
 
@@ -88,8 +89,11 @@ type Lookup = {
     signatureValid: boolean | null
     hash?: string
     voucher?: string
-    record?: { v: number; kfs?: string; facts: Array<{ f: FactId; ok: 0 | 1; n: number; heard?: string; g?: "exact" | "approx"; val: number | boolean | null; via: string; h?: 0 | 1 }> }
+    record?: { v: number; kfs?: string; facts: Array<{ f: FactId; ok: 0 | 1; n: number; heard?: string; g?: "exact" | "approx"; val: number | boolean | null; via: string; h?: 0 | 1 }>; sc?: Array<{ l: string; f: FactId; c: 0 | 1 | null; n: 0 | 1 | null; ok: 0 | 1 }> }
     facts: Array<{ f: FactId; tries: number; firstTry: boolean; passed: boolean; grade?: "exact" | "approx" | null; helped?: boolean; askedOfficer?: boolean; unclear?: number }>
+    /** the scenario check: situations from her life instead of the five questions */
+    mode?: "recall" | "scenario"
+    scenarios?: Array<{ light: "green" | "amber" | "red"; fact: FactId; choiceOk: boolean; numberOk: boolean | null; ok: boolean }>
   }>
 }
 
@@ -107,9 +111,25 @@ const readKey = () => {
   }
 }
 
-function GradeBadge({ g, ok }: { g?: "exact" | "approx" | null; ok: boolean }) {
+function GradeBadge({ g, ok, explained }: { g?: "exact" | "approx" | null; ok: boolean; explained?: boolean }) {
+  if (explained) return <span className="rounded-full bg-forest/[0.08] px-2 py-0.5 text-[12.5px] font-semibold">Explained, not asked</span>
   if (!ok) return <span className="rounded-full bg-rose/25 px-2 py-0.5 text-[12.5px] font-semibold">Unresolved</span>
   return g === "approx" ? <span className="rounded-full bg-haldi/35 px-2 py-0.5 text-[12.5px] font-semibold">Approximate</span> : <span className="rounded-full bg-moss/35 px-2 py-0.5 text-[12.5px] font-semibold">Exact</span>
+}
+
+const LIGHT_NAME = { green: "pay on time", amber: "pay inside the grace days", red: "tell the officer early" } as const
+/** The scenario check, as the lender sees it: each situation's right answer and how she did. Never the story or her work. */
+function Situations({ list }: { list: NonNullable<Lookup["sessions"][number]["scenarios"]> }) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[13px]">
+      <span className="font-semibold">Situations:</span>
+      {list.map((x, i) => (
+        <span key={i} className={cn("rounded-full px-2 py-0.5 font-medium", x.ok ? "bg-moss/35" : "bg-rose/25")}>
+          {x.ok ? "right" : x.choiceOk ? "choice right, amount wrong" : "wrong choice"}: {LIGHT_NAME[x.light]}, then {FACT_NAME[x.fact].toLowerCase()}
+        </span>
+      ))}
+    </div>
+  )
 }
 
 export default function LenderPage() {
@@ -480,18 +500,22 @@ export default function LenderPage() {
                               <span className="text-forest/65">{s.outcome === "sealed" ? "not signed" : s.outcome === "incomplete" ? "incomplete: stopped partway" : "not finished: officer explaining in person"}</span>
                             )}
                           </div>
+                          {s.scenarios?.length ? <Situations list={s.scenarios} /> : null}
                           {s.record ? (
                             <ul className="mt-2 space-y-0.5">
                               {s.record.facts.map((f) => (
                                 <li key={f.f} className="flex flex-wrap items-center gap-2">
-                                  {f.ok ? <Check className="size-4 shrink-0 text-teal" strokeWidth={3} /> : <X className="size-4 shrink-0 text-haldi-ink" strokeWidth={3} />}
+                                  {s.record?.sc && f.n === 0 ? <span className="grid size-4 shrink-0 place-items-center text-forest/50">·</span> : f.ok ? <Check className="size-4 shrink-0 text-teal" strokeWidth={3} /> : <X className="size-4 shrink-0 text-haldi-ink" strokeWidth={3} />}
                                   <span>{FACT_NAME[f.f]}</span>
-                                  <GradeBadge g={f.g} ok={!!f.ok} />
-                                  <span className="text-forest/65">
-                                    {typeof f.val === "number" ? `${rupees(f.val)}, ` : ""}
-                                    {f.n} {f.n === 1 ? "try" : "tries"}
-                                    {f.h ? ", officer explained first" : ""}
-                                  </span>
+                                  <GradeBadge g={f.g} ok={!!f.ok} explained={!!s.record?.sc && f.n === 0} />
+                                  {s.record?.sc && f.n === 0 ? null : (
+                                    <span className="text-forest/65">
+                                      {/* a situation's late fee or payoff answer is for its own days late or month: not the loan's figure */}
+                                      {s.record?.sc && SITUATIONAL.includes(f.f) ? "in a situation, " : typeof f.val === "number" ? `${rupees(f.val)}, ` : ""}
+                                      {f.n} {f.n === 1 ? "try" : "tries"}
+                                      {f.h ? ", officer explained first" : ""}
+                                    </span>
+                                  )}
                                   {f.heard ? <span className="text-forest/60">(older record: “{f.heard}”)</span> : null}
                                 </li>
                               ))}
@@ -500,13 +524,15 @@ export default function LenderPage() {
                             <ul className="mt-2 space-y-0.5">
                               {s.facts.map((f) => (
                                 <li key={f.f} className="flex flex-wrap items-center gap-2">
-                                  {f.passed ? <Check className="size-4 shrink-0 text-teal" strokeWidth={3} /> : <X className="size-4 shrink-0 text-haldi-ink" strokeWidth={3} />}
+                                  {s.mode === "scenario" && f.tries === 0 ? <span className="grid size-4 shrink-0 place-items-center text-forest/50">·</span> : f.passed ? <Check className="size-4 shrink-0 text-teal" strokeWidth={3} /> : <X className="size-4 shrink-0 text-haldi-ink" strokeWidth={3} />}
                                   <span>{FACT_NAME[f.f]}</span>
-                                  <GradeBadge g={f.grade} ok={f.passed} />
-                                  <span className="text-forest/65">
-                                    {f.tries} {f.tries === 1 ? "try" : "tries"}
-                                    {f.askedOfficer ? ", she asked for the officer" : ""}
-                                  </span>
+                                  <GradeBadge g={f.grade} ok={f.passed} explained={s.mode === "scenario" && f.tries === 0} />
+                                  {s.mode === "scenario" && f.tries === 0 ? null : (
+                                    <span className="text-forest/65">
+                                      {f.tries} {f.tries === 1 ? "try" : "tries"}
+                                      {f.askedOfficer ? ", she asked for the officer" : ""}
+                                    </span>
+                                  )}
                                 </li>
                               ))}
                             </ul>

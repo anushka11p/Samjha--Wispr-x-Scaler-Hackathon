@@ -18,6 +18,8 @@ import { FactSwatch } from "@/components/app/visuals"
 import { Logo } from "@/components/app/parts"
 import { say } from "@/voice/speech"
 import { cn, maskId, rupees } from "@/lib/utils"
+import { hasScenarios } from "@/lib/scenarios"
+import { SCENARIO_LINES } from "@/lib/scenario-lines"
 
 export default function CopyPage() {
   const [params] = useSearchParams()
@@ -100,9 +102,14 @@ export default function CopyPage() {
         <div className="mt-6 space-y-3">
           {FACTS.map((f) => {
             const rec = r.facts.find((x) => x.f === f)
+            // the scenario check: a fact told to her but never asked was explained, not failed
+            const explained = !!r.sc && rec?.n === 0
+            const explainedLabel = hasScenarios(r.lang) ? SCENARIO_LINES[r.lang].ui.explained : null
             return (
               <div key={f} className="relative">
                 <FactSwatch fact={f} pack={pack} t={t} n={f === "lateFee" ? 2 : undefined} />
+                {/* the grace days the officer entered: no fee until then (lines in the five scenario languages) */}
+                {f === "lateFee" && t.grace > 0 && hasScenarios(r.lang) ? <p className="mt-2 px-2 text-[15px] leading-snug text-forest/80">{SCENARIO_LINES[r.lang].graceCard(t.grace)}</p> : null}
                 <button
                   type="button"
                   onClick={() => void say(fx[f].explain, r.lang)}
@@ -111,7 +118,13 @@ export default function CopyPage() {
                 >
                   <Play className="size-4 fill-forest" />
                 </button>
-                {rec ? (
+                {rec && explained ? (
+                  explainedLabel ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 px-2 text-[15px] text-forest/80">
+                      <span className="rounded-full bg-forest/10 px-2.5 py-0.5 text-[13px] font-semibold">{explainedLabel}</span>
+                    </div>
+                  ) : null
+                ) : rec ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2 px-2 text-[15px] text-forest/80">
                     <span className={cn("rounded-full px-2.5 py-0.5 text-[13px] font-semibold", !rec.ok ? "bg-rose/25" : rec.g === "approx" ? "bg-haldi/35" : "bg-moss/35")}>
                       {!rec.ok ? sk.officerWill : rec.g === "approx" ? sk.close : sk.exact}

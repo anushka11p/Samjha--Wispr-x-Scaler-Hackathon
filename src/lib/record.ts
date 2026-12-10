@@ -53,6 +53,9 @@ export type LoanSnapshot = {
   fcPct: number
   fcWithin: number
   grievance: string
+  /** grace days after the due date, and the due day, when the officer entered them (signed only then, so older records keep their code) */
+  grace?: number
+  due?: number
 }
 
 export type Consent = { voice: boolean; keepAudio: boolean }
@@ -97,7 +100,12 @@ export type SealedRecord = {
   facts: SealedFact[]
   /** FIREWALL: her life profile is never in the record the lender verifies (profile.ts) */
   profile?: never
+  /** the scenario check, when it was the check (scenarios.ts): one entry per situation, no story, no kind of work */
+  sc?: SealedScenario[]
 }
+
+/** One situation: Sarathi's light, the number it asked, her choice and her number (1 right, 0 not, null not asked), and both together. */
+export type SealedScenario = { l: "green" | "amber" | "red"; f: FactId; c: 0 | 1 | null; n: 0 | 1 | null; ok: 0 | 1 }
 
 function hex(buf: ArrayBuffer) {
   return Array.from(new Uint8Array(buf))
@@ -109,7 +117,11 @@ export async function sha256(text: string) {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))
 }
 
-const loanArr = (l: LoanSnapshot) => [l.id, l.lender, l.product, l.amount, l.fee, l.months, l.emi, l.late, l.fcPct, l.fcWithin, l.grievance]
+const loanArr = (l: LoanSnapshot) => {
+  const a: Array<string | number> = [l.id, l.lender, l.product, l.amount, l.fee, l.months, l.emi, l.late, l.fcPct, l.fcWithin, l.grievance]
+  // grace days and the due day are signed when entered; a loan without them keeps the code it always had
+  return l.grace !== undefined || l.due !== undefined ? [...a, l.grace ?? 0, l.due ?? 0] : a
+}
 
 /** The Key Facts Statement alone, canonical, for its fingerprint. */
 export const canonicalLoan = (l: LoanSnapshot) => JSON.stringify(loanArr(l))
@@ -118,8 +130,8 @@ export const kfsFingerprint = async (l: LoanSnapshot) => (await sha256(canonical
 /** Canonical JSON (fixed order) so the same record always gives the same code. */
 export function canonical(r: SealedRecord) {
   const l = r.loan
-  if (r.v === 3)
-    return JSON.stringify([
+  if (r.v === 3) {
+    const v3: unknown[] = [
       3,
       r.sid ?? "",
       loanArr(l),
@@ -130,7 +142,11 @@ export function canonical(r: SealedRecord) {
       r.started,
       r.sealed,
       r.facts.map((f) => [f.f, f.ok, f.n, f.g ?? "", f.d ?? 0, f.u ?? 0, f.h ?? 0, f.val, f.via]),
-    ])
+    ]
+    // the scenario check, when it was the check: a record without one keeps the code it always had
+    if (r.sc) v3.push(r.sc.map((x) => [x.l, x.f, x.c ?? -1, x.n ?? -1, x.ok]))
+    return JSON.stringify(v3)
+  }
   return JSON.stringify([
     r.v,
     [l.id, l.lender, l.product, l.amount, l.fee, l.months, l.emi, l.late, l.fcPct, l.fcWithin, l.grievance],
@@ -158,6 +174,8 @@ export function snapshot(loan: Loan): LoanSnapshot {
     fcPct: loan.foreclosure.pct,
     fcWithin: loan.foreclosure.withinMonths,
     grievance: loan.grievance,
+    ...(loan.graceDays !== undefined ? { grace: loan.graceDays } : {}),
+    ...(loan.dueDay !== undefined ? { due: loan.dueDay } : {}),
   }
 }
 
@@ -177,13 +195,16 @@ export function loanFromRecord(r: SealedRecord): Loan {
     lateFee: s.late,
     foreclosure: { pct: s.fcPct, withinMonths: s.fcWithin },
     grievance: s.grievance,
+    ...(s.grace !== undefined ? { graceDays: s.grace } : {}),
+    ...(s.due !== undefined ? { dueDay: s.due } : {}),
   }
 }
 
 export type RecordMeta = { sid: string; kfs: string; consentAt: number | null; disclosed: FactId[] }
 
-export function buildRecord(lang: Lang, started: number, facts: Record<FactId, FactRecord>, loan: Loan, consent: Consent, meta: RecordMeta, sealed = Date.now()): SealedRecord {
+export function buildRecord(lang: Lang, started: number, facts: Record<FactId, FactRecord>, loan: Loan, consent: Consent, meta: RecordMeta, sealed = Date.now(), sc?: SealedScenario[]): SealedRecord {
   return {
+    ...(sc?.length ? { sc } : {}),
     v: 3,
     sid: meta.sid,
     loan: snapshot(loan),

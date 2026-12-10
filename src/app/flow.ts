@@ -361,6 +361,10 @@ class Flow {
   pickPicture(choice: number | boolean) {
     this.dispatch({ type: "picture", choice })
   }
+  /** One of a situation's three tiles (the scenario check). */
+  choose(option: number) {
+    this.dispatch({ type: "choose", option })
+  }
   typed(text: string) {
     if (!text.trim()) return
     this.dispatch({ type: "heard", alts: [text.trim()], via: "typed", clip: null, auto: false })

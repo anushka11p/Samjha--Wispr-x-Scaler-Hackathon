@@ -23,6 +23,8 @@ export type Question = {
   exclude: number[]
   /** picture fallback when the microphone can't hear her */
   choices: Array<number | boolean>
+  /** the number part of a scenario (scenarios.ts): asked in its own words; late is the days late it asks about */
+  scenario?: { late?: number }
 }
 
 let seq = 0

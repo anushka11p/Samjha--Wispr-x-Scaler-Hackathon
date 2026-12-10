@@ -419,7 +419,8 @@ function LoanCard({ loan, lit, editable }: { loan: Loan; lit: (f: Field) => bool
   const set = (p: Partial<Loan>) => flow.setLoan({ ...s.loan, ...p })
   const setFc = (p: Partial<Loan["foreclosure"]>) => flow.setLoan({ ...s.loan, foreclosure: { ...s.loan.foreclosure, ...p } })
   const show = (n: number, f: (n: number) => string) => (Number.isFinite(n) && n > 0 ? f(n) : "—")
-  const rows: Array<[string, Field, React.ReactNode, React.ReactNode]> = [
+  // grace days and the due day are optional: the scenario check uses them, and no grace entered means none
+  const rows: Array<[string, Field | null, React.ReactNode, React.ReactNode]> = [
     ["Loan amount", "amount", show(loan.amount, rupees), <NumberField label="Loan amount" value={loan.amount} onChange={(n) => set({ amount: n })} lit={lit("amount")} prefix="₹" className="w-[8.5rem]" />],
     ["Processing fee", "fee", show(loan.processingFee, rupees), <NumberField label="Processing fee" value={loan.processingFee} onChange={(n) => set({ processingFee: n })} lit={lit("fee")} prefix="₹" className="w-[8.5rem]" />],
     ["Monthly instalment", "emi", show(loan.emi, rupees), <NumberField label="Monthly instalment" value={loan.emi} onChange={(n) => set({ emi: n })} lit={lit("emi")} prefix="₹" className="w-[8.5rem]" />],
@@ -434,11 +435,13 @@ function LoanCard({ loan, lit, editable }: { loan: Loan; lit: (f: Field) => bool
         <NumberField label="Early payoff window, months" value={loan.foreclosure.withinMonths} onChange={(n) => setFc({ withinMonths: n })} lit={lit("within")} suffix="mo" />
       </div>,
     ],
+    ["Grace days after due date", null, loan.graceDays ? `${loan.graceDays} days` : "None", <NumberField label="Grace days after the due date" value={loan.graceDays ?? 0} onChange={(n) => set({ graceDays: Number.isFinite(n) ? n : undefined })} suffix="days" className="w-[8.5rem]" />],
+    ["Instalment due on", null, loan.dueDay ? `day ${loan.dueDay}` : "—", <NumberField label="Day of the month the instalment is due" value={loan.dueDay ?? NaN} onChange={(n) => set({ dueDay: Number.isFinite(n) && n > 0 ? n : undefined })} prefix="day" className="w-[8.5rem]" />],
   ]
   return (
     <section className="card mt-4 overflow-hidden rounded-2xl py-1.5">
       {rows.map(([label, f, value, field]) => (
-        <div key={label} className={cn("flex items-center justify-between gap-3 px-4 py-2 transition-colors duration-500", !editable && (lit(f) || (f === "pct" && lit("within"))) && "bg-moss/25")}>
+        <div key={label} className={cn("flex items-center justify-between gap-3 px-4 py-2 transition-colors duration-500", !editable && f && (lit(f) || (f === "pct" && lit("within"))) && "bg-moss/25")}>
           <span className="text-[14px] font-medium">{label}</span>
           {editable ? field : <span className="tabular text-[15px] font-semibold">{value}</span>}
         </div>
@@ -456,7 +459,7 @@ function Check({ lang }: { lang: Lang }) {
     ["In her hand", rupees(t.inHand)],
     ["Every month", `${rupees(s.loan.emi)} × ${s.loan.months}`],
     ["Total to pay back", rupees(t.total)],
-    ["Paying late", `${rupees(s.loan.lateFee)} each time`],
+    ["Paying late", `${rupees(s.loan.lateFee)} each time${s.loan.graceDays ? `, after ${s.loan.graceDays} grace days` : ""}`],
     ["Paying early", fc.pct === 0 ? "No charge" : `${fc.pct}%, first ${fc.withinMonths} months`],
   ]
   return (

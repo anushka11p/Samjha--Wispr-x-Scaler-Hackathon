@@ -84,6 +84,8 @@ export function gradeQuestion(q: Question, value: number | boolean | null | unde
   if (q.kind === "yesno") return gradeYesNo(q.expected as boolean, typeof value === "boolean" ? value : null)
   const said = typeof value === "number" ? value : null
   const expected = q.expected as number
+  // a scenario's "how much extra?": nothing, or the charge. Exact or wrong: ₹0 is never "close" to ₹2, or to a small fee
+  if (q.scenario && (q.fact === "earlyPayoff" || expected === 0 || said === 0)) return said === null ? "ambiguous" : Math.abs(said - expected) < 0.5 ? "exact" : "incorrect"
   switch (q.fact) {
     case "inHand":
       return gradeNumber("inHand", expected, said, { fee: t.processingFee, confusers: [t.amount] })

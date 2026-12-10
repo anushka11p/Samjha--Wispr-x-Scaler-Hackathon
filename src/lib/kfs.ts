@@ -23,6 +23,10 @@ export type Loan = {
   grievance: string
   /** the APR printed on the paper, if the officer entered it: checked against the APR the numbers give */
   printedApr?: number
+  /** days after the due date with no late fee, if the KFS gives any. None entered means none: Sarathi never says "wait" then */
+  graceDays?: number
+  /** the day of the month the instalment is due (1 to 28), if entered */
+  dueDay?: number
 }
 
 export const DEMO_LOAN: Loan = {
@@ -75,7 +79,7 @@ export function chargePer(pct: number): { amount: number; per: number } {
 export function terms(loan: Loan) {
   const inHand = loan.amount - loan.processingFee
   const total = loan.emi * loan.months
-  return { ...loan, inHand, total, cost: total - inHand, apr: apr(inHand, loan.emi, loan.months), charge: chargePer(loan.foreclosure.pct) }
+  return { ...loan, inHand, total, cost: total - inHand, apr: apr(inHand, loan.emi, loan.months), charge: chargePer(loan.foreclosure.pct), grace: loan.graceDays ?? 0 }
 }
 export type Terms = ReturnType<typeof terms>
 
@@ -91,6 +95,8 @@ export function loanProblems(l: Loan): string[] {
   if (!(l.foreclosure.pct >= 0 && l.foreclosure.pct <= 10)) p.push("Early payoff charge should be between 0% and 10%")
   else if (l.foreclosure.pct > 0 && !(Number.isInteger(l.foreclosure.withinMonths) && l.foreclosure.withinMonths >= 1 && l.foreclosure.withinMonths < l.months))
     p.push("The early payoff window must be shorter than the loan")
+  if (l.graceDays !== undefined && !(Number.isInteger(l.graceDays) && l.graceDays >= 0 && l.graceDays <= 30)) p.push("Grace days must be a whole number from 0 to 30")
+  if (l.dueDay !== undefined && !(Number.isInteger(l.dueDay) && l.dueDay >= 1 && l.dueDay <= 28)) p.push("The due day must be a date from 1 to 28")
   if (!l.borrower.name.trim()) p.push("Borrower's name is missing")
   return p
 }

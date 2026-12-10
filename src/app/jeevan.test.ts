@@ -243,11 +243,15 @@ describe("asked once", () => {
 })
 
 describe("the firewall: the lender never gets her profile", () => {
-  /** Sunita's whole session: profile by voice, then every answer right. */
+  /** Sunita's whole session: profile by voice, then situations from her life (scenarios.ts), every answer right. */
   function sealed() {
     let s = run(toLife("hi"), [...SUNITA, heard("हाँ")])
     for (let i = 0; i < FACTS.length; i++) s = run(s, [{ type: "nextCard" }])
-    for (let g = 0; s.phase === "pictures" && g < 20; g++) s = run(s, [{ type: "picture", choice: s.q!.expected }])
+    expect(s.mode).toBe("scenario")
+    for (let g = 0; (s.phase === "choose" || s.phase === "pictures") && g < 20; g++) {
+      const sc = s.scen.list[s.scen.list.length - 1]
+      s = run(s, [s.phase === "choose" ? { type: "choose", option: sc.answer } : { type: "picture", choice: s.q!.expected }])
+    }
     expect(s.phase).toBe("sealed")
     return s
   }

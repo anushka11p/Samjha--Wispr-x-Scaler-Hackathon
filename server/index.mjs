@@ -214,11 +214,16 @@ export function normalizeSession(s) {
     facts: Array.isArray(s.facts) ? s.facts.slice(0, 5).map(cleanFact) : [],
     asked: Array.isArray(s.asked) ? s.asked.slice(0, 20) : [],
     checks: cleanChecks(s.checks),
+    // the check she did: the five questions, or situations from her life (scenarios.ts)
+    mode: s.mode === "scenario" ? "scenario" : "recall",
+    scenarios: s.mode === "scenario" && Array.isArray(s.scenarios) ? s.scenarios.slice(0, 3).map(cleanScenario) : [],
     received: Date.now(),
     sample: false,
   }
-  // a session is never "completed" while a fact is unresolved
-  if (entry.outcome === "sealed" && entry.facts.some((f) => !f.passed)) entry.outcome = "handback"
+  // a session is never "completed" while a fact is unresolved. In the scenario check a fact she was
+  // never asked was explained, not failed: every fact she was asked must be right, and there must be one
+  const counted = entry.facts.filter((f) => countsIn(entry, f))
+  if (entry.outcome === "sealed" && (counted.some((f) => !f.passed) || (entry.mode === "scenario" && !counted.length))) entry.outcome = "handback"
   entry.flags = flagsOf(entry)
   entry.needsReview = entry.outcome !== "sealed" || entry.flags.length > 0
   return entry
@@ -291,6 +296,24 @@ export function flagsOf(s) {
   if (c.aprGap) out.push("apr-mismatch")
   return out
 }
+/** A fact counts toward the outcome and the dashboard if she was asked it: in the scenario check, some are only explained. */
+export const countsIn = (s, f) => s.mode !== "scenario" || f.tries > 0
+/** The facts she was asked (all five, outside the scenario check). */
+const askedFacts = (s) => s.facts.filter((f) => countsIn(s, f))
+
+const LIGHTS = ["green", "amber", "red"]
+/** One situation, known fields only: never the story, the trouble or her kind of work. */
+function cleanScenario(x) {
+  return {
+    light: LIGHTS.includes(x?.light) ? x.light : "red",
+    fact: factOr(x?.fact),
+    choiceOk: !!x?.choiceOk,
+    numberOk: typeof x?.numberOk === "boolean" ? x.numberOk : null,
+    ok: !!x?.ok,
+    ms: num(x?.ms),
+  }
+}
+
 /** Only known fields, as numbers and flags: no transcript ever reaches the dashboard. */
 function cleanFact(f) {
   const grades = Array.isArray(f?.grades) ? f.grades.filter((g) => ["exact", "approx", "incorrect"].includes(g)).slice(0, 10) : []
@@ -337,7 +360,7 @@ export function stats(all, includeSamples = true) {
   const incomplete = list.filter((s) => s.outcome === "incomplete")
   const minutes = list.map((s) => (s.ended - s.started) / 60000).filter((m) => m > 0 && m < 60)
   const perFact = FACT_IDS.map((f) => {
-    const rows = list.map((s) => s.facts.find((x) => x.f === f)).filter(Boolean)
+    const rows = list.flatMap((s) => s.facts.filter((x) => x.f === f && countsIn(s, x)))
     const first = rows.filter((r) => r.firstTry).length
     const help = rows.filter((r) => !r.passed).length
     const approx = rows.filter((r) => gradeOf(r) === "approx").length
@@ -349,7 +372,7 @@ export function stats(all, includeSamples = true) {
   // understanding, split: did she remember the amounts, and did she understand what the terms mean
   const understanding = {}
   for (const c of ["recall", "meaning"]) {
-    const rows = list.flatMap((s) => s.facts.filter((f) => CHECK[f.f] === c))
+    const rows = list.flatMap((s) => s.facts.filter((f) => CHECK[f.f] === c && countsIn(s, f)))
     understanding[c] = { asked: rows.length, firstTry: rows.length ? rows.filter((f) => f.firstTry).length / rows.length : 0, understood: rows.length ? rows.filter((f) => f.passed).length / rows.length : 0 }
   }
   const confusing = [...perFact].sort((a, b) => a.firstTry - b.firstTry)[0] || null
@@ -379,7 +402,7 @@ export function stats(all, includeSamples = true) {
     const o = (officers[s.officer || "—"] ||= { officer: s.officer || "—", branch: s.branch, sessions: 0, sealed: 0, firstTry: 0, facts: 0, flags: 0, minutes: 0, gaps: {} })
     o.sessions++
     if (s.outcome === "sealed") o.sealed++
-    for (const f of s.facts) {
+    for (const f of askedFacts(s)) {
       o.facts++
       if (f.firstTry) o.firstTry++
       if (!f.firstTry) o.gaps[f.f] = (o.gaps[f.f] || 0) + 1
@@ -402,7 +425,7 @@ export function stats(all, includeSamples = true) {
     if (s.outcome === "sealed") L.sealed++
     if (speechIssue(s)) L.speech++
     L.unclear += unclearOf(s)
-    for (const f of s.facts) {
+    for (const f of askedFacts(s)) {
       L.facts++
       if (f.firstTry) L.firstTry++
       if (gradeOf(f) === "approx") L.approx++
@@ -421,7 +444,7 @@ export function stats(all, includeSamples = true) {
     completed: sealed.length,
     needingHelp: handback.length,
     incomplete: incomplete.length,
-    unresolvedGaps: list.filter((s) => s.outcome !== "sealed").reduce((a, s) => a + s.facts.filter((f) => !f.passed).length, 0),
+    unresolvedGaps: list.filter((s) => s.outcome !== "sealed").reduce((a, s) => a + askedFacts(s).filter((f) => !f.passed).length, 0),
     speechIssues: list.filter(speechIssue).length,
     avgMinutes: minutes.length ? minutes.reduce((a, b) => a + b, 0) / minutes.length : 0,
     vouchers: sealed.filter((s) => s.voucher).length,
@@ -450,10 +473,10 @@ export function stats(all, includeSamples = true) {
         disclosed: s.facts.filter((f) => f.disclosed !== false).length,
         exact: s.facts.filter((f) => gradeOf(f) === "exact").length,
         approx: s.facts.filter((f) => gradeOf(f) === "approx").length,
-        open: s.facts.filter((f) => !f.passed).length,
+        open: askedFacts(s).filter((f) => !f.passed).length,
         helped: s.facts.filter((f) => f.helped || f.askedOfficer).length,
         unclear: unclearOf(s),
-        needsReview: s.outcome !== "sealed" || s.facts.some((f) => !f.passed) || flagsOf(s).length > 0,
+        needsReview: s.outcome !== "sealed" || askedFacts(s).some((f) => !f.passed) || flagsOf(s).length > 0,
         flags: flagsOf(s),
         qr: s.outcome === "sealed" && !!s.hash,
       })),
@@ -463,10 +486,12 @@ function medianMs(s) {
   const ms = s.facts.flatMap((f) => f.ms || []).sort((a, b) => a - b)
   return ms.length ? ms[Math.floor(ms.length / 2)] : null
 }
-/** Coaching shows up as instant, perfect answers: all five first try with a median under 1.5 s. */
+/** Coaching shows up as instant, perfect answers: everything she was asked (all five, or the situations' facts) first try, median under 1.5 s. */
 function coaching(s) {
   const m = medianMs(s)
-  return s.facts.length === 5 && s.facts.every((f) => f.firstTry) && m !== null && m < 1500
+  const facts = askedFacts(s)
+  const all = s.mode === "scenario" ? facts.length >= 2 : facts.length === 5
+  return all && facts.every((f) => f.firstTry) && m !== null && m < 1500
 }
 
 function csv(res) {
@@ -476,13 +501,13 @@ function csv(res) {
   for (const s of sessions)
     rows.push([
       s.id, s.loanId, s.borrower, s.officer, s.branch, s.lang, new Date(s.started).toISOString(), s.outcome,
-      s.outcome !== "sealed" || s.facts.some((f) => !f.passed) ? "yes" : "no",
+      s.outcome !== "sealed" || askedFacts(s).some((f) => !f.passed) ? "yes" : "no",
       ((s.ended - s.started) / 60000).toFixed(1),
       s.consentVoice ? "yes" : "no", s.keepAudio ? "yes" : "no", s.consentAt || "", s.kfs || (s.record?.kfs ?? ""),
       s.facts.filter((f) => f.disclosed !== false).length,
       s.facts.filter((f) => gradeOf(f) === "exact").length,
       s.facts.filter((f) => gradeOf(f) === "approx").length,
-      s.facts.filter((f) => !f.passed).length,
+      askedFacts(s).filter((f) => !f.passed).length,
       s.facts.filter((f) => f.helped || f.askedOfficer).length,
       unclearOf(s),
       s.facts.filter((f) => f.firstTry).length, s.signature ? "yes" : "no", s.voucher || "", s.sample ? "yes" : "no",

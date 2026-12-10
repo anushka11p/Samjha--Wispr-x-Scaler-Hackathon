@@ -22,6 +22,9 @@ import { OfficerSetup } from "./OfficerSetup"
 import { Stamp } from "./indian"
 import { AskCard, RewardCard } from "./AfterSeal"
 import { ProfileScreen } from "./ProfileScreen"
+import { ScenarioScreen } from "./ScenarioScreen"
+import { numberWhy, SCENARIO_LINES } from "@/lib/scenario-lines"
+import { hasScenarios, sealUsesHeadline } from "@/lib/scenarios"
 import { SAKHI } from "@/lib/sakhi"
 import { groupSum } from "@/lib/numeracy"
 import { CHECK_LINES } from "@/lib/checks-lines"
@@ -36,6 +39,7 @@ const BUDDY_H: Record<FlowState["phase"], number> = {
   profile: 104,
   explain: 128,
   teachIntro: 240,
+  choose: 72,
   ask: 132,
   confirm: 116,
   pictures: 104,
@@ -78,8 +82,10 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
   const v = useVoice()
   const pack = PACKS[s.lang]
   const mood = moodFor(s, v.speaking, v.listening && s.phase !== "officer")
-  const teach = ["ask", "confirm", "pictures", "correct", "reexplain"].includes(s.phase)
-  const key = s.phase === "explain" ? `explain-${s.explainIndex}` : teach ? `teach-${s.q?.id}` : s.phase === "profile" ? `profile-${s.pdraft.step}` : s.phase
+  // a situation being chosen, or a wrong choice being explained (no number was asked: no question)
+  const choosing = s.phase === "choose" || (s.phase === "reexplain" && s.mode === "scenario" && !s.q)
+  const teach = !choosing && ["ask", "confirm", "pictures", "correct", "reexplain"].includes(s.phase)
+  const key = s.phase === "explain" ? `explain-${s.explainIndex}` : choosing ? `choose-${s.scen.list.length}` : teach ? `teach-${s.q?.id}` : s.phase === "profile" ? `profile-${s.pdraft.step}` : s.phase
   const showTop = !["officer", "handback", "handover", "sealed"].includes(s.phase)
   const k = useBuddyScale()
 
@@ -99,6 +105,7 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
             {s.phase === "money" ? <MoneyScreen s={s} pack={pack} /> : null}
             {s.phase === "profile" ? <ProfileScreen s={s} pack={pack} /> : null}
             {s.phase === "intro" || s.phase === "explain" || s.phase === "teachIntro" ? <ExplainScreen s={s} pack={pack} /> : null}
+            {choosing ? <ScenarioScreen s={s} pack={pack} /> : null}
             {teach ? <TeachScreen s={s} pack={pack} /> : null}
             {s.phase === "handback" ? <HandbackScreen /> : null}
             {s.phase === "sealed" ? <SealedScreen s={s} pack={pack} /> : null}
@@ -358,6 +365,7 @@ function PicturesCard({ q, pack, lang }: { q: Question; pack: Pack; lang: FlowSt
             transition={{ delay: i * 0.06 }}
             whileTap={{ scale: 0.96 }}
             onClick={() => flow.pickPicture(c)}
+            aria-label={typeof c === "number" ? rupees(c) : c ? pack.ui.yes : pack.ui.no}
             className="clay clay-press flex h-32 flex-col items-center justify-center gap-2 rounded-3xl"
           >
             {typeof c === "number" ? (
@@ -441,7 +449,8 @@ function TeachScreen({ s, pack }: { s: FlowState; pack: Pack }) {
             {s.phase === "confirm" && s.heardValue !== null ? <ConfirmCard value={s.heardValue} pack={pack} /> : null}
             {s.phase === "pictures" ? <PicturesCard q={q} pack={pack} lang={s.lang} /> : null}
             {s.phase === "correct" ? <CorrectCard s={s} pack={pack} /> : null}
-            {s.phase === "reexplain" ? <FactSwatch fact={q.fact} pack={pack} t={s.t} n={q.n} month={q.month} reveal /> : null}
+            {s.phase === "reexplain" && q.scenario ? <ScenarioAnswer s={s} pack={pack} /> : null}
+            {s.phase === "reexplain" && !q.scenario ? <FactSwatch fact={q.fact} pack={pack} t={s.t} n={q.n} month={q.month} reveal /> : null}
             {s.phase === "reexplain" && q.fact === "total" ? <GroupBars emi={s.t.emi} months={s.t.months} pack={pack} /> : null}
           </motion.div>
         </AnimatePresence>
@@ -478,11 +487,29 @@ function TeachScreen({ s, pack }: { s: FlowState; pack: Pack }) {
   )
 }
 
+/** A situation's number, after a wrong one: the right amount, and the rule in a line (the same words Samjha says). */
+function ScenarioAnswer({ s, pack }: { s: FlowState; pack: Pack }) {
+  const q = s.q
+  const sc = s.scen.list[s.scen.list.length - 1]
+  if (!q || !sc || !hasScenarios(s.lang)) return null
+  return (
+    <div className="rounded-[26px] p-5" style={swatchStyle(q.fact)}>
+      <div className="text-[15px] font-semibold" style={{ color: FACT_TONE[q.fact].sub }}>
+        {pack.facts(s.t)[q.fact].title}
+      </div>
+      <div className="display tabular mt-1 text-[46px] font-semibold leading-[1.05]">{rupees(q.expected as number)}</div>
+      <p className="mt-3 text-[15px] font-medium leading-snug">{numberWhy(sc, q, s.t, s.lang)}</p>
+    </div>
+  )
+}
+
 // ---------------- officer: hand-back ----------------
 
 function HandbackScreen() {
   const s = useFlow()
-  const left = FACTS.filter((f) => s.facts[f].status !== "passed").length
+  // after the situations, a fact she was never asked was explained, not missed
+  const scenario = s.mode === "scenario"
+  const left = FACTS.filter((f) => s.facts[f].status !== "passed" && (!scenario || s.facts[f].tries > 0 || s.facts[f].status === "help")).length
   return (
     <div className="noscroll h-full overflow-y-auto px-5 pb-8 pt-5">
       <div className="flex items-center justify-between">
@@ -492,7 +519,9 @@ function HandbackScreen() {
       <h2 className="mt-6 text-[25px] font-semibold leading-tight tracking-[-0.02em]">
         {left} {left === 1 ? "fact needs" : "facts need"} your explanation
       </h2>
-      <p className="mt-2 text-[13px] leading-relaxed text-forest/75">Explain in person, in her language. Then hand the phone back: she'll be asked only these again. Nothing is recorded as understood until she says all five back.</p>
+      <p className="mt-2 text-[13px] leading-relaxed text-forest/75">
+        Explain in person, in her language. Then hand the phone back: she'll be asked only these again. {scenario ? "Nothing is recorded as understood until she gets them right." : "Nothing is recorded as understood until she says all five back."}
+      </p>
       <div className="card mt-4 rounded-3xl p-4">
         <OfficerSummary />
       </div>
@@ -518,8 +547,8 @@ function SealStack({ s, pack }: { s: FlowState; pack: Pack }) {
           const last = [...s.facts[f].attempts].reverse().find((a) => a.ok)
           // a close answer is understood, but the figure shown is always the Key Facts Statement's own
           const approx = last?.grade === "approx"
-          // the total is checked as a yes/no about its meaning: show the amount, not her "no"
-          const said = !last || approx || f === "total" ? headline(f, s.t) : typeof last.value === "number" ? rupees(last.value) : last.value ? pack.ui.yes : pack.ui.no
+          // the loan's own figure unless hers is exactly it: never a situation's ₹0, the total's "no", or a close answer
+          const said = sealUsesHeadline(f, last, s.mode) || !last ? headline(f, s.t) : typeof last.value === "number" ? rupees(last.value) : last.value ? pack.ui.yes : pack.ui.no
           return (
             <motion.div
               key={f}
@@ -591,7 +620,7 @@ function SealedScreen({ s, pack }: { s: FlowState; pack: Pack }) {
       <motion.h2 initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="display mt-3 text-center text-[28px] font-semibold leading-tight">
         {pack.ui.understood}
       </motion.h2>
-      <p className="mt-1 text-center text-[15px] text-forest/75">{pack.ui.understoodSub}</p>
+      <p className="mt-1 text-center text-[15px] text-forest/75">{s.mode === "scenario" && hasScenarios(s.lang) ? SCENARIO_LINES[s.lang].ui.sealedSub : pack.ui.understoodSub}</p>
 
       <div className="mt-[122px]">
         <SealStack s={s} pack={pack} />

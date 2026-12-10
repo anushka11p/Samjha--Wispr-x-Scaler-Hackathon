@@ -20,7 +20,8 @@
     the affordability level and share (checks.ts), never an amount, her work or her months.
   On the officer's phone it is kept in memory for the session only, never in localStorage.
 */
-import { extractNumbers, normText, type Lang } from "./numbers"
+import { extractNumbers, type Lang } from "./numbers"
+import { firstOf, hit, without, words, type Keys } from "./keys"
 import { yesNo } from "./intent"
 
 export const ARCHETYPES = ["dairy", "vendor", "tailoring", "dailyWage", "farming", "kirana", "salaried", "other"] as const
@@ -48,28 +49,6 @@ export type Profile = {
 }
 
 export const emptyProfile = (): Profile => ({ v: 1, archetype: "other", rhythm: null, good: null, bad: null, other: { kinds: [], monthly: null }, lowMonths: [] })
-
-// ---------------- matching words ----------------
-
-const SPLIT = /[\s.,;:!?।॥()"“”'‘’\-–—/]+/
-const words = (s: string) => normText(s).split(SPLIT).filter(Boolean)
-const joined = (s: string) => " " + words(s).join(" ") + " "
-
-/** Keywords for one thing: whole words ("गाय", never inside "गायब"), or parts of words for languages that join endings on ("दुध" in "दुधाचा"). */
-type Keys = { words?: string[]; parts?: string[] }
-function hit(text: string, k: Keys): boolean {
-  const t = joined(text)
-  if (k.words?.some((w) => t.includes(joined(w)))) return true
-  return !!k.parts?.some((p) => t.includes(words(p).join(" ")))
-}
-const firstOf = <T extends string>(text: string, table: Array<[T, Keys]>): T | null => table.find(([, k]) => hit(text, k))?.[0] ?? null
-
-/** Remove phrases from what she said, so "एक जैसा" (the same) doesn't turn ₹10,000 into ₹10,001. */
-function without(text: string, k: Keys): string {
-  let t = joined(text)
-  for (const p of [...(k.parts ?? []), ...(k.words ?? [])]) t = t.split(words(p).join(" ")).join(" ")
-  return t.trim()
-}
 
 // ---------------- 1. her work ----------------
 
