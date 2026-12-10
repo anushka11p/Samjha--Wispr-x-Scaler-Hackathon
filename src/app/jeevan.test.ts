@@ -71,7 +71,10 @@ describe("her four questions, by voice", () => {
     s = run(s, [{ type: "nextCard" }], log)
     expect(FACTS[s.explainIndex]).toBe("monthly")
     expect(last(log)).toContain(unitLine(s.t, sunita, "hi"))
-    expect(last(log)).toContain("एक किश्त यानी आपकी दूध की कमाई के लगभग 10 दिन")
+    expect(last(log)).toContain("एक किश्त यानी लगभग 10 दिन की दूध की कमाई")
+    // one picture, not two: with her units, the day's-money line isn't said as well; her income never is
+    expect(last(log)).not.toContain("रोज़ लगभग")
+    expect(last(log)).not.toMatch(/9,000|15,000/)
   })
 
   it("one amount: the hard month is asked on its own, and 'nothing' is zero", () => {
@@ -198,7 +201,7 @@ describe("a read-back that's wrong", () => {
 
 describe("she can always decline", () => {
   it("'I'd rather not say' skips all four and keeps nothing; the loan is explained without her units", () => {
-    for (const skip of [{ type: "profileSkip" }, { type: "moneySet", value: null }] as Event[]) {
+    for (const skip of [{ type: "profileSkip" }] as Event[]) {
       const log: Effect[] = []
       let s = run(toLife("hi"), [heard("मैं दूध बेचती हूँ"), skip], log)
       expect(s.profile).toBeNull()
@@ -221,11 +224,15 @@ describe("asked once", () => {
     expect(last(log)).toContain(unitLine(s.t, sunita, "hi"))
   })
 
-  it("the six other languages keep the two money questions", () => {
-    for (const lang of ["bn", "te", "gu", "pa", "ml", "or"] as Lang[]) expect(toLife(lang).phase, lang).toBe("money")
+  it("the six other languages ask nothing about her money: straight to the loan", () => {
+    for (const lang of ["bn", "te", "gu", "pa", "ml", "or"] as Lang[]) {
+      const s = toLife(lang)
+      expect(s.phase, lang).toBe("explain")
+      expect(s.explainIndex, lang).toBe(0)
+    }
   })
 
-  it("switching language part-way asks the same question again in the new one, or the money questions", () => {
+  it("switching language part-way asks the same question again in the new one, or goes on to the loan", () => {
     const log: Effect[] = []
     let s = run(toLife("hi"), [heard("दूध")])
     s = run(s, [heard("मराठी")], log)
@@ -233,7 +240,7 @@ describe("asked once", () => {
     expect(s.pdraft.step).toBe("timing")
     expect(last(log)).toBe(P.mr.timingAsk)
     s = run(s, [{ type: "setLang", lang: "bn" }])
-    expect(s.phase).toBe("money")
+    expect(s.phase).toBe("explain")
   })
 
   it("her answers about her life are never recorded, even with her yes to keeping her voice", () => {
@@ -257,12 +264,11 @@ describe("the firewall: the lender never gets her profile", () => {
   }
   const leaks = (json: string) => [/"profile"/, /dairy/, /"daily"/, /chit/, /lowMonths/, /\b15000\b/, /\b9000\b/].filter((re) => re.test(json))
 
-  it("what the lender is sent has none of it: only the affordability level and share, as before", () => {
+  it("what the lender is sent has none of it, not even an affordability level or share", () => {
     const s = sealed()
     const payload = payloadOf(s, "sealed", "kfs0", env.now, "browser")
     expect(leaks(JSON.stringify(payload))).toEqual([])
-    // planned on her hard month: (₹2,860 + ₹1,000) / ₹9,000
-    expect(payload.checks?.afford).toEqual({ level: "tight", share: 0.43, otherLoans: true })
+    expect(payload.checks).not.toHaveProperty("afford")
   })
 
   it("the sealed record has none of it", () => {

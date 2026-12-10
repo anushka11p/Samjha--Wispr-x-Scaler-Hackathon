@@ -44,7 +44,6 @@ const toConsent = (o: Parameters<typeof run>[0] = {}) =>
 /** Through the cards to the check, answering right by tapping, until it seals (or 12 taps). */
 function tapThrough(r: ReturnType<typeof run>) {
   if (r.s.phase === "profile") r.go({ type: "profileSkip" })
-  if (r.s.phase === "money") r.go({ type: "moneySet", value: null })
   while (r.s.phase === "explain") r.go({ type: "nextCard" })
   for (let n = 0; n < 12 && (r.s.phase === "choose" || r.s.phase === "pictures"); n++) {
     if (r.s.phase === "choose") r.go({ type: "choose", option: r.s.scen.list[r.s.scen.list.length - 1].answer })
@@ -85,7 +84,7 @@ describe("क्या आप अकेली हैं? before any amount is sa
 
   it("alone: the amounts are said out loud, as before", () => {
     const r = toConsent().go({ type: "consent", yes: true }).go({ type: "alone", yes: true })
-    expect(["intro", "explain", "money", "profile"]).toContain(r.s.phase)
+    expect(["intro", "explain", "profile"]).toContain(r.s.phase)
     tapThrough(r)
     expect(saidIn(r.log).some((l) => AMOUNT.test(l))).toBe(true)
   })
@@ -139,7 +138,6 @@ describe("the kiosk's status: where she is, never what she said", () => {
   it("after misses, the officer sees which facts, and after explaining, she's in progress again", () => {
     const r = toConsent({ canListen: false }).go({ type: "consent", yes: false }).go({ type: "alone", yes: true })
     if (r.s.phase === "profile") r.go({ type: "profileSkip" })
-    if (r.s.phase === "money") r.go({ type: "moneySet", value: null })
     while (r.s.phase === "explain") r.go({ type: "nextCard" })
     // always the wrong tile, always the wrong amount
     for (let n = 0; n < 20 && (r.s.phase === "choose" || r.s.phase === "pictures"); n++) {
@@ -160,7 +158,6 @@ describe("the kiosk's status: where she is, never what she said", () => {
     const r = run({ canListen: true }).go({ type: "setPictureFirst", on: true }).go({ type: "begin", profile: null }).go({ type: "officerStepsAway" }).go({ type: "borrowerStart" })
     r.go({ type: "consent", yes: true }).go({ type: "alone", yes: true })
     if (r.s.phase === "profile") r.go({ type: "profileSkip" })
-    if (r.s.phase === "money") r.go({ type: "moneySet", value: null })
     while (r.s.phase === "explain") r.go({ type: "nextCard" })
     // the five questions (she skipped her life's questions): the first one comes as pictures
     expect(r.s.mode).toBe("recall")

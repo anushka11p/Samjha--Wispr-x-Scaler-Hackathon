@@ -45,12 +45,11 @@ export function sampleSessions(count = 36) {
       return { f, tries, firstTry: first, passed, grade: passed ? (approx ? "approx" : "exact") : null, grades, disclosed: true, unclear, askedOfficer: !passed && r() < 0.3, helped: false, ms: ms.map(Math.round), via: [r() < 0.9 ? "voice" : "picture"] }
     })
     const outcome = stopped ? "incomplete" : facts.every((f) => f.passed) ? "sealed" : "handback"
-    // the checks that cost her nothing: her first answer to the "no" question, her money, "not sure"
+    // the checks that cost her nothing: her first answer to the "no" question, "not sure"
     const u = r()
     const checks = stopped
       ? null
       : {
-          afford: u < 0.08 ? { level: "unknown", share: null, otherLoans: null } : u < 0.16 ? { level: "over", share: 0.52 + Math.round(r() * 15) / 100, otherLoans: true } : u < 0.34 ? { level: "tight", share: 0.4 + Math.round(r() * 9) / 100, otherLoans: r() < 0.6 } : { level: "ok", share: 0.12 + Math.round(r() * 25) / 100, otherLoans: r() < 0.3 },
           trap: { fact: ["total", "earlyPayoff"][i % 2], agreed: coached ? r() < 0.5 : r() < 0.12 },
           notSure: r() < 0.3 ? 1 + Math.floor(r() * 2) : 0,
           aprGap: i === 5 || i === 23 ? { printed: 24, computed: 26.6 } : null,
@@ -178,8 +177,7 @@ export function sampleScenarioSessions(count = 12) {
       started,
       ended: started + Math.round(minutes * 60000),
       facts,
-      asked: [],
-      checks: { afford: { level: "ok", share: 0.2 + Math.round(r() * 15) / 100, otherLoans: r() < 0.3 }, trap: null, notSure: 0, aprGap: null, officerAway: r() < 0.9 },
+      checks: { trap: null, notSure: 0, aprGap: null, officerAway: r() < 0.9 },
       mode: "scenario",
       scenarios,
       received: started,

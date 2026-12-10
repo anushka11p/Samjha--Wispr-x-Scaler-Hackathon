@@ -77,8 +77,12 @@ describe("by kind of work: running totals only", () => {
     t = addTally(t, { archetype: "dairy", sealed: false })
     t = addTally(t, { archetype: "astronaut", sealed: true })
     expect(t).toEqual({ dairy: { sessions: 2, sealed: 1 } })
+    // two sessions are too few to show: a small group can be one borrower
     const st = stats([], true, { tally: t })
-    expect(st.byArchetype).toEqual([{ archetype: "dairy", sessions: 2, sealedRate: 0.5 }])
+    expect(st.byArchetype).toEqual([])
+    expect(st.byArchetypeHidden).toBe(1)
+    for (let i = 0; i < 3; i++) t = addTally(t, { archetype: "dairy", sealed: true })
+    expect(stats([], true, { tally: t }).byArchetype).toEqual([{ archetype: "dairy", sessions: 5, sealedRate: 0.8 }])
   })
 
   const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: [], monthly: null }, lowMonths: [] }
@@ -109,7 +113,6 @@ describe("the phone sends its count once per session", () => {
     go({ type: "consent", yes: false })
     go({ type: "alone", yes: true })
     if (s.phase === "profile") go({ type: "profileSkip" })
-    if (s.phase === "money") go({ type: "moneySet", value: null })
     while (s.phase === "explain") go({ type: "nextCard" })
     return { env, get: () => s, go }
   }

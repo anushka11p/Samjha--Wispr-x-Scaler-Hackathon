@@ -54,7 +54,7 @@ async function settle() {
   for (let i = 0; i < 30; i++) await tick()
 }
 
-/** Officer hands over, she says yes to listening, skips the money question and goes through the five cards. */
+/** Officer hands over, she says yes to listening, skips her life's questions and goes through the five cards. */
 async function start(loan: Loan = DEMO_LOAN, lang: Lang = "hi") {
   flow.restart()
   flow.setLoan(loan)
@@ -67,7 +67,7 @@ async function start(loan: Loan = DEMO_LOAN, lang: Lang = "hi") {
   await settle()
   flow.alone(true)
   await settle()
-  flow.moneySet(null)
+  flow.profileSkip()
   await settle()
   for (let i = 0; i < FACTS.length; i++) {
     flow.nextCard()

@@ -231,9 +231,9 @@ export type Units = {
   perDay: number | null
   /** one instalment as days of that money, rounded up */
   kishtDays: number | null
-  /** kept aside each week, four weeks make one instalment: rounded up to ₹5 */
+  /** the instalment as a week's share (four weeks make one): rounded up to ₹5 */
   perWeek: number
-  /** a seasonal earner keeps this aside from each harvest, for the instalments until the next one */
+  /** a seasonal earner: the instalments until the next harvest, added up */
   perHarvest: { kishts: number; amount: number } | null
 }
 
@@ -251,8 +251,23 @@ export function herUnits(t: { emi: number; months: number }, p: Profile): Units 
   }
 }
 
-/** The month to plan repayment on: a hard month if she gave one (the instalment doesn't stop in a hard month). */
-export const planIncome = (p: Profile): number | null => (p.bad !== null && p.bad > 0 ? p.bad : p.good !== null && p.good > 0 ? p.good : p.bad === 0 ? 0 : null)
+/**
+  The sum behind her units, for the card, so she (and anyone helping her) can see how it was worked
+  out: the month it is from (a hard month if she gave one), what that month leaves a day after her
+  work's costs, and the instalment as days of it. A picture of the instalment's size, never a verdict
+  on whether she can pay it. null when she gave no amount: no conversion is ever made up.
+*/
+export type UnitMath =
+  | { kind: "days"; on: "hard" | "usual"; base: number; perDay: number; emi: number; days: number; perWeek: number | null }
+  | { kind: "harvest"; emi: number; kishts: number; amount: number }
+
+export function unitMath(t: { emi: number; months: number }, p: Profile): UnitMath | null {
+  const u = herUnits(t, p)
+  if (u.perHarvest) return { kind: "harvest", emi: t.emi, kishts: u.perHarvest.kishts, amount: u.perHarvest.amount }
+  if (u.planOn === null || u.perDay === null || u.kishtDays === null) return null
+  return { kind: "days", on: u.planOn, base: Math.round(u.perDay * 30), perDay: Math.round(u.perDay), emi: t.emi, days: u.kishtDays, perWeek: p.rhythm === "weekly" ? u.perWeek : null }
+}
+
 
 /** Who she is, for finding her profile again: name and place, as the officer typed them. */
 export const borrowerKey = (b: { name: string; place: string }) => `${words(b.name).join(" ")}|${words(b.place).join(" ")}`

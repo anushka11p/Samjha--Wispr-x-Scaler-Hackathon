@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { affordability, aprGap } from "./checks"
+import { aprGap, perDayOf } from "./checks"
 import { CHECK_LINES, SKIP_WORDS } from "./checks-lines"
 import { DEMO_LOAN, terms } from "./kfs"
 import { LANGS } from "./i18n"
@@ -10,22 +10,10 @@ import { sampleSessions } from "../../server/samples.mjs"
 
 const t = terms(DEMO_LOAN) // ₹30,000, fee ₹600, EMI ₹2,860, late fee ₹250
 
-describe("affordability, in her own money", () => {
-  it("turns the instalment into a day's money", () => {
-    expect(affordability(2860, null, null)).toEqual({ perDay: 95, left: null, share: null, level: "unknown" })
-  })
-  it("says what is left and stays ok under 40%", () => {
-    const a = affordability(2860, 12000, 0)
-    expect(a.left).toBe(9140)
-    expect(a.level).toBe("ok")
-  })
-  it("counts her other instalments too, and flags over half of income (RBI microfinance rule)", () => {
-    expect(affordability(2860, 12000, 2000).level).toBe("tight") // 40.5%
-    expect(affordability(2860, 8000, 2000).level).toBe("over") // 60.8%
-    expect(affordability(2860, 5000, 3000).left).toBeLessThan(0)
-  })
-  it("never divides by a missing income", () => {
-    expect(affordability(2860, 0, 1000).level).toBe("unknown")
+describe("the instalment as a day's money", () => {
+  it("is the loan's own arithmetic, rounded to ₹5: nothing of hers goes in", () => {
+    expect(perDayOf(2860)).toBe(95)
+    expect(perDayOf(100)).toBe(5)
   })
 })
 
@@ -86,42 +74,43 @@ describe("lines in every language", () => {
   it("has every line, with the amounts in it", () => {
     for (const l of LANGS) {
       const L = CHECK_LINES[l]
-      expect(L.incomeAsk.length).toBeGreaterThan(20)
       expect(L.perDay(2860, 95)).toMatch(/95/)
-      expect(L.left(9140)).toMatch(/9,140/)
+      expect(L.skipped.length).toBeGreaterThan(5)
       expect(L.notSure.length).toBeGreaterThan(10)
       expect(Object.values(L.ui).every((v) => v.length > 0)).toBe(true)
     }
   })
-  it("has a skip word for the income question", () => {
+  it("never asks what her home earns, and never says what is left or whether she can afford it", () => {
+    for (const l of LANGS) expect(Object.keys(CHECK_LINES[l]).sort()).toEqual(["aprGap", "notSure", "perDay", "skipped", "ui"])
+  })
+  it("has skip words for the questions she'd rather not answer", () => {
     expect(SKIP_WORDS.length).toBeGreaterThan(10)
   })
 })
 
 describe("the lender's server", () => {
   const base = { id: "s1", loanId: "L1", outcome: "sealed", facts: [] }
-  it("keeps the share and level, never an income", () => {
+  it("keeps no affordability, even if an older app sends it", () => {
     const c = cleanChecks({ afford: { level: "over", share: 0.61, income: 8000, otherLoans: true }, trap: { fact: "total", agreed: true }, notSure: 2, aprGap: null, officerAway: true })
-    expect(JSON.stringify(c)).not.toMatch(/8000/)
-    expect(c.afford).toEqual({ level: "over", share: 0.61, otherLoans: true })
+    expect(JSON.stringify(c)).not.toMatch(/8000|afford|share|otherLoans/)
+    expect(Object.keys(c).sort()).toEqual(["aprGap", "notSure", "officerAway", "trap"])
   })
   it("drops unknown facts and junk", () => {
-    const c = cleanChecks({ afford: { level: "rich" }, trap: { fact: "x" }, recheck: [{ fact: "total" }], own: [{ fact: "inHand" }] })
-    expect(c.afford.level).toBe("unknown")
+    const c = cleanChecks({ trap: { fact: "x" }, recheck: [{ fact: "total" }], own: [{ fact: "inHand" }] })
     expect(c.trap).toBeNull()
     // fields an older app sent are not kept
     expect(Object.keys(c)).not.toContain("recheck")
     expect(Object.keys(c)).not.toContain("own")
   })
-  it("flags a sealed session for review when she said yes where the answer was no, or can't afford it", () => {
+  it("flags a sealed session for review when she said yes where the answer was no; never for what she earns", () => {
     const e = normalizeSession({ ...base, checks: { afford: { level: "over", share: 0.6 }, trap: { fact: "earlyPayoff", agreed: true }, notSure: 0 } })
-    expect(flagsOf(e)).toEqual(["over-half-income", "agreed-to-wrong"])
+    expect(flagsOf(e)).toEqual(["agreed-to-wrong"])
     expect(e.needsReview).toBe(true)
   })
   it("adds the honesty block to the dashboard", () => {
     const h = stats(sampleSessions()).honesty
     expect(h.sessions).toBeGreaterThan(20)
     expect(h.trapCaught).toBeGreaterThan(0.5)
-    expect(h.afford.over).toBeGreaterThan(0)
+    expect(h).not.toHaveProperty("afford")
   })
 })

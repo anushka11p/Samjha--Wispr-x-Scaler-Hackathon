@@ -36,7 +36,6 @@ function toCheck(o: Opts = {}, log: Effect[] = []): { s: FlowState; env: Env } {
   go({ type: "consent", yes: !o.tap })
   go({ type: "alone", yes: true })
   if (s.phase === "profile") go({ type: "profileSkip" })
-  if (s.phase === "money") go({ type: "moneySet", value: null })
   while (s.phase === "explain") go({ type: "nextCard" })
   return { s, env }
 }

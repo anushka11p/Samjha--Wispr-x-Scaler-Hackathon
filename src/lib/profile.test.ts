@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { amountsOf, archetypeOf, emptyProfile, herUnits, lowMonthsOf, obligationsOf, partOf, rhythmOf, type Archetype, type Profile, type Rhythm } from "./profile"
+import { amountsOf, archetypeOf, emptyProfile, herUnits, lowMonthsOf, obligationsOf, partOf, rhythmOf, unitMath, type Archetype, type Profile, type Rhythm } from "./profile"
 import { NATIVE_REVIEW, PROFILE_LANGS, PROFILE_LINES, hasProfile, readBack, unitLine } from "./profile-lines"
 import { DEMO_LOAN, terms } from "./kfs"
 import type { Lang } from "./numbers"
@@ -196,11 +196,11 @@ describe("her units: the instalment in the money she earns", () => {
   it("a hard month with nothing in it is planned on the good month", () => {
     expect(herUnits(t, { ...dairy, bad: 0 }).kishtDays).toBe(6)
   })
-  it("a weekly earner keeps a quarter of the instalment aside each week, rounded up to ₹5", () => {
+  it("a weekly earner sees the instalment as a week's share, rounded up to ₹5", () => {
     expect(herUnits(t, dairy).perWeek).toBe(715)
     expect(herUnits({ ...t, emi: 2901 }, dairy).perWeek).toBe(730)
   })
-  it("a seasonal earner keeps six instalments aside from each harvest, never more than the loan has", () => {
+  it("a seasonal earner sees the six instalments until the next harvest, never more than the loan has", () => {
     const farm = { ...dairy, archetype: "farming" as const, rhythm: "seasonal" as const }
     expect(herUnits(t, farm).perHarvest).toEqual({ kishts: 6, amount: 17160 })
     expect(herUnits({ ...t, months: 4 }, farm).perHarvest).toEqual({ kishts: 4, amount: 11440 })
@@ -208,18 +208,55 @@ describe("her units: the instalment in the money she earns", () => {
   })
 })
 
-describe("what she hears", () => {
-  it("says one instalment in her own work's money", () => {
-    expect(unitLine(t, dairy, "hi")).toBe("एक किश्त यानी आपकी दूध की कमाई के लगभग 10 दिन।")
-    expect(unitLine(t, dairy, "en")).toBe("One instalment is about 10 days of your milk money.")
+describe("the sum behind her units, shown on the card", () => {
+  it("which month, what it leaves a day, and the instalment as days of it", () => {
+    expect(unitMath(t, dairy)).toEqual({ kind: "days", on: "hard", base: 9000, perDay: 300, emi: 2860, days: 10, perWeek: null })
+    expect(unitMath(t, { ...dairy, bad: null })).toMatchObject({ kind: "days", on: "usual", base: 15000, perDay: 500, days: 6 })
+    expect(unitMath(t, { ...dairy, rhythm: "weekly" })).toMatchObject({ perWeek: 715 })
   })
-  it("tells a seasonal earner what to keep from a harvest, saying what it assumes", () => {
+  it("a seasonal earner: the instalments until the next harvest, and the six months it assumes", () => {
+    const farm = { ...dairy, archetype: "farming" as const, rhythm: "seasonal" as const }
+    expect(unitMath(t, farm)).toEqual({ kind: "harvest", emi: 2860, kishts: 6, amount: 17160 })
+  })
+  it("never invents a conversion: no amount from her, no units", () => {
+    expect(unitMath(t, { ...dairy, good: null, bad: null })).toBeNull()
+    expect(unitMath(t, { ...dairy, good: 0, bad: 0 })).toBeNull()
+    for (const l of PROFILE_LANGS) expect(unitLine(t, { ...dairy, good: null, bad: null }, l)).toBe("")
+  })
+})
+
+describe("what she hears", () => {
+  it("says one instalment in her own work's money, which month it is from, and that it is a rough picture", () => {
+    expect(unitLine(t, dairy, "hi")).toBe("खर्च निकालकर, आपके मुश्किल महीने के हिसाब से, एक किश्त यानी लगभग 10 दिन की दूध की कमाई। यह बस एक अंदाज़ा है, समझाने के लिए।")
+    expect(unitLine(t, dairy, "en")).toBe("Going by what a hard month leaves after costs, one instalment is about 10 days of your milk money. It is only a rough picture, to explain.")
+  })
+  it("is a picture, never a verdict or advice: in every language it ends by saying so, and tells her to keep nothing aside", () => {
+    for (const l of PROFILE_LANGS) {
+      const L = PROFILE_LINES[l]
+      for (const p of [dairy, { ...dairy, rhythm: "weekly" as const }, { ...dairy, archetype: "farming" as const, rhythm: "seasonal" as const }, { ...dairy, bad: 2000 }]) {
+        const line = unitLine(t, p, l)
+        expect(line.endsWith(L.guess), `${l} ${p.rhythm}`).toBe(true)
+      }
+    }
+    expect(unitLine(t, { ...dairy, rhythm: "weekly" }, "en")).not.toMatch(/keep|aside/i)
+    expect(unitLine(t, { ...dairy, rhythm: "weekly" }, "hi")).not.toContain("अलग रखिए")
+  })
+  it("says the harvest sum as a picture, saying what it assumes", () => {
     const farm = { ...dairy, archetype: "farming" as const, rhythm: "seasonal" as const }
     expect(unitLine(t, farm, "hi")).toContain("₹17,160")
     expect(unitLine(t, farm, "hi")).toContain("छह महीने")
+    expect(unitLine(t, farm, "hi")).not.toContain("अलग रखिए")
   })
-  it("says it plainly when one instalment is more than a hard month brings", () => {
-    expect(unitLine(t, { ...dairy, bad: 2000 }, "en")).toBe("One instalment is more than a whole hard month of your milk money.")
+  it("says it plainly when one instalment is more than a hard month leaves", () => {
+    expect(unitLine(t, { ...dairy, bad: 2000 }, "en")).toBe("One instalment is more than everything a hard month of your milk money leaves after costs. It is only a rough picture, to explain.")
+  })
+  it("asks for what is left after the work's costs, and reads it back that way", () => {
+    const cost: Record<string, RegExp> = { hi: /खर्च/, en: /costs/, mr: /खर्च/, ta: /செலவு/, kn: /ಖರ್ಚು/ }
+    for (const l of PROFILE_LANGS) {
+      expect(PROFILE_LINES[l].amountsAsk, l).toMatch(cost[l])
+      expect(PROFILE_LINES[l].badAsk, l).toMatch(cost[l])
+      expect(readBack(dairy, l), l).toMatch(cost[l])
+    }
   })
   it("says nothing when she gave no amount", () => {
     expect(unitLine(t, { ...dairy, good: null, bad: null, rhythm: "daily" }, "hi")).toBe("")
@@ -235,7 +272,7 @@ describe("what she hears", () => {
     expect(hi).toContain("₹1,000")
     expect(hi.endsWith("सही है?")).toBe(true)
     expect(readBack(dairy, "en")).toBe(
-      "I heard: you work with milk and cattle. Money comes every day, less in the summer. A good month brings about ₹15,000, a hard month about ₹9,000. ₹1,000 every month to a chit fund. Is that right?",
+      "I heard: you work with milk and cattle. Money comes every day, less in the summer. After costs, a good month leaves about ₹15,000, a hard month about ₹9,000. ₹1,000 every month to a chit fund. Is that right?",
     )
   })
   it("with someone else listening, reads it back without a single amount", () => {
@@ -252,6 +289,7 @@ describe("what she hears", () => {
   it("says 'no other instalments' for none, and a hard month with nothing", () => {
     const p = { ...dairy, bad: 0, other: { kinds: [], monthly: 0 } }
     expect(readBack(p, "en")).toContain("a hard month nothing")
+    expect(readBack(p, "en")).toContain("After costs")
     expect(readBack(p, "en")).toContain("No other instalments")
   })
 
@@ -262,14 +300,15 @@ describe("what she hears", () => {
       const L = PROFILE_LINES[l]
       for (const s of [L.workAsk, L.timingAsk, L.amountsAsk, L.badAsk, L.otherAsk, L.otherHowMuch, L.fixAsk, L.thanks, L.unclear]) expect(s.trim().length).toBeGreaterThan(5)
       for (const s of [readBack(dairy, l), unitLine(t, { ...dairy, rhythm: "seasonal", archetype: "farming" }, l)]) expect(s).toMatch(/₹/)
-      // her units are days of her own money, not rupees
+      for (const s of [L.ui.units.title, L.ui.units.aDay, L.ui.units.days, L.ui.units.base(true), L.ui.units.base(false), L.ui.units.harvest, L.ui.units.guess, L.guess]) expect(s.trim().length).toBeGreaterThan(1)
+      // her units are days of her own money, not rupees: what she earns is never said out loud
       expect(unitLine(t, dairy, l)).toContain("10")
       expect(unitLine(t, dairy, l)).not.toMatch(/₹/)
       // the promise that it is never used to decide the loan is said in the first question itself
       expect(L.workAsk).toContain(L.promise)
     }
   })
-  it("the five languages have it; the other six keep today's two money questions", () => {
+  it("the five languages have it; the other six ask nothing about her money", () => {
     for (const l of ["hi", "mr", "ta", "kn", "en"] as Lang[]) expect(hasProfile(l)).toBe(true)
     for (const l of ["bn", "te", "gu", "pa", "ml", "or"] as Lang[]) expect(hasProfile(l)).toBe(false)
   })

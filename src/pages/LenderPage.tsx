@@ -48,11 +48,9 @@ type Honesty = {
   trapCaught: number
   notSure: number
   officerAway: number
-  afford: { told: number; ok: number; tight: number; over: number }
   aprMismatch: number
 }
 const FLAG_NAME: Record<string, string> = {
-  "over-half-income": "Instalments over half of income",
   "agreed-to-wrong": "Said yes when the answer was no",
   "apr-mismatch": "Printed APR differs",
 }
@@ -84,6 +82,8 @@ type Stats = {
   overrides?: Override[]
   /** running totals by kind of work, sent in batches with nothing that names her */
   byArchetype?: Array<{ archetype: string; sessions: number; sealedRate: number }>
+  /** kinds of work held back because fewer than five sessions had them */
+  byArchetypeHidden?: number
 }
 type Light = "green" | "amber" | "red"
 type Reason = "sarathi" | "twoLate" | "noMoney"
@@ -391,14 +391,6 @@ export default function LenderPage() {
                 </div>
                 <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
                   <div>
-                    <div className="text-[14px] font-semibold text-forest/70">Can she afford it?</div>
-                    <p className="mt-1 text-[14.5px] leading-relaxed">
-                      {stats.honesty.afford.told} borrowers told Sakhi their household's monthly income. All their instalments come to under 40% of it for <b>{stats.honesty.afford.ok}</b>, 40–50% for <b>{stats.honesty.afford.tight}</b>, and{" "}
-                      <b className="text-haldi-ink">over half for {stats.honesty.afford.over}</b>, above the RBI's limit for microfinance loans.
-                    </p>
-                    <p className="mt-1 text-[13px] text-forest/65">Only the share reaches this dashboard, never her income.</p>
-                  </div>
-                  <div>
                     <div className="text-[14px] font-semibold text-forest/70">She said "I'm not sure"</div>
                     <p className="mt-1 text-[14.5px] leading-relaxed">
                       <b>{stats.honesty.notSure}</b> times. Sakhi thanks her and tells it a simpler way; if she is still unsure, the officer explains it in person, so she never goes round in circles.
@@ -462,7 +454,7 @@ export default function LenderPage() {
               <section className="card mt-4 rounded-2xl p-5">
                 <h2 className="text-[20px] font-semibold tracking-[-0.01em]">By kind of work</h2>
                 <p className="mt-1 max-w-[72ch] text-[14px] leading-relaxed text-forest/70">
-                  Running totals only. Each phone sends her kind of work and whether the check sealed, three sessions at a time and shuffled, with no loan, no session and no time. Her life profile itself never leaves the phone.
+                  Running totals only. Each phone sends her kind of work and whether the check sealed, three sessions at a time and shuffled, with no loan, no session and no time. Her life profile itself never leaves the phone. A kind of work with fewer than five sessions isn't shown. These totals show where explanations need work, and are never an input to who gets a loan or at what price.
                 </p>
                 <div className="mt-4 space-y-2.5">
                   {stats.byArchetype.map((a) => (
@@ -477,6 +469,7 @@ export default function LenderPage() {
                     </div>
                   ))}
                 </div>
+                {stats.byArchetypeHidden ? <p className="mt-3 text-[13px] text-forest/60">{stats.byArchetypeHidden === 1 ? "1 kind of work" : `${stats.byArchetypeHidden} kinds of work`} held back: fewer than five sessions.</p> : null}
               </section>
             ) : null}
 

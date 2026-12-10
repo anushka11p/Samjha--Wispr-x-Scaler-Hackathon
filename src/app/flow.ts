@@ -24,7 +24,6 @@ import type { ChecksPayload } from "@/lib/checks"
 import { borrowerKey, type Archetype, type Part, type Profile, type Rhythm, type Season } from "@/lib/profile"
 import {
   FAST,
-  affordLineOf,
   answerModeOf,
   checksOf,
   exampleOf,
@@ -340,13 +339,6 @@ class Flow {
   consentAnswer(yes: boolean) {
     this.dispatch({ type: "consent", yes })
   }
-  /** A picture tapped, "skip", or a heard amount she confirmed. null = she chose not to say. */
-  moneySet(value: number | null) {
-    this.dispatch({ type: "moneySet", value })
-  }
-  moneyConfirm(yes: boolean) {
-    this.dispatch({ type: "moneyConfirm", yes })
-  }
   // her life (Jeevan Chitra), by pictures: null means she skipped that one
   profileWork(archetype: Archetype | null) {
     this.dispatch({ type: "profileWork", archetype })
@@ -372,10 +364,6 @@ class Flow {
   /** she'd rather not say: nothing is kept */
   profileSkip() {
     this.dispatch({ type: "profileSkip" })
-  }
-  /** Her instalment in her own money: a day's share, what is left for the home, and the RBI half-of-income line. */
-  affordLine() {
-    return affordLineOf(this.s)
   }
   showCard(i: number) {
     this.dispatch({ type: "showCard", i })

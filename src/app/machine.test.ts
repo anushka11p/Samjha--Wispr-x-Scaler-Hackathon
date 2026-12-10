@@ -7,10 +7,10 @@ import { DEMO_LOAN, FACTS } from "@/lib/kfs"
 import { listenPlan, step, type Effect, type Env, type Event, type FlowState } from "./machine"
 import { drive, fresh, makeEnv } from "./harness"
 
-/** Officer hands over and steps away; she says yes, skips the money question and hears the five cards. */
+/** Officer hands over and steps away; she says yes, skips her life's questions and hears the five cards. */
 function toQuestions(env: Env, log: Effect[] = []) {
   let s = fresh(env)
-  const events: Event[] = [{ type: "begin" }, { type: "officerStepsAway" }, { type: "borrowerStart" }, { type: "consent", yes: true }, { type: "alone", yes: true }, { type: "moneySet", value: null }]
+  const events: Event[] = [{ type: "begin" }, { type: "officerStepsAway" }, { type: "borrowerStart" }, { type: "consent", yes: true }, { type: "alone", yes: true }, { type: "profileSkip" }]
   for (const ev of events) s = drive(s, ev, env, log)
   for (let i = 0; i < FACTS.length; i++) s = drive(s, { type: "nextCard" }, env, log)
   return s
@@ -74,7 +74,7 @@ describe("what it asks the browser to do", () => {
     const say = effects[1] as Extract<Effect, { kind: "say" }>
     expect(state.phase).toBe("intro")
     expect(say.scene).toBe(state.scene)
-    expect(say.next).toEqual({ to: "money" })
+    expect(say.next).toEqual({ to: "life" })
   })
 
   it("a line's follow-up is dropped if something new started while it was being said", () => {
@@ -104,7 +104,7 @@ describe("what it asks the browser to do", () => {
   it("her answer is timed from when the question finished being asked", () => {
     const env = makeEnv()
     let s = fresh(env)
-    for (const ev of [{ type: "begin" }, { type: "borrowerStart" }, { type: "consent", yes: true }, { type: "alone", yes: true }, { type: "moneySet", value: null }] as Event[]) s = drive(s, ev, env)
+    for (const ev of [{ type: "begin" }, { type: "borrowerStart" }, { type: "consent", yes: true }, { type: "alone", yes: true }, { type: "profileSkip" }] as Event[]) s = drive(s, ev, env)
     for (let i = 0; i < FACTS.length - 1; i++) s = drive(s, { type: "nextCard" }, env)
     // the last card leads to the teach-back intro, then the first question: follow each line by hand
     let out = step(s, { type: "nextCard" }, env)

@@ -31,7 +31,8 @@ import { SAKHI } from "@/lib/sakhi"
 import { KEEP_LINES, hasKeep } from "@/lib/keep"
 import { groupSum } from "@/lib/numeracy"
 import { CHECK_LINES } from "@/lib/checks-lines"
-import { INCOME_CHOICES, OTHER_EMI_CHOICES } from "@/lib/checks"
+import { unitMath } from "@/lib/profile"
+import { PROFILE_LINES, hasProfile } from "@/lib/profile-lines"
 
 const BUDDY_H: Record<FlowState["phase"], number> = {
   officer: 0,
@@ -40,7 +41,6 @@ const BUDDY_H: Record<FlowState["phase"], number> = {
   keep: 150,
   alone: 150,
   intro: 250,
-  money: 120,
   profile: 104,
   explain: 128,
   teachIntro: 240,
@@ -111,7 +111,6 @@ export function SamjhaApp({ lite = false, kiosk = false }: { lite?: boolean; kio
             {s.phase === "consent" ? <ConsentScreen s={s} pack={pack} /> : null}
             {s.phase === "keep" ? <KeepScreen s={s} /> : null}
             {s.phase === "alone" ? <AloneScreen s={s} /> : null}
-            {s.phase === "money" ? <MoneyScreen s={s} pack={pack} /> : null}
             {s.phase === "profile" ? <ProfileScreen s={s} pack={pack} /> : null}
             {s.phase === "intro" || s.phase === "explain" || s.phase === "teachIntro" ? <ExplainScreen s={s} pack={pack} /> : null}
             {choosing ? <ScenarioScreen s={s} pack={pack} /> : null}
@@ -273,6 +272,44 @@ function RecordingPill({ s }: { s: FlowState }) {
 
 // ---------------- explanation ----------------
 
+/**
+  The sum behind her units, under the monthly card, so she or someone helping her can check it:
+  which month it is from, what it leaves a day, and the instalment as days of it. Labelled as a
+  rough picture, not a verdict. Hidden when someone else is with her: it shows what she earns.
+*/
+function UnitsMath({ s }: { s: FlowState }) {
+  if (!s.profile || !hasProfile(s.lang) || s.alone === false) return null
+  const m = unitMath(s.t, s.profile)
+  if (!m) return null
+  const U = PROFILE_LINES[s.lang].ui.units
+  return (
+    <div className="clay mx-auto mt-3 w-full max-w-[21rem] rounded-2xl px-4 py-3 text-[14.5px]" data-testid="units-math">
+      <div className="text-[13px] font-semibold text-forest/70">{U.title}</div>
+      {m.kind === "days" ? (
+        <>
+          <div className="tabular mt-1">
+            {rupees(m.base)} ÷ 30 = {rupees(m.perDay)} {U.aDay}
+          </div>
+          <div className="tabular">
+            {rupees(m.emi)} ÷ {rupees(m.perDay)} ≈ {m.days} {U.days}
+          </div>
+          <div className="mt-1 text-[12.5px] text-forest/65">
+            {rupees(m.base)}: {U.base(m.on === "hard")}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="tabular mt-1">
+            {m.kishts} × {rupees(m.emi)} = {rupees(m.amount)}
+          </div>
+          <div className="mt-1 text-[12.5px] text-forest/65">{U.harvest}</div>
+        </>
+      )}
+      <div className="mt-1.5 text-[12.5px] text-forest/65">{U.guess}</div>
+    </div>
+  )
+}
+
 function ExplainScreen({ s, pack }: { s: FlowState; pack: Pack }) {
   const fx = pack.facts(s.t)
   const voice = flow.answerMode !== "tap"
@@ -281,6 +318,7 @@ function ExplainScreen({ s, pack }: { s: FlowState; pack: Pack }) {
       <Caption className="mb-2" />
       <div className={cn(MIDDLE, "-mx-4 px-4")}>
         {s.phase === "explain" ? <FactSwatch fact={FACTS[s.explainIndex]} pack={pack} t={s.t} /> : null}
+        {s.phase === "explain" && FACTS[s.explainIndex] === "monthly" ? <UnitsMath s={s} /> : null}
         {s.phase === "explain" ? (
           <button type="button" onClick={() => flow.example()} className="clay clay-press mx-auto mt-3 rounded-full px-3.5 py-1.5 text-[13px] font-medium">
             {SAKHI[s.lang].exampleLabel}
@@ -328,71 +366,6 @@ function ExplainScreen({ s, pack }: { s: FlowState; pack: Pack }) {
           <RoundButton primary onClick={() => flow.nextCard()} icon={<ArrowRight className="size-6" />} label={pack.ui.next} />
         </div>
       ) : null}
-    </div>
-  )
-}
-
-// ---------------- her household's money ----------------
-
-function MoneyScreen({ s, pack }: { s: FlowState; pack: Pack }) {
-  const L = CHECK_LINES[s.lang]
-  const m = s.money
-  const voice = flow.answerMode !== "tap"
-  const choices = m.step === "income" ? INCOME_CHOICES : OTHER_EMI_CHOICES
-  return (
-    <div className="flex h-full flex-col px-4 pb-3">
-      <Caption className="mb-2" />
-      <div className={cn(MIDDLE, "-mx-4 px-4")}>
-        <div className="mb-3 text-center text-[17px] font-semibold">{L.ui.money}</div>
-        {m.heard !== null ? (
-          <div className="card w-full rounded-[24px] p-5 text-center">
-            <div className="display tabular text-[46px] font-semibold leading-none">{rupees(m.heard)}</div>
-            <div className="mt-1 text-[15px] text-forest/70">{L.ui.perMonth}</div>
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => flow.moneyConfirm(true)} className="clay-tone clay-press flex h-16 items-center justify-center gap-2 rounded-2xl bg-moss text-[21px] font-semibold text-forest" style={{ "--clay": "#839958" } as React.CSSProperties}>
-                <Check className="size-6" strokeWidth={2.6} /> {pack.ui.yes}
-              </button>
-              <button type="button" onClick={() => flow.moneyConfirm(false)} className="clay clay-press flex h-16 items-center justify-center gap-2 rounded-2xl text-[21px] font-semibold">
-                <X className="size-6" strokeWidth={2.6} /> {pack.ui.no}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-3 gap-2">
-              {choices.map((c, i) => (
-                <motion.button
-                  key={c}
-                  type="button"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.04 }}
-                  whileTap={{ scale: 0.96 }}
-                  onClick={() => flow.moneySet(c)}
-                  className="clay clay-press flex h-[68px] flex-col items-center justify-center rounded-2xl"
-                >
-                  <span className="display tabular text-[19px] font-semibold">{c === 0 ? L.ui.none : rupees(c)}</span>
-                  {c > 0 ? <span className="text-[12px] text-forest/65">{L.ui.perMonth}</span> : null}
-                </motion.button>
-              ))}
-            </div>
-            <button type="button" onClick={() => flow.moneySet(null)} className="clay clay-press mx-auto mt-3 rounded-full px-5 py-2 text-[15px] font-medium text-forest/80">
-              {L.ui.skip}
-            </button>
-          </>
-        )}
-      </div>
-      <Transcript />
-      {voice ? (
-        <div className="flex items-end justify-center gap-4">
-          <div className="w-11" />
-          <MicButton size={72} />
-          <div className="mb-6">
-            <KeyboardToggle />
-          </div>
-        </div>
-      ) : null}
-      <KeyboardAnswer />
     </div>
   )
 }

@@ -6,7 +6,6 @@
 import { API } from "@/voice/cloud"
 import type { FactId } from "./kfs"
 import type { SealedRecord, Via } from "./record"
-import type { Intent } from "./ask"
 import type { ChecksPayload } from "./checks"
 
 export type SessionFact = {
@@ -52,13 +51,17 @@ export type SessionPayload = {
   started: number
   ended: number
   facts: SessionFact[]
-  asked: Intent[]
-  /** the checks that catch a "yes" without understanding; affordability as a level and share only */
+  /** the checks that catch a "yes" without understanding: nothing about her money */
   checks?: ChecksPayload
   record?: SealedRecord
   hash?: string
-  /** FIREWALL: her life profile is never sent to the lender (profile.ts). This makes code that tried not compile. */
+  /** FIREWALL: her support data is never sent to the lender (domains.ts). These make code that tried not compile. */
   profile?: never
+  sarathi?: never
+  units?: never
+  needs?: never
+  /** what she asked Sakhi is hers too */
+  asked?: never
   /** which check she did: the five questions, or situations from her life (older apps send neither) */
   mode?: "recall" | "scenario"
   scenarios?: ScenarioPayload[]

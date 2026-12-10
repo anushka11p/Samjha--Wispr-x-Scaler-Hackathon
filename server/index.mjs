@@ -242,7 +242,6 @@ export function normalizeSession(s) {
     started: Number(s.started) || Date.now(),
     ended: Number(s.ended) || Date.now(),
     facts: Array.isArray(s.facts) ? s.facts.slice(0, 5).map(cleanFact) : [],
-    asked: Array.isArray(s.asked) ? s.asked.slice(0, 20) : [],
     checks: cleanChecks(s.checks),
     // the check she did: the five questions, or situations from her life (scenarios.ts)
     mode: s.mode === "scenario" ? "scenario" : "recall",
@@ -295,20 +294,14 @@ const FACT_SET = new Set(["inHand", "monthly", "total", "lateFee", "earlyPayoff"
 const factOr = (f) => (FACT_SET.has(f) ? f : "")
 
 /**
-  The checks that catch a "yes" without understanding, none of which costs her a question.
-  Affordability arrives as a level and a share only: her household income never reaches the
-  server. trap is her first answer to the yes-or-no question whose answer was "no". Exported for tests.
+  The checks that catch a "yes" without understanding, none of which costs her a question. Copied
+  by name: nothing about her money is kept, not even an affordability level an older app may still
+  send (domains.ts). trap is her first answer to the yes-or-no question whose answer was "no".
+  Exported for tests.
 */
 export function cleanChecks(c) {
   if (!c || typeof c !== "object") return null
-  const a = c.afford || {}
-  const share = Number(a.share)
   return {
-    afford: {
-      level: ["ok", "tight", "over", "unknown"].includes(a.level) ? a.level : "unknown",
-      share: Number.isFinite(share) && share >= 0 && share < 100 ? Math.round(share * 100) / 100 : null,
-      otherLoans: typeof a.otherLoans === "boolean" ? a.otherLoans : null,
-    },
     trap: c.trap && factOr(c.trap.fact) ? { fact: c.trap.fact, agreed: !!c.trap.agreed } : null,
     notSure: Math.min(50, num(c.notSure)),
     aprGap: c.aprGap && num(c.aprGap.printed) > 0 && num(c.aprGap.computed) > 0 ? { printed: num(c.aprGap.printed), computed: num(c.aprGap.computed) } : null,
@@ -321,7 +314,6 @@ export function flagsOf(s) {
   const c = s.checks
   if (!c) return []
   const out = []
-  if (c.afford.level === "over") out.push("over-half-income")
   if (c.trap?.agreed) out.push("agreed-to-wrong")
   if (c.aprGap) out.push("apr-mismatch")
   return out
@@ -405,6 +397,8 @@ export const addSupport = (list, e) => (list.some((x) => x.id === e.id) ? list :
   with no loan, no session and no time; the server keeps two numbers per kind and nothing else.
 */
 const addCounts = (acc, k, v) => ({ ...acc, [k]: { sessions: (acc[k]?.sessions ?? 0) + (v?.sessions ?? 0), sealed: (acc[k]?.sealed ?? 0) + (v?.sealed ?? 0) } })
+/** No count is shown for a group smaller than this (src/lib/domains.ts says the same). */
+export const MIN_COHORT = 5
 export const ARCHETYPES = ["dairy", "vendor", "tailoring", "dailyWage", "farming", "kirana", "salaried", "other"]
 export function addTally(t, item) {
   if (!item || !ARCHETYPES.includes(item.archetype)) return t
@@ -440,19 +434,12 @@ export function stats(all, includeSamples = true, extra = {}) {
   const withChecks = list.filter((s) => s.checks)
   const rate = (rows, pred) => (rows.length ? rows.filter(pred).length / rows.length : 0)
   const traps = withChecks.filter((s) => s.checks.trap)
-  const told = withChecks.filter((s) => s.checks.afford.level !== "unknown")
   const honesty = {
     sessions: withChecks.length,
     trapAsked: traps.length,
     trapCaught: rate(traps, (s) => !s.checks.trap.agreed),
     notSure: withChecks.reduce((a, s) => a + s.checks.notSure, 0),
     officerAway: rate(withChecks, (s) => s.checks.officerAway),
-    afford: {
-      told: told.length,
-      ok: told.filter((s) => s.checks.afford.level === "ok").length,
-      tight: told.filter((s) => s.checks.afford.level === "tight").length,
-      over: told.filter((s) => s.checks.afford.level === "over").length,
-    },
     aprMismatch: withChecks.filter((s) => s.checks.aprGap).length,
   }
   const flagged = list.filter(coaching)
@@ -520,6 +507,9 @@ export function stats(all, includeSamples = true, extra = {}) {
   const sup = (extra.support ?? []).filter((x) => includeSamples || !x.sample)
   const counts = Object.entries(extra.tally ?? {}).reduce((acc, [k, v]) => addCounts(acc, k, v), {})
   const totals = includeSamples ? Object.entries(extra.sampleTally ?? {}).reduce((acc, [k, v]) => addCounts(acc, k, v), counts) : counts
+  const byKind = Object.entries(totals)
+    .map(([archetype, c]) => ({ archetype, sessions: c.sessions, sealedRate: c.sessions ? c.sealed / c.sessions : 0 }))
+    .sort((a, b) => b.sessions - a.sessions)
   return {
     support: {
       open: sup.filter((x) => x.status === "open").length,
@@ -528,9 +518,9 @@ export function stats(all, includeSamples = true, extra = {}) {
     },
     scenario: { sessions: scen.length, byLight },
     minutesByMode: { recall: minutesOf("recall"), scenario: minutesOf("scenario") },
-    byArchetype: Object.entries(totals)
-      .map(([archetype, c]) => ({ archetype, sessions: c.sessions, sealedRate: c.sessions ? c.sealed / c.sessions : 0 }))
-      .sort((a, b) => b.sessions - a.sessions),
+    // a kind of work with fewer than MIN_COHORT sessions is held back: a group of one is a person
+    byArchetype: byKind.filter((r) => r.sessions >= MIN_COHORT),
+    byArchetypeHidden: byKind.filter((r) => r.sessions < MIN_COHORT).length,
     sessions: n,
     samples: all.filter((s) => s.sample).length,
     sealed: sealed.length,
