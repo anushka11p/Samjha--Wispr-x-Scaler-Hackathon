@@ -17,7 +17,8 @@ import { abortListening, canListen, DEFAULT_SPEAKER, hush, listen, mic, say, set
 import { checkCloud, recheckCloud } from "@/voice/cloud"
 import type { Intent } from "@/lib/ask"
 import type { Lang } from "@/lib/numbers"
-import { flushOutbox, sendSession } from "@/lib/sync"
+import { flushOutbox, queueTally, sendSession, sendSupport } from "@/lib/sync"
+import type { SarathiStep } from "@/lib/sarathi"
 import { isAndroid } from "@/lib/device"
 import type { ChecksPayload } from "@/lib/checks"
 import { borrowerKey, type Archetype, type Part, type Profile, type Rhythm, type Season } from "@/lib/profile"
@@ -182,6 +183,12 @@ class Flow {
         return
       case "keepProfile":
         profiles.set(e.key, e.profile)
+        return
+      case "support":
+        void sendSupport(e.request)
+        return
+      case "tally":
+        void queueTally(e.item)
         return
     }
   }
@@ -394,6 +401,26 @@ class Flow {
   }
   replayDone() {
     this.dispatch({ type: "replayDone" })
+  }
+
+  // ---------------- Sarathi: "paisa de doon?" ----------------
+  sarathi() {
+    this.dispatch({ type: "sarathi" })
+  }
+  sarathiSet(value: number) {
+    this.dispatch({ type: "sarathiSet", value })
+  }
+  sarathiFix(step: SarathiStep) {
+    this.dispatch({ type: "sarathiFix", step })
+  }
+  sarathiOther(value: number | null) {
+    this.dispatch({ type: "sarathiOther", value })
+  }
+  sarathiHandoff(yes: boolean) {
+    this.dispatch({ type: "sarathiHandoff", yes })
+  }
+  sarathiClose() {
+    this.dispatch({ type: "sarathiClose" })
   }
 
   // ---------------- the microphone ----------------

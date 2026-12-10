@@ -1,5 +1,13 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function stats(all: any[], includeSamples?: boolean): any
+export function stats(all: any[], includeSamples?: boolean, extra?: { support?: any[]; tally?: any; sampleTally?: any }): any
+export const SUPPORT_REASONS: string[]
+export const ARCHETYPES: string[]
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function normalizeSupport(b: any, now?: number): any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function addSupport(list: any[], e: any): any[]
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function addTally(t: any, item: any): any
 export const VOICES: string[]
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function normalizeSession(s: any): any

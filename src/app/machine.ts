@@ -49,13 +49,13 @@ import { makeQuestion, meaningKeys, payoffMonths, type MeaningKeys, type Questio
 import { factStatus, gradeQuestion, understood, type Grade } from "@/lib/grade"
 import { totalSteps, lateSteps } from "@/lib/numeracy"
 import { normText, pickFromAlternatives, type Lang } from "@/lib/numbers"
-import { command, saysDontKnow, yesNo } from "@/lib/intent"
+import { asksToPay, command, saysDontKnow, yesNo } from "@/lib/intent"
 import { applyDictated, bestDictation, type Field } from "@/lib/dictation"
 import { buildRecord, type Attempt, type Consent, type FactRecord, type SealedRecord, type SealedScenario, type Via } from "@/lib/record"
 import { answerFor, matchIntent, EXTRA, INTENTS, type Intent } from "@/lib/ask"
 import type { SessionPayload, SignedReply } from "@/lib/sync"
 import { issueFromError, type VoiceIssue } from "@/voice/support"
-import { shuffle } from "@/lib/utils"
+import { rupees, shuffle } from "@/lib/utils"
 import { MEANING } from "@/lib/meaning"
 import { SAKHI } from "@/lib/sakhi"
 import { affordability, aprGap, type ChecksPayload } from "@/lib/checks"
@@ -82,7 +82,8 @@ import {
 } from "@/lib/profile"
 import { hasProfile, PROFILE_LINES, readBack, unitLine, type ProfileLang } from "@/lib/profile-lines"
 import { choiceOf, hasScenarios, makeScenario, MAX_SCENARIOS, pickFact, scenarioQuestion, STREAK, type Scenario, type ScenarioFact, type ScenarioLang } from "@/lib/scenarios"
-import { numberAsk, numberHelp, numberWhy, SCENARIO_LINES, simplerStory, storyOf, whyLine } from "@/lib/scenario-lines"
+import { numberAsk, numberHelp, numberWhy, otherLine, sarathiLine, SCENARIO_LINES, simplerStory, storyOf, whenText, whyLine } from "@/lib/scenario-lines"
+import { daysOf, daysToDueDay, decide, emptyDraft, sarathiNext, snapOf, weakFacts, type Decision, type Draft, type SarathiStep } from "@/lib/sarathi"
 import type { ScenarioPayload } from "@/lib/sync"
 
 export type Phase =
@@ -132,6 +133,8 @@ export type FlowState = {
   /** "Ask Samjha": what she asked, and the last answer */
   asked: Intent[]
   answer: { intent: Intent | null; text: string } | null
+  /** Sarathi, "paisa de doon?", after the seal: her numbers stay on this phone, in this state only */
+  sarathi: SarathiState | null
   consent: Consent | null
   /** when she answered the consent question (ISO) */
   consentAt: string | null
@@ -224,6 +227,38 @@ export type Next =
 
 export type Outcome = "sealed" | "handback" | "incomplete"
 
+/**
+  Sarathi's conversation: one number at a time, then decide() answers. On a red day it asks what
+  another lender would take back (never a rate of ours), then whether to tell the officer.
+*/
+export type SarathiState = {
+  draft: Draft
+  step: SarathiStep | "result" | "other" | "handoff" | "done"
+  decision: Decision | null
+  /** what Sarathi said with the decision (with the rule of any fact she tripped on), shown under the light */
+  line: string | null
+  /** red: what another lender would take back extra, in her words; null: she isn't thinking of it */
+  other: number | null
+  /** red: her answer to "shall I tell the officer?" */
+  told: boolean | null
+}
+
+/** One session in the running totals by kind of work, sent in batches with nothing that names her (sync.ts). */
+export type TallyItem = { archetype: Archetype; sealed: boolean }
+
+/**
+  A check of situations that ended (sealed, or back to the officer) counts once in the lender's
+  totals by kind of work. Only the kind of work and the outcome: the profile itself stays here.
+*/
+export function tallyOf(s: Pick<FlowState, "phase" | "mode" | "profile">): TallyItem | null {
+  if (s.mode !== "scenario" || !s.profile) return null
+  if (s.phase !== "sealed" && s.phase !== "handback") return null
+  return { archetype: s.profile.archetype, sealed: s.phase === "sealed" }
+}
+
+/** Her yes on a red day: a person calls her. Never her numbers: only who, in what language, and why. */
+export type SupportRequest = { loanId: string; lang: Lang; reason: "sarathi"; sessionId: string }
+
 export type HeardEvent = { type: "heard"; alts: string[]; error?: string; via: Via; clip: string | null; auto: boolean }
 
 export type Event =
@@ -276,6 +311,13 @@ export type Event =
   | { type: "example" }
   | { type: "needHelp" }
   | { type: "askSamjha"; q: string | Intent }
+  // Sarathi, "paisa de doon?": a tile for the number being asked, a row tapped to change it, the red day's two questions
+  | { type: "sarathi" }
+  | { type: "sarathiSet"; value: number }
+  | { type: "sarathiFix"; step: SarathiStep }
+  | { type: "sarathiOther"; value: number | null }
+  | { type: "sarathiHandoff"; yes: boolean }
+  | { type: "sarathiClose" }
   | { type: "replayDone" }
   // the voice
   | { type: "micDown"; issue: VoiceIssue | null }
@@ -315,6 +357,10 @@ export type Effect =
   | { kind: "revoke"; urls: string[] }
   /** keep her confirmed profile for Sarathi and for her next session: never with the lender's data (profile.ts) */
   | { kind: "keepProfile"; key: string; profile: Profile }
+  /** her yes on a red day: ask the lender's support queue (never collections) for a person to call her */
+  | { kind: "support"; request: SupportRequest }
+  /** count this session in the lender's running totals by kind of work: no loan, no session, no time */
+  | { kind: "tally"; item: TallyItem }
 
 /** The officer's settings, as this device keeps them. "voice" is the officer's pick of speaker. */
 export type Saved = { loan: Loan; officerLang: Lang; handsFree: boolean; fastVoice: boolean; lang: Lang; voiceEngine: "natural" | "phone"; voice: string }
@@ -322,6 +368,9 @@ export type Saved = { loan: Loan; officerLang: Lang; handsFree: boolean; fastVoi
 export const FAST = 1.18
 
 export const clipKey = (fact: FactId, attempt: number) => `${fact}:${attempt}`
+
+/** Which of her numbers each of Sarathi's questions fills. */
+const SARATHI_KEY: Record<SarathiStep, keyof Draft> = { cash: "cash", must: "mustSpend", incoming: "incoming", inDays: "incomingDaysAway", due: "daysToDue" }
 
 const freshFacts = (): Record<FactId, FactRecord> =>
   Object.fromEntries(FACTS.map((f) => [f, { fact: f, status: "pending", tries: 0, attempts: [] }])) as unknown as Record<FactId, FactRecord>
@@ -336,6 +385,7 @@ const session = (env: Pick<Env, "now" | "uuid">) => ({
   sync: "idle" as const,
   asked: [] as Intent[],
   answer: null,
+  sarathi: null,
   explainIndex: 0,
   disclosed: [] as FactId[],
   order: [...FACTS],
@@ -721,6 +771,20 @@ class Tx {
         return this.needHelp()
       case "askSamjha":
         return this.askSamjha(ev.q)
+      case "sarathi":
+        return this.sarathiStart()
+      case "sarathiSet":
+        return this.sarathiSet(ev.value)
+      case "sarathiFix":
+        return this.sarathiFix(ev.step)
+      case "sarathiOther":
+        return this.sarathiOther(ev.value)
+      case "sarathiHandoff":
+        return this.sarathiHandoff(ev.yes)
+      case "sarathiClose":
+        if (!this.s.sarathi) return
+        this.newScene()
+        return this.patch({ sarathi: null })
       case "replayDone": {
         if (this.s.phase !== "sealed") return
         const id = this.newScene()
@@ -816,6 +880,9 @@ class Tx {
     // she had started and it stopped partway: the lender sees an incomplete session, never a completed one
     const ph = this.s.phase
     if (this.s.consent && !["officer", "handover", "sealed", "handback"].includes(ph)) this.post("incomplete")
+    // back to the officer and never sealed: counted now (a sealed one was counted when it sealed)
+    const tally = ph === "handback" ? tallyOf(this.s) : null
+    if (tally) this.do({ kind: "tally", item: tally })
     this.newScene()
     this.do({ kind: "stopListening" })
     this.do({ kind: "revoke", urls: Object.values(this.s.clips) })
@@ -1409,6 +1476,8 @@ class Tx {
   private sealed(scene: number, record: SealedRecord, hash: string) {
     if (scene !== this.s.scene) return
     this.patch({ phase: "sealed", record, sealHash: hash })
+    const tally = tallyOf(this.s)
+    if (tally) this.do({ kind: "tally", item: tally })
     this.do({ kind: "keep", record, hash })
     this.post("sealed")
     this.speak(this.pack.say.allDone(this.name) + " " + EXTRA[this.s.lang].askPrompt, scene, { to: "listen" })
@@ -1422,12 +1491,147 @@ class Tx {
 
   /** "Ask Samjha": answer from her own loan's numbers only. */
   private askSamjha(textOrIntent: string | Intent) {
-    const intent = (INTENTS as string[]).includes(textOrIntent) ? (textOrIntent as Intent) : matchIntent(textOrIntent)
+    const chip = (INTENTS as string[]).includes(textOrIntent)
+    if (!chip && this.sarathiOn && asksToPay(textOrIntent)) return this.sarathiStart()
+    const intent = chip ? (textOrIntent as Intent) : matchIntent(textOrIntent)
     const text = answerFor(intent, this.s.lang, this.s.t)
-    this.patch({ answer: { intent, text }, asked: intent && !this.s.asked.includes(intent) ? [...this.s.asked, intent] : this.s.asked })
+    this.patch({ sarathi: null, answer: { intent, text }, asked: intent && !this.s.asked.includes(intent) ? [...this.s.asked, intent] : this.s.asked })
     const id = this.newScene()
     this.speak(text, id)
     if (intent && this.s.phase === "sealed") this.post("sealed")
+  }
+
+  // ---------------- Sarathi: "paisa de doon?" ----------------
+
+  /** after the seal, in a language that has Sarathi's lines */
+  private get sarathiOn() {
+    return this.s.phase === "sealed" && hasScenarios(this.s.lang)
+  }
+
+  private sarathiStart() {
+    if (!this.sarathiOn) return
+    const due = this.s.loan.dueDay ? daysToDueDay(this.s.loan.dueDay, this.env.now) : null
+    this.patch({ sarathi: { draft: emptyDraft(due), step: "cash", decision: null, line: null, other: null, told: null }, answer: null })
+    this.sarathiAsk(this.SL.sarathi.start + " ")
+  }
+
+  /** The next number, or, with all of them, the answer: a red day goes on to the other lender. */
+  private sarathiAsk(preface = "") {
+    const sa = this.s.sarathi
+    if (!sa) return
+    const id = this.newScene()
+    const next = sarathiNext(sa.draft)
+    this.patch({ silences: 0 })
+    if (next) {
+      this.patch({ sarathi: { ...sa, step: next, decision: null, line: null } })
+      return this.speak(preface + this.SL.sarathi.ask[next], id, { to: "listen" })
+    }
+    const d = decide(this.s.t, snapOf(sa.draft)!)
+    const weak = weakFacts(FACTS.map((f) => {
+      const r = this.s.facts[f]
+      return { fact: f, misses: r.attempts.filter((a) => !a.ok).length, help: r.status === "help" || !!r.helped || !!r.askedOfficer }
+    }))
+    const line = sarathiLine(d, this.s.t, this.s.lang as ScenarioLang, weak)
+    if (d.light === "red") {
+      this.patch({ sarathi: { ...sa, step: "other", decision: d, line, other: null, told: null } })
+      return this.speak(`${preface}${line} ${this.SL.sarathi.otherAsk}`, id, { to: "listen" })
+    }
+    this.patch({ sarathi: { ...sa, step: "result", decision: d, line } })
+    this.speak(preface + line, id)
+  }
+
+  /** The number being asked: from a tile, or heard. What was understood is said back before the next question. */
+  private sarathiSet(v: number) {
+    const sa = this.s.sarathi
+    if (!sa || !SARATHI_KEY[sa.step as SarathiStep] || !(v >= 0)) return
+    const step = sa.step as SarathiStep
+    const days = step === "inDays" || step === "due"
+    this.patch({ sarathi: { ...sa, draft: { ...sa.draft, [SARATHI_KEY[step]]: Math.round(v) } } })
+    const said = days ? whenText(v, this.s.lang as ScenarioLang) : v === 0 ? this.SL.sarathi.ui.none : rupees(v)
+    this.sarathiAsk(`${said}${this.SL.stop} `)
+  }
+
+  /** She tapped one of her numbers to change it: ask just that one again. */
+  private sarathiFix(step: SarathiStep) {
+    const sa = this.s.sarathi
+    if (!sa || !SARATHI_KEY[step]) return
+    const draft: Draft = { ...sa.draft, [SARATHI_KEY[step]]: null, ...(step === "incoming" ? { incomingDaysAway: null } : {}) }
+    // what was asked before this one stays; the rest are asked again only if still missing
+    this.patch({ sarathi: { ...sa, draft, other: null } })
+    const id = this.newScene()
+    this.patch({ sarathi: { ...this.s.sarathi!, step, decision: null, line: null } })
+    this.speak(this.SL.sarathi.ask[step], id, { to: "listen" })
+  }
+
+  private sarathiOther(v: number | null) {
+    const sa = this.s.sarathi
+    if (!sa || sa.step !== "other") return
+    this.patch({ sarathi: { ...sa, other: v, step: "handoff" } })
+    const id = this.newScene()
+    const before = v !== null && v > 0 ? otherLine(this.s.t.lateFee, v, this.s.lang as ScenarioLang) + " " : ""
+    this.speak(before + this.SL.sarathi.handoffAsk, id, { to: "listen" })
+  }
+
+  private sarathiHandoff(yes: boolean) {
+    const sa = this.s.sarathi
+    if (!sa || sa.step !== "handoff") return
+    this.patch({ sarathi: { ...sa, step: "done", told: yes } })
+    if (yes) this.do({ kind: "support", request: { loanId: this.s.loan.id, lang: this.s.lang, reason: "sarathi", sessionId: this.s.sessionId } })
+    const id = this.newScene()
+    this.speak(yes ? this.SL.sarathi.handoffYes : this.SL.sarathi.handoffNo, id)
+  }
+
+  private sarathiAnswer(alts: string[], auto: boolean) {
+    const sa = this.s.sarathi
+    if (!sa) return
+    const S = this.SL.sarathi
+    const asking = SARATHI_KEY[sa.step as SarathiStep] ? S.ask[sa.step as SarathiStep] : sa.step === "other" ? S.otherAsk : sa.step === "handoff" ? S.handoffAsk : null
+    if (!alts.length) {
+      if (!auto || !asking) return
+      const silences = this.s.silences + 1
+      this.patch({ silences })
+      // the tiles are on screen; after one gentle repeat, wait for a tap
+      if (silences < 2) this.prompt(asking)
+      return
+    }
+    const c = command(alts[0])
+    if (c?.cmd === "repeat" && asking) return this.prompt(asking)
+    const text = alts.join(" ")
+    const no = alts.some((a) => saysNothing(a) || yesNo(a) === false)
+    switch (sa.step) {
+      case "cash":
+      case "must":
+      case "incoming": {
+        const hit = pickFromAlternatives(alts, this.s.lang, [])
+        if (hit) return this.sarathiSet(hit.value)
+        // "paisa nahi hai", "kuch nahi": nothing
+        if (no) return this.sarathiSet(0)
+        if (asksToPay(text)) return this.sarathiStart()
+        return this.prompt(asking!)
+      }
+      case "inDays":
+      case "due": {
+        for (const a of alts) {
+          const d = daysOf(a, this.s.lang)
+          if (d !== null) return this.sarathiSet(d)
+        }
+        return this.prompt(asking!)
+      }
+      case "other": {
+        const hit = pickFromAlternatives(alts, this.s.lang, [])
+        if (hit && hit.value > 0) return this.sarathiOther(hit.value)
+        if (no) return this.sarathiOther(null)
+        return this.prompt(S.otherAsk)
+      }
+      case "handoff": {
+        const yn = alts.map(yesNo).find((v) => v !== null) ?? null
+        if (yn !== null) return this.sarathiHandoff(yn)
+        return this.prompt(this.pack.say.yesNoOnly)
+      }
+      default:
+        // the answer has been given: "paisa de doon?" again starts over, anything else is Ask Samjha's
+        return this.askSamjha(text)
+    }
   }
 
   /** Officer explained in person; give the phone back for just the facts that are left. */
@@ -1670,6 +1874,7 @@ class Tx {
         if (quiet && auto) return this.silence()
         return this.confirmBySpeech(alts, via, clip)
       case "sealed":
+        if (this.s.sarathi) return this.sarathiAnswer(alts, auto)
         if (quiet) return // she didn't want to ask anything: that's fine
         return this.askSamjha(alts.join(" "))
     }

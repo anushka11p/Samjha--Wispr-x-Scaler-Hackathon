@@ -6,8 +6,9 @@
   Money is always rupees, never a percentage. The early-payoff charge is said as "₹2 on every
   ₹100", as everywhere else in Samjha.
 */
-import type { Terms } from "./kfs"
+import type { FactId, Terms } from "./kfs"
 import type { Question } from "./questions"
+import type { Decision, Light, SarathiStep } from "./sarathi"
 import type { Archetype } from "./profile"
 import { rupees } from "./utils"
 import { SCENARIO_LANGS, type Action, type Scenario, type ScenarioLang, type Shock } from "./scenarios"
@@ -48,6 +49,25 @@ export type ScenarioLines = {
   callCard: string
   /** explained: on her copy, a fact told to her but not asked in the situations. sealedSub: under "you understood your loan", what she did */
   ui: { title: string; cash: string; must: string; due: string; coming: string; nothing: string; inDays: (n: number) => string; tile: Record<Action, string>; explained: string; sealedSub: string }
+  /** Sarathi, "paisa de doon?" after the seal: one number at a time, then her light and one short answer */
+  sarathi: {
+    chip: string
+    start: string
+    ask: Record<SarathiStep, string>
+    /** green: what is left; when the money comes, or null for today */
+    green: (left: string, when: string | null) => string
+    /** amber: when the money comes, how many days after the due date that is, and the grace days */
+    amber: (when: string, afterDue: number, grace: number) => string
+    red: (lateFee: string) => string
+    /** red: what another lender would take back extra, in her words; never a rate of ours */
+    otherAsk: string
+    other: (lateFee: string, other: string, costlier: boolean) => string
+    /** red: a real person, only with her yes */
+    handoffAsk: string
+    handoffYes: string
+    handoffNo: string
+    ui: { title: string; back: string; again: string; light: Record<Light, string>; lateFee: string; other: string; tell: string; dont: string; today: string; none: string; sent: string }
+  }
 }
 
 const hi: ScenarioLines = {
@@ -104,6 +124,26 @@ const hi: ScenarioLines = {
   sayChoice: "पहला, दूसरा या तीसरा कहिए, या तस्वीर दबाइए।",
   graceCard: (g) => `किश्त की तारीख़ के बाद ${g} दिन तक कोई जुर्माना नहीं।`,
   callCard: "किश्त में दिक्कत हो, तो तारीख़ से पहले अफ़सर को बताइए।",
+  sarathi: {
+    chip: "पैसा दूँ?",
+    start: "ठीक है, देखते हैं।",
+    ask: {
+      cash: "अभी हाथ में कितने पैसे हैं?",
+      must: "किश्त की तारीख़ तक ज़रूरी खर्च कितना है? खाना, दवाई, स्कूल।",
+      incoming: "तारीख़ के आसपास कितना पैसा आने वाला है? न आए तो 'कुछ नहीं' कहिए।",
+      inDays: "वो पैसा कितने दिन में आएगा?",
+      due: "किश्त कितने दिन में देनी है?",
+    },
+    green: (left, when) => (when ? `हाँ। पैसा ${when} आएगा, तारीख़ से पहले। तब किश्त दीजिए, ${left} बचेंगे।` : `हाँ, किश्त दीजिए। उसके बाद ${left} बचेंगे।`),
+    amber: (when, after, g) => `रुकिए। पैसा ${when} आएगा: तारीख़ के ${after} दिन बाद, छूट के ${g} दिनों के अंदर। पहले ज़रूरी खर्च कीजिए, पैसा आते ही किश्त दीजिए: कोई जुर्माना नहीं।`,
+    red: (late) => `अभी पूरा पैसा नहीं बनता। देर होने पर ${late} जुर्माना लगेगा। तारीख़ से पहले अफ़सर को बताइए, और कहीं और से महँगा उधार मत लीजिए।`,
+    otherAsk: "अगर कहीं और से उधार लेने का सोच रही हैं, तो वो कुल कितना ज़्यादा वापस लेंगे? नहीं सोच रहीं, तो 'नहीं' कहिए।",
+    other: (late, other, costlier) => `देर का जुर्माना ${late} है, दूसरा उधार ${other} ज़्यादा लेगा।${costlier ? " यानी उधार ज़्यादा महँगा है।" : ""} पहले अफ़सर से बात कीजिए।`,
+    handoffAsk: "क्या मैं अफ़सर को बता दूँ कि आप उनसे बात करना चाहती हैं? हाँ या ना कहिए।",
+    handoffYes: "ठीक है, अफ़सर को बता दिया। वो आपसे बात करेंगे। आपके पैसों की कोई बात नहीं भेजी।",
+    handoffNo: "ठीक है, कुछ नहीं भेजा। तारीख़ से पहले खुद अफ़सर को बता दीजिए।",
+    ui: { title: "पैसा दूँ?", back: "वापस", again: "फिर से", light: { green: "हाँ, दीजिए", amber: "रुकिए", red: "अफ़सर को बताइए" }, lateFee: "देर का जुर्माना", other: "दूसरा उधार", tell: "हाँ, बताइए", dont: "नहीं", today: "आज", none: "कुछ नहीं", sent: "अफ़सर को बताया" },
+  },
   ui: { title: "आप क्या करेंगी?", cash: "हाथ में", must: "ज़रूरी खर्च", due: "किश्त", coming: "आने वाला पैसा", nothing: "कुछ नहीं", inDays: (n) => (n === 1 ? "कल" : `${n} दिन में`), tile: { pay: "अभी किश्त दें", wait: "पैसा आने पर दें", call: "अफ़सर को बताएँ" }, explained: "समझाया गया", sealedSub: "पाँचों बातें सुनीं, और अपनी ज़िंदगी के हालात में सही फ़ैसला चुना" },
 }
 
@@ -162,6 +202,26 @@ const en: ScenarioLines = {
   sayChoice: "Say first, second or third, or tap a picture.",
   graceCard: (g) => `For ${g} days after the due date, there is no late fee.`,
   callCard: "If the instalment is hard to pay, tell the officer before the due date.",
+  sarathi: {
+    chip: "Should I pay?",
+    start: "All right, let's see.",
+    ask: {
+      cash: "How much money do you have in hand right now?",
+      must: "Before the instalment date, how much must go on essentials: food, medicine, school?",
+      incoming: "How much money is coming around the due date? If none, say 'nothing'.",
+      inDays: "In how many days will that money come?",
+      due: "In how many days is the instalment due?",
+    },
+    green: (left, when) => (when ? `Yes. The money comes ${when}, before the date. Pay then: ${left} will be left.` : `Yes, pay it. ${left} will be left after.`),
+    amber: (when, after, g) => `Wait. The money comes ${when}: ${after} ${after === 1 ? "day" : "days"} after the due date, inside the ${g} days of grace. Spend on essentials first and pay as soon as it comes: no late fee.`,
+    red: (late) => `There isn't enough yet. Paying late costs a ${late} fee. Tell the officer before the date, and don't take a costly loan elsewhere.`,
+    otherAsk: "If you're thinking of borrowing elsewhere, how much extra would they take back in all? If not, say 'no'.",
+    other: (late, other, costlier) => `The late fee is ${late}; the other loan would take ${other} extra.${costlier ? " The loan costs more." : ""} Talk to the officer first.`,
+    handoffAsk: "Shall I tell the officer you'd like to talk? Say yes or no.",
+    handoffYes: "Done: the officer has been told and will talk to you. Nothing about your money was sent.",
+    handoffNo: "All right, nothing was sent. Tell the officer yourself before the date.",
+    ui: { title: "Should I pay?", back: "Back", again: "Again", light: { green: "Yes, pay", amber: "Wait", red: "Tell the officer" }, lateFee: "Late fee", other: "Other loan", tell: "Yes, tell", dont: "No", today: "today", none: "Nothing", sent: "Officer told" },
+  },
   ui: { title: "What will you do?", cash: "In hand", must: "Essentials", due: "Instalment", coming: "Money coming", nothing: "Nothing", inDays: (n) => (n === 1 ? "tomorrow" : `in ${n} days`), tile: { pay: "Pay now", wait: "Pay when money comes", call: "Tell the officer" }, explained: "Explained", sealedSub: "All five explained, and you chose right in situations from your life" },
 }
 
@@ -221,6 +281,26 @@ const mr: ScenarioLines = {
   sayChoice: "पहिला, दुसरा की तिसरा सांगा, किंवा चित्र दाबा.",
   graceCard: (g) => `हप्त्याच्या तारखेनंतर ${g} दिवस दंड नाही.`,
   callCard: "हप्ता भरायला अडचण असेल, तर तारखेआधी अधिकाऱ्यांना सांगा.",
+  sarathi: {
+    chip: "पैसे देऊ का?",
+    start: "ठीक आहे, पाहूया.",
+    ask: {
+      cash: "आत्ता हातात किती पैसे आहेत?",
+      must: "हप्त्याच्या तारखेपर्यंत गरजेचा खर्च किती आहे? जेवण, औषध, शाळा.",
+      incoming: "तारखेच्या आसपास किती पैसे येणार आहेत? काही येणार नसतील तर 'काही नाही' म्हणा.",
+      inDays: "ते पैसे किती दिवसांत येतील?",
+      due: "हप्ता किती दिवसांत भरायचा आहे?",
+    },
+    green: (left, when) => (when ? `हो. पैसे ${when} येतील, तारखेआधी. तेव्हा हप्ता भरा, ${left} उरतील.` : `हो, हप्ता भरा. त्यानंतर ${left} उरतील.`),
+    amber: (when, after, g) => `थांबा. पैसे ${when} येतील: तारखेनंतर ${after} दिवसांनी, ${g} दिवसांच्या सवलतीत. आधी गरजेचा खर्च करा, पैसे येताच हप्ता भरा: दंड नाही.`,
+    red: (late) => `अजून पुरेसे पैसे नाहीत. उशीर झाला तर ${late} दंड लागेल. तारखेआधी अधिकाऱ्यांना सांगा, आणि दुसरीकडून महाग कर्ज घेऊ नका.`,
+    otherAsk: "दुसरीकडून कर्ज घ्यायचा विचार असेल, तर ते एकूण किती जास्त परत घेतील? विचार नसेल तर 'नाही' म्हणा.",
+    other: (late, other, costlier) => `उशिराचा दंड ${late} आहे, दुसरे कर्ज ${other} जास्त घेईल.${costlier ? " म्हणजे कर्ज जास्त महाग आहे." : ""} आधी अधिकाऱ्यांशी बोला.`,
+    handoffAsk: "तुम्हाला बोलायचे आहे असे मी अधिकाऱ्यांना सांगू का? हो किंवा नाही म्हणा.",
+    handoffYes: "ठीक आहे, अधिकाऱ्यांना सांगितले. ते तुमच्याशी बोलतील. तुमच्या पैशांबद्दल काहीही पाठवले नाही.",
+    handoffNo: "ठीक आहे, काहीही पाठवले नाही. तारखेआधी स्वतः अधिकाऱ्यांना सांगा.",
+    ui: { title: "पैसे देऊ का?", back: "मागे", again: "पुन्हा", light: { green: "हो, भरा", amber: "थांबा", red: "अधिकाऱ्यांना सांगा" }, lateFee: "उशिराचा दंड", other: "दुसरे कर्ज", tell: "हो, सांगा", dont: "नाही", today: "आज", none: "काही नाही", sent: "अधिकाऱ्यांना सांगितले" },
+  },
   ui: { title: "तुम्ही काय कराल?", cash: "हातात", must: "गरजेचा खर्च", due: "हप्ता", coming: "येणारे पैसे", nothing: "काही नाही", inDays: (n) => (n === 1 ? "उद्या" : `${n} दिवसांनी`), tile: { pay: "आत्ता भरा", wait: "पैसे आल्यावर भरा", call: "अधिकाऱ्यांना सांगा" }, explained: "समजावून सांगितले", sealedSub: "पाचही गोष्टी ऐकल्या, आणि तुमच्या आयुष्यातील प्रसंगांत योग्य निर्णय निवडला" },
 }
 
@@ -278,6 +358,26 @@ const ta: ScenarioLines = {
   sayChoice: "முதலாவது, இரண்டாவது அல்லது மூன்றாவது என்று சொல்லுங்கள், அல்லது படத்தைத் தொடுங்கள்.",
   graceCard: (g) => `தவணைத் தேதிக்குப் பிறகு ${g} நாள் வரை அபராதம் இல்லை.`,
   callCard: "தவணை கட்ட சிரமம் இருந்தால், தேதிக்கு முன் அதிகாரியிடம் சொல்லுங்கள்.",
+  sarathi: {
+    chip: "பணம் கட்டலாமா?",
+    start: "சரி, பார்க்கலாம்.",
+    ask: {
+      cash: "இப்போ கையில எவ்வளவு பணம் இருக்கு?",
+      must: "தவணை தேதிக்குள்ள அவசியச் செலவு எவ்வளவு? சாப்பாடு, மருந்து, பள்ளிக்கூடம்.",
+      incoming: "தேதிக்கு பக்கத்துல எவ்வளவு பணம் வரப்போகுது? வரலைன்னா 'ஒன்றும் இல்லை'ன்னு சொல்லுங்க.",
+      inDays: "அந்த பணம் எத்தனை நாள்ல வரும்?",
+      due: "தவணை எத்தனை நாள்ல கட்டணும்?",
+    },
+    green: (left, when) => (when ? `ஆமா. பணம் ${when} வரும், தேதிக்கு முன்னாடி. அப்போ தவணை கட்டுங்க, ${left} மீதி இருக்கும்.` : `ஆமா, தவணை கட்டுங்க. அதுக்கப்புறம் ${left} மீதி இருக்கும்.`),
+    amber: (when, after, g) => `கொஞ்சம் காத்திருங்க. பணம் ${when} வரும்: தேதிக்கு ${after} நாள் கழித்து, ${g} நாள் சலுகைக்குள்ள. முதல்ல அவசியச் செலவு பண்ணுங்க, பணம் வந்ததும் தவணை கட்டுங்க: அபராதம் இல்ல.`,
+    red: (late) => `இப்போ முழு பணம் இல்ல. தாமதமானா ${late} அபராதம். தேதிக்கு முன்னாடியே அதிகாரிகிட்ட சொல்லுங்க, வேற இடத்துல அதிக செலவுல கடன் வாங்காதீங்க.`,
+    otherAsk: "வேற இடத்துல கடன் வாங்க நினைச்சா, அவங்க மொத்தம் எவ்வளவு கூடுதலா திருப்பி வாங்குவாங்க? இல்லைன்னா 'இல்லை'ன்னு சொல்லுங்க.",
+    other: (late, other, costlier) => `தாமத அபராதம் ${late}, வேற கடன் ${other} கூடுதலா வாங்கும்.${costlier ? " அதாவது கடன் அதிக செலவு." : ""} முதல்ல அதிகாரிகிட்ட பேசுங்க.`,
+    handoffAsk: "நீங்க பேச விரும்புறீங்கன்னு அதிகாரிகிட்ட சொல்லட்டுமா? ஆமா இல்லை சொல்லுங்க.",
+    handoffYes: "சரி, அதிகாரிகிட்ட சொல்லிட்டேன். அவங்க உங்ககிட்ட பேசுவாங்க. உங்க பணம் பத்தி எதுவும் அனுப்பலை.",
+    handoffNo: "சரி, எதுவும் அனுப்பலை. தேதிக்கு முன்னாடி நீங்களே அதிகாரிகிட்ட சொல்லுங்க.",
+    ui: { title: "பணம் கட்டலாமா?", back: "பின்னால்", again: "மறுபடி", light: { green: "ஆமா, கட்டுங்க", amber: "காத்திருங்க", red: "அதிகாரிகிட்ட சொல்லுங்க" }, lateFee: "தாமத அபராதம்", other: "வேற கடன்", tell: "ஆமா, சொல்லுங்க", dont: "இல்லை", today: "இன்னைக்கு", none: "ஒன்றும் இல்லை", sent: "அதிகாரிகிட்ட சொன்னது" },
+  },
   ui: { title: "நீங்கள் என்ன செய்வீர்கள்?", cash: "கையில்", must: "அவசியச் செலவு", due: "தவணை", coming: "வரும் பணம்", nothing: "இல்லை", inDays: (n) => (n === 1 ? "நாளை" : `${n} நாளில்`), tile: { pay: "இப்போதே கட்டுங்கள்", wait: "பணம் வந்ததும் கட்டுங்கள்", call: "அதிகாரியிடம் சொல்லுங்கள்" }, explained: "விளக்கப்பட்டது", sealedSub: "ஐந்தையும் கேட்டீர்கள், உங்கள் வாழ்க்கைச் சூழல்களில் சரியான முடிவைத் தேர்ந்தெடுத்தீர்கள்" },
 }
 
@@ -335,6 +435,26 @@ const kn: ScenarioLines = {
   sayChoice: "ಮೊದಲನೆಯದು, ಎರಡನೆಯದು ಅಥವಾ ಮೂರನೆಯದು ಎಂದು ಹೇಳಿ, ಅಥವಾ ಚಿತ್ರವನ್ನು ಒತ್ತಿ.",
   graceCard: (g) => `ಕಂತಿನ ದಿನಾಂಕದ ನಂತರ ${g} ದಿನ ದಂಡ ಇಲ್ಲ.`,
   callCard: "ಕಂತು ಕಟ್ಟಲು ತೊಂದರೆಯಾದರೆ, ದಿನಾಂಕಕ್ಕೆ ಮುಂಚೆ ಅಧಿಕಾರಿಗೆ ಹೇಳಿ.",
+  sarathi: {
+    chip: "ಹಣ ಕಟ್ಟಲಾ?",
+    start: "ಸರಿ, ನೋಡೋಣ.",
+    ask: {
+      cash: "ಈಗ ಕೈಯಲ್ಲಿ ಎಷ್ಟು ಹಣ ಇದೆ?",
+      must: "ಕಂತಿನ ದಿನಾಂಕದವರೆಗೆ ಅಗತ್ಯ ಖರ್ಚು ಎಷ್ಟು? ಊಟ, ಔಷಧಿ, ಶಾಲೆ.",
+      incoming: "ದಿನಾಂಕದ ಆಸುಪಾಸಿನಲ್ಲಿ ಎಷ್ಟು ಹಣ ಬರಲಿದೆ? ಬರದಿದ್ದರೆ 'ಏನೂ ಇಲ್ಲ' ಎನ್ನಿ.",
+      inDays: "ಆ ಹಣ ಎಷ್ಟು ದಿನದಲ್ಲಿ ಬರುತ್ತದೆ?",
+      due: "ಕಂತು ಎಷ್ಟು ದಿನದಲ್ಲಿ ಕಟ್ಟಬೇಕು?",
+    },
+    green: (left, when) => (when ? `ಹೌದು. ಹಣ ${when} ಬರುತ್ತದೆ, ದಿನಾಂಕಕ್ಕಿಂತ ಮೊದಲು. ಆಗ ಕಂತು ಕಟ್ಟಿ, ${left} ಉಳಿಯುತ್ತದೆ.` : `ಹೌದು, ಕಂತು ಕಟ್ಟಿ. ಅದರ ನಂತರ ${left} ಉಳಿಯುತ್ತದೆ.`),
+    amber: (when, after, g) => `ಸ್ವಲ್ಪ ಕಾಯಿರಿ. ಹಣ ${when} ಬರುತ್ತದೆ: ದಿನಾಂಕದ ${after} ದಿನದ ನಂತರ, ${g} ದಿನಗಳ ರಿಯಾಯಿತಿಯೊಳಗೆ. ಮೊದಲು ಅಗತ್ಯ ಖರ್ಚು ಮಾಡಿ, ಹಣ ಬಂದ ತಕ್ಷಣ ಕಂತು ಕಟ್ಟಿ: ದಂಡ ಇಲ್ಲ.`,
+    red: (late) => `ಈಗ ಪೂರ್ತಿ ಹಣ ಇಲ್ಲ. ತಡವಾದರೆ ${late} ದಂಡ. ದಿನಾಂಕಕ್ಕಿಂತ ಮೊದಲೇ ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿ, ಬೇರೆ ಕಡೆ ದುಬಾರಿ ಸಾಲ ತೆಗೆದುಕೊಳ್ಳಬೇಡಿ.`,
+    otherAsk: "ಬೇರೆ ಕಡೆ ಸಾಲ ತೆಗೆದುಕೊಳ್ಳುವ ಯೋಚನೆ ಇದ್ದರೆ, ಅವರು ಒಟ್ಟು ಎಷ್ಟು ಹೆಚ್ಚು ವಾಪಸ್ ತೆಗೆದುಕೊಳ್ಳುತ್ತಾರೆ? ಇಲ್ಲದಿದ್ದರೆ 'ಇಲ್ಲ' ಎನ್ನಿ.",
+    other: (late, other, costlier) => `ತಡದ ದಂಡ ${late}, ಬೇರೆ ಸಾಲ ${other} ಹೆಚ್ಚು ತೆಗೆದುಕೊಳ್ಳುತ್ತದೆ.${costlier ? " ಅಂದರೆ ಸಾಲ ಹೆಚ್ಚು ದುಬಾರಿ." : ""} ಮೊದಲು ಅಧಿಕಾರಿಯ ಜೊತೆ ಮಾತಾಡಿ.`,
+    handoffAsk: "ನೀವು ಮಾತಾಡಬೇಕು ಅಂತ ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಲಾ? ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎನ್ನಿ.",
+    handoffYes: "ಸರಿ, ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿದೆ. ಅವರು ನಿಮ್ಮ ಜೊತೆ ಮಾತಾಡುತ್ತಾರೆ. ನಿಮ್ಮ ಹಣದ ಬಗ್ಗೆ ಏನೂ ಕಳಿಸಿಲ್ಲ.",
+    handoffNo: "ಸರಿ, ಏನೂ ಕಳಿಸಿಲ್ಲ. ದಿನಾಂಕಕ್ಕಿಂತ ಮೊದಲು ನೀವೇ ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿ.",
+    ui: { title: "ಹಣ ಕಟ್ಟಲಾ?", back: "ಹಿಂದೆ", again: "ಮತ್ತೆ", light: { green: "ಹೌದು, ಕಟ್ಟಿ", amber: "ಕಾಯಿರಿ", red: "ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿ" }, lateFee: "ತಡದ ದಂಡ", other: "ಬೇರೆ ಸಾಲ", tell: "ಹೌದು, ತಿಳಿಸಿ", dont: "ಇಲ್ಲ", today: "ಇವತ್ತು", none: "ಏನೂ ಇಲ್ಲ", sent: "ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿದೆ" },
+  },
   ui: { title: "ನೀವು ಏನು ಮಾಡುತ್ತೀರಿ?", cash: "ಕೈಯಲ್ಲಿ", must: "ಅಗತ್ಯ ಖರ್ಚು", due: "ಕಂತು", coming: "ಬರುವ ಹಣ", nothing: "ಇಲ್ಲ", inDays: (n) => (n === 1 ? "ನಾಳೆ" : `${n} ದಿನದಲ್ಲಿ`), tile: { pay: "ಈಗಲೇ ಕಟ್ಟಿ", wait: "ಹಣ ಬಂದ ಮೇಲೆ ಕಟ್ಟಿ", call: "ಅಧಿಕಾರಿಗೆ ಹೇಳಿ" }, explained: "ವಿವರಿಸಲಾಗಿದೆ", sealedSub: "ಐದನ್ನೂ ಕೇಳಿದಿರಿ, ನಿಮ್ಮ ಜೀವನದ ಸಂದರ್ಭಗಳಲ್ಲಿ ಸರಿಯಾದ ನಿರ್ಧಾರ ಆರಿಸಿದಿರಿ" },
 }
 
@@ -422,4 +542,33 @@ export function numberWhy(sc: Scenario, q: Question, t: Terms, lang: ScenarioLan
     case "earlyPayoff":
       return q.expected === 0 ? L.payoff.free(q.month ?? 1) : L.payoff.charged(t.foreclosure.withinMonths, rupees(t.charge.per), rupees(t.charge.amount))
   }
+}
+
+// ---------------- Sarathi: "paisa de doon?" ----------------
+
+/** A number of days in her words: today, tomorrow, in N days. */
+export function whenText(days: number, lang: ScenarioLang) {
+  const L = SCENARIO_LINES[lang]
+  return days <= 0 ? L.sarathi.ui.today : L.ui.inDays(days)
+}
+
+/**
+  Sarathi's answer, from decide(): one short sentence for her light, and the rule of any fact she
+  tripped on in the check (weakFacts), so the reminder lands where she needs it.
+*/
+export function sarathiLine(d: Decision, t: Pick<Terms, "emi" | "lateFee" | "grace">, lang: ScenarioLang, weak: FactId[] = []): string {
+  const L = SCENARIO_LINES[lang]
+  const S = L.sarathi
+  const main =
+    d.light === "green" ? S.green(rupees(d.left ?? 0), d.payOnDay ? whenText(d.payOnDay, lang) : null) : d.light === "amber" ? S.amber(whenText(d.payOnDay ?? 0, lang), d.afterDue ?? 0, t.grace) : S.red(rupees(t.lateFee))
+  const extra: string[] = []
+  // red already says the late fee
+  if (weak.includes("lateFee") && d.light !== "red") extra.push(L.late.after(rupees(t.lateFee), t.grace))
+  if (weak.includes("monthly")) extra.push(L.monthlyIs(rupees(t.emi)))
+  return [main, ...extra].join(" ")
+}
+
+/** Red: the other lender's extra, in her words, next to the late fee. Arithmetic only, never advice. */
+export function otherLine(lateFee: number, other: number, lang: ScenarioLang) {
+  return SCENARIO_LINES[lang].sarathi.other(rupees(lateFee), rupees(other), other > lateFee)
 }

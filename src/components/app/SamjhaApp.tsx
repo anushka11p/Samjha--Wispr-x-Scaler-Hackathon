@@ -21,6 +21,7 @@ import { OfficerSummary } from "./OfficerSummary"
 import { OfficerSetup } from "./OfficerSetup"
 import { Stamp } from "./indian"
 import { AskCard, RewardCard } from "./AfterSeal"
+import { SarathiScreen } from "./SarathiScreen"
 import { ProfileScreen } from "./ProfileScreen"
 import { ScenarioScreen } from "./ScenarioScreen"
 import { numberWhy, SCENARIO_LINES } from "@/lib/scenario-lines"
@@ -50,7 +51,7 @@ const BUDDY_H: Record<FlowState["phase"], number> = {
 }
 
 function moodFor(s: FlowState, speaking: boolean, listening: boolean): Mood {
-  if (s.phase === "sealed") return "celebrate"
+  if (s.phase === "sealed" && !s.sarathi) return "celebrate"
   if (s.phase === "correct") return "happy"
   if (listening) return "listen"
   if (s.phase === "reexplain" && !speaking) return "gentle"
@@ -85,7 +86,8 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
   // a situation being chosen, or a wrong choice being explained (no number was asked: no question)
   const choosing = s.phase === "choose" || (s.phase === "reexplain" && s.mode === "scenario" && !s.q)
   const teach = !choosing && ["ask", "confirm", "pictures", "correct", "reexplain"].includes(s.phase)
-  const key = s.phase === "explain" ? `explain-${s.explainIndex}` : choosing ? `choose-${s.scen.list.length}` : teach ? `teach-${s.q?.id}` : s.phase === "profile" ? `profile-${s.pdraft.step}` : s.phase
+  const sarathi = s.phase === "sealed" && !!s.sarathi
+  const key = sarathi ? "sarathi" : s.phase === "explain" ? `explain-${s.explainIndex}` : choosing ? `choose-${s.scen.list.length}` : teach ? `teach-${s.q?.id}` : s.phase === "profile" ? `profile-${s.pdraft.step}` : s.phase
   const showTop = !["officer", "handback", "handover", "sealed"].includes(s.phase)
   const k = useBuddyScale()
 
@@ -93,7 +95,7 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
     <div className={cn("relative flex h-full w-full flex-col overflow-hidden bg-paper text-forest", lite && "lite")}>
       {showTop ? <TopBar /> : null}
       {showTop && s.consent ? <RecordingPill s={s} /> : null}
-      <motion.div className="relative z-10 shrink-0" initial={false} animate={{ height: Math.round(BUDDY_H[s.phase] * k) }} transition={{ type: "spring", stiffness: 140, damping: 22 }}>
+      <motion.div className="relative z-10 shrink-0" initial={false} animate={{ height: Math.round((sarathi ? 60 : BUDDY_H[s.phase]) * k) }} transition={{ type: "spring", stiffness: 140, damping: 22 }}>
         <OrbBuddy mood={mood} level={v.level} className="absolute inset-0" />
       </motion.div>
       <div className="relative z-10 min-h-0 flex-1">
@@ -108,7 +110,7 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
             {choosing ? <ScenarioScreen s={s} pack={pack} /> : null}
             {teach ? <TeachScreen s={s} pack={pack} /> : null}
             {s.phase === "handback" ? <HandbackScreen /> : null}
-            {s.phase === "sealed" ? <SealedScreen s={s} pack={pack} /> : null}
+            {s.phase === "sealed" ? sarathi ? <SarathiScreen s={s} /> : <SealedScreen s={s} pack={pack} /> : null}
           </motion.div>
         </AnimatePresence>
       </div>

@@ -31,6 +31,22 @@ const YES = [
   "হ্যাঁ", "হাঁ", "হ্যা", "লাগবে", "আছে", "అవును", "అవునండి", "ఉంది", "ఉంటుంది", "హా", "હા", "હાં", "લાગશે", "છે", "ਹਾਂ", "ਹਾਂਜੀ", "ਜੀ", "ਲੱਗੇਗਾ", "അതെ", "ഉണ്ട്", "ശരിയാണ്", "ହଁ", "ହଁ", "ଲାଗିବ", "ଅଛି",
 ]
 
+/*
+  "Paisa de doon?": should I pay my instalment now? Sarathi answers it from her own numbers
+  (sarathi.ts), in the five languages that have it. Whole words only: "can't pay" in Kannada
+  (ಕಟ್ಟಲಾಗುವುದಿಲ್ಲ) holds the letters of "shall I pay?" (ಕಟ್ಟಲಾ).
+*/
+const SHOULD_PAY = [
+  "दे दूँ", "दे दूं", "दे दू", "भर दूँ", "भर दूं", "दूँ क्या", "दूं क्या", "पैसा दूँ", "पैसा दूं", "पैसे दूँ", "पैसे दूं",
+  "किश्त दूँ", "किश्त दूं", "किस्त दूँ", "किस्त दूं", "किश्त चुका दूँ", "किश्त चुका दूं",
+  "de doon", "de du", "de dun", "bhar doon", "bhar du", "paisa doon", "paise doon", "kisht doon",
+  "भरू का", "देऊ का", "भरून टाकू का",
+  "கட்டலாமா", "கட்டட்டுமா", "கொடுக்கலாமா", "குடுக்கலாமா", "கட்டிடலாமா",
+  "ಕಟ್ಟಲಾ", "ಕಟ್ಟಬಹುದಾ", "ಕಟ್ಟಬೇಕಾ", "ಕಟ್ಟಲೇ", "ಕೊಡಲಾ", "ಕೊಡಬಹುದಾ",
+  "should i pay", "can i pay", "shall i pay", "should i give", "pay now",
+]
+export const asksToPay = (text: string) => has(text, SHOULD_PAY)
+
 /** "I don't know" is not a "no": it means explain again. */
 const DONT_KNOW = [
   "पता नहीं", "मालूम नहीं", "माहीत नाही", "ठाऊक नाही", "don't know", "dont know", "not sure", "தெரியாது", "தெரியலை", "ಗೊತ್ತಿಲ್ಲ", "ಗೊತ್ತಿಲ್ಲಾ",

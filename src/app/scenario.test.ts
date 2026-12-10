@@ -9,7 +9,8 @@ import type { Lang } from "@/lib/numbers"
 import type { Profile } from "@/lib/profile"
 import { PACKS } from "@/lib/i18n"
 import { CHECK_LINES } from "@/lib/checks-lines"
-import { SCENARIO_LINES, numberAsk, numberWhy, simplerStory, storyOf, whyLine } from "@/lib/scenario-lines"
+import { SCENARIO_LINES, numberAsk, numberWhy, otherLine, sarathiLine, simplerStory, storyOf, whyLine } from "@/lib/scenario-lines"
+import { daysToDueDay } from "@/lib/sarathi"
 import { SHOCKS, type Scenario, type ScenarioLang } from "@/lib/scenarios"
 import { normalizeSession, stats } from "../../server/index.mjs"
 import { listenPlan, payloadOf, type Effect, type Env, type Event, type FlowState } from "./machine"
@@ -380,4 +381,130 @@ describe("the lender's server", () => {
     const back = normalizeSession(payloadOf(s, "handback", "kfs0", env.now, "browser"))
     expect(stats([back]).unresolvedGaps).toBe(FACTS.filter((f) => s.facts[f].status === "help").length)
   })
+})
+
+describe("Sarathi after the seal: 'paisa de doon?'", () => {
+  /** right, right: sealed in her language, with nothing missed */
+  function sealed(o: Opts = {}) {
+    let { s, env } = toCheck(o)
+    const lang = (o.lang ?? "hi") as ScenarioLang
+    s = rightByVoice(s, env, lang)
+    s = rightByVoice(s, env, lang)
+    expect(s.phase).toBe("sealed")
+    return { s, env }
+  }
+
+  it("asks her numbers one at a time, then answers amber in one sentence; nothing about her money leaves the phone", () => {
+    let { s, env } = sealed()
+    const log: Effect[] = []
+    const go = (ev: Event) => (s = drive(s, ev, env, log))
+    go(heard("पैसा दे दूँ?"))
+    expect(s.sarathi?.step).toBe("cash")
+    expect(last(log)).toBe(`${SL.hi.sarathi.start} ${SL.hi.sarathi.ask.cash}`)
+    go(heard("दो हज़ार"))
+    expect(last(log)).toBe(`₹2,000। ${SL.hi.sarathi.ask.must}`)
+    go(heard("पाँच सौ"))
+    go(heard("तीन हज़ार"))
+    expect(s.sarathi?.step).toBe("inDays")
+    go(heard("छह दिन में"))
+    // the officer entered no due day, so she is asked
+    expect(s.sarathi?.step).toBe("due")
+    go(heard("तीन दिन"))
+    const d = s.sarathi!.decision!
+    expect(d.light).toBe("amber")
+    expect(last(log)).toBe(`3 दिन में। ${sarathiLine(d, s.t, "hi")}`)
+    expect(s.phase).toBe("sealed")
+    expect(log.some((e) => e.kind === "post" || e.kind === "support")).toBe(false)
+  })
+
+  it("red: the late fee, what another lender would take next to it, and the officer told only with her yes", () => {
+    let { s, env } = sealed({ loan: { ...GRACE, dueDay: 10 } })
+    const log: Effect[] = []
+    const go = (ev: Event) => (s = drive(s, ev, env, log))
+    go({ type: "sarathi" })
+    go({ type: "sarathiSet", value: 1000 })
+    go({ type: "sarathiSet", value: 500 })
+    go({ type: "sarathiSet", value: 0 })
+    // the officer entered the due day: she isn't asked it
+    expect(s.sarathi!.draft.daysToDue).toBe(daysToDueDay(10, env.now))
+    const d = s.sarathi!.decision!
+    expect(d.light).toBe("red")
+    expect(last(log)).toBe(`${SL.hi.sarathi.ui.none}। ${sarathiLine(d, s.t, "hi")} ${SL.hi.sarathi.otherAsk}`)
+    go(heard("पाँच सौ ज़्यादा लेगा"))
+    expect(s.sarathi!.other).toBe(500)
+    expect(last(log)).toBe(`${otherLine(250, 500, "hi")} ${SL.hi.sarathi.handoffAsk}`)
+    go(heard("हाँ"))
+    const sup = log.flatMap((e) => (e.kind === "support" ? [e] : []))
+    expect(sup).toHaveLength(1)
+    expect(Object.keys(sup[0].request).sort()).toEqual(["lang", "loanId", "reason", "sessionId"])
+    expect(JSON.stringify(sup)).not.toMatch(/1000|500|2860/)
+    expect(last(log)).toBe(SL.hi.sarathi.handoffYes)
+    expect(log.some((e) => e.kind === "post")).toBe(false)
+  })
+
+  it("her no sends nothing", () => {
+    let { s, env } = sealed({ loan: { ...GRACE, dueDay: 10 } })
+    const log: Effect[] = []
+    const go = (ev: Event) => (s = drive(s, ev, env, log))
+    go({ type: "sarathi" })
+    for (const v of [1000, 500, 0]) go({ type: "sarathiSet", value: v })
+    go(heard("नहीं"))
+    expect(s.sarathi!.other).toBe(null)
+    expect(last(log)).toBe(SL.hi.sarathi.handoffAsk)
+    go(heard("नहीं"))
+    expect(log.some((e) => e.kind === "support")).toBe(false)
+    expect(last(log)).toBe(SL.hi.sarathi.handoffNo)
+  })
+
+  it("what she got wrong in the check comes back: one late-fee slip, and Sarathi says the late-fee rule even on a green day", () => {
+    let { s, env } = toCheck({ loan: { ...GRACE, dueDay: 10 } })
+    s = byTaps(s, env, false, false)
+    s = rightByVoice(s, env)
+    s = rightByVoice(s, env)
+    expect(s.phase).toBe("sealed")
+    const log: Effect[] = []
+    const go = (ev: Event) => (s = drive(s, ev, env, log))
+    go({ type: "sarathi" })
+    for (const v of [9000, 0, 0]) go({ type: "sarathiSet", value: v })
+    expect(s.sarathi!.decision!.light).toBe("green")
+    expect(last(log)).toContain(SL.hi.late.after("₹250", 5))
+    // and not after a check with nothing missed
+    let b = sealed({ loan: { ...GRACE, dueDay: 10 } })
+    const log2: Effect[] = []
+    b.s = drive(b.s, { type: "sarathi" }, b.env, log2)
+    for (const v of [9000, 0, 0]) b.s = drive(b.s, { type: "sarathiSet", value: v }, b.env, log2)
+    expect(last(log2)).not.toContain("₹250")
+  })
+
+  it("she can change one number by tapping it; her other questions still get their answers", () => {
+    let { s, env } = sealed({ loan: { ...GRACE, dueDay: 10 } })
+    const log: Effect[] = []
+    const go = (ev: Event) => (s = drive(s, ev, env, log))
+    go({ type: "sarathi" })
+    for (const v of [1000, 500, 0]) go({ type: "sarathiSet", value: v })
+    expect(s.sarathi!.decision!.light).toBe("red")
+    go({ type: "sarathiFix", step: "cash" })
+    expect(s.sarathi!.step).toBe("cash")
+    expect(s.sarathi!.decision).toBe(null)
+    go({ type: "sarathiSet", value: 9000 })
+    expect(s.sarathi!.decision!.light).toBe("green")
+    go(heard("शिकायत कहाँ करूँ?"))
+    expect(s.sarathi).toBe(null)
+    expect(s.answer?.intent).toBe("complaint")
+    go({ type: "sarathi" })
+    go({ type: "sarathiClose" })
+    expect(s.sarathi).toBe(null)
+    expect(s.phase).toBe("sealed")
+  })
+
+  const ASK: Record<ScenarioLang, string> = { hi: "किश्त दे दूँ?", mr: "हप्ता भरू का?", ta: "தவணை கட்டலாமா?", kn: "ಕಂತು ಕಟ್ಟಲಾ?", en: "Should I pay now?" }
+  for (const lang of ["hi", "mr", "ta", "kn", "en"] as ScenarioLang[])
+    it(`${lang}: "should I pay?" starts Sarathi in her language`, () => {
+      let { s, env } = sealed({ lang })
+      const log: Effect[] = []
+      s = drive(s, heard(ASK[lang]), env, log)
+      expect(last(log)).toBe(`${SL[lang].sarathi.start} ${SL[lang].sarathi.ask.cash}`)
+      s = drive(s, heard("2000"), env, log)
+      expect(last(log)).toBe(`₹2,000${SL[lang].stop} ${SL[lang].sarathi.ask.must}`)
+    })
 })

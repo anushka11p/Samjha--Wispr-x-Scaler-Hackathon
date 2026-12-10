@@ -75,7 +75,16 @@ type Stats = {
   langs: Record<string, number>
   languages: LangRow[]
   recent: Recent[]
+  /** Sarathi's red days, with her yes: a support queue, never collections */
+  support?: { open: number; done: number; byReason: Record<Reason, number> }
+  scenario?: { sessions: number; byLight: Record<Light, { asked: number; choiceRight: number; numberRight: number }> }
+  minutesByMode?: { recall: number; scenario: number }
+  /** running totals by kind of work, sent in batches with nothing that names her */
+  byArchetype?: Array<{ archetype: string; sessions: number; sealedRate: number }>
 }
+type Light = "green" | "amber" | "red"
+type Reason = "sarathi" | "twoLate" | "noMoney"
+type SupportItem = { id: string; loanId: string; lang: string; reason: Reason; at: number; status: "open" | "done"; sample?: boolean }
 type Lookup = {
   sessions: Array<{
     id: string
@@ -118,6 +127,10 @@ function GradeBadge({ g, ok, explained }: { g?: "exact" | "approx" | null; ok: b
 }
 
 const LIGHT_NAME = { green: "pay on time", amber: "pay inside the grace days", red: "tell the officer early" } as const
+const LAMP: Record<Light, string> = { red: "#c4553f", amber: "#e0a526", green: "#4f8a3c" }
+const LIGHT_TITLE: Record<Light, string> = { green: "Pay now", amber: "Wait for the money", red: "Tell the officer early" }
+const REASON_NAME: Record<Reason, string> = { sarathi: "Short before the due date (asked Sarathi)", twoLate: "Two late payments", noMoney: "Said there's no money, on the reminder call" }
+const ARCHETYPE_NAME: Record<string, string> = { dairy: "Dairy", vendor: "Selling (vendor)", tailoring: "Tailoring", dailyWage: "Daily wages", farming: "Farming", kirana: "Shop (kirana)", salaried: "Salaried", other: "Other work" }
 /** The scenario check, as the lender sees it: each situation's right answer and how she did. Never the story or her work. */
 function Situations({ list }: { list: NonNullable<Lookup["sessions"][number]["scenarios"]> }) {
   return (
@@ -140,6 +153,7 @@ export default function LenderPage() {
   const [found, setFound] = React.useState<Lookup | null>(null)
   const [key, setKey] = React.useState(readKey)
   const [locked, setLocked] = React.useState(false)
+  const [supportItems, setSupportItems] = React.useState<SupportItem[]>([])
   const headers = React.useMemo(() => (key ? { "x-dashboard-key": key } : undefined), [key])
 
   const load = React.useCallback(async () => {
@@ -154,6 +168,8 @@ export default function LenderPage() {
       setStats(await r.json())
       setLocked(false)
       setOffline(false)
+      const q = await fetch(`${API}/support`, { cache: "no-store", headers })
+      if (q.ok) setSupportItems(((await q.json()).items as SupportItem[]).filter((x) => samples || !x.sample))
     } catch {
       setOffline(true)
     }
@@ -173,6 +189,10 @@ export default function LenderPage() {
     void fetch(`${API}/lookup?loan=${encodeURIComponent(loan)}`, { headers })
       .then((r) => (r.ok ? r.json() : { sessions: [] }))
       .then(setFound)
+  const supportDone = async (id: string) => {
+    await fetch(`${API}/support/done`, { method: "POST", headers: { "content-type": "application/json", ...(headers ?? {}) }, body: JSON.stringify({ id }) })
+    void load()
+  }
   const clearSamples = async () => {
     await fetch(`${API}/demo/clear-samples`, { method: "POST", headers })
     void load()
@@ -383,6 +403,118 @@ export default function LenderPage() {
                     </p>
                   </div>
                 </div>
+              </section>
+            ) : null}
+
+            {/* ---------- situations from her life ---------- */}
+            {stats.scenario && stats.scenario.sessions > 0 ? (
+              <section className="card mt-4 rounded-2xl p-5">
+                <h2 className="text-[20px] font-semibold tracking-[-0.01em]">Situations from her life</h2>
+                <p className="mt-1 max-w-[72ch] text-[14px] leading-relaxed text-forest/70">
+                  {stats.scenario.sessions} borrowers were checked with situations from their own work instead of the five questions: what they would do, then one amount from their loan. The right choice comes from the same fixed rule Sarathi uses after the loan, never from a model.
+                </p>
+                <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                  {(["green", "amber", "red"] as const).map((l) => {
+                    const x = stats.scenario!.byLight[l]
+                    return (
+                      <div key={l}>
+                        <div className="flex items-start gap-2 text-[14px] font-semibold text-forest/70 sm:min-h-[2.6em]">
+                          <span className="mt-[5px] size-2.5 shrink-0 rounded-full" style={{ background: LAMP[l] }} /> {LIGHT_TITLE[l]}
+                        </div>
+                        <div className="display tabular mt-1 text-[30px] font-semibold leading-none">{x.asked ? pct(x.choiceRight) : "–"}</div>
+                        <div className="mt-1 text-[13px] leading-snug text-forest/65">
+                          {x.asked ? `chose right, of ${x.asked} situations${l === "amber" ? " (money comes inside the grace days)" : ""}; then ${pct(x.numberRight)} said the amount right` : "none asked yet"}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+                <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
+                  {stats.minutesByMode ? (
+                    <div>
+                      <div className="text-[14px] font-semibold text-forest/70">Minutes with each borrower</div>
+                      <p className="mt-1 text-[14.5px] leading-relaxed">
+                        Situations: <b>{stats.minutesByMode.scenario.toFixed(1)} min</b>. Five questions: <b>{stats.minutesByMode.recall.toFixed(1)} min</b>. The situations take longer: her life profile adds four short questions first.
+                      </p>
+                    </div>
+                  ) : null}
+                  <div>
+                    <div className="text-[14px] font-semibold text-forest/70">Missed most</div>
+                    <p className="mt-1 text-[14.5px] leading-relaxed">
+                      {[...stats.perFact]
+                        .filter((p) => p.asked > 0)
+                        .sort((a, b) => a.firstTry - b.firstTry)
+                        .slice(0, 2)
+                        .map((p) => `${FACT_NAME[p.fact]}: ${pct(1 - p.firstTry)} not right the first time`)
+                        .join(". ")}
+                      .
+                    </p>
+                  </div>
+                </div>
+              </section>
+            ) : null}
+
+            {/* ---------- by kind of work ---------- */}
+            {stats.byArchetype && stats.byArchetype.length ? (
+              <section className="card mt-4 rounded-2xl p-5">
+                <h2 className="text-[20px] font-semibold tracking-[-0.01em]">By kind of work</h2>
+                <p className="mt-1 max-w-[72ch] text-[14px] leading-relaxed text-forest/70">
+                  Running totals only. Each phone sends her kind of work and whether the check sealed, three sessions at a time and shuffled, with no loan, no session and no time. Her life profile itself never leaves the phone.
+                </p>
+                <div className="mt-4 space-y-2.5">
+                  {stats.byArchetype.map((a) => (
+                    <div key={a.archetype} className="grid grid-cols-[9rem_1fr_9rem] items-center gap-3 text-[14px]">
+                      <span className="font-medium">{ARCHETYPE_NAME[a.archetype] ?? a.archetype}</span>
+                      <span className="h-2.5 overflow-hidden rounded-full bg-forest/[0.08]">
+                        <span className="block h-full rounded-full bg-moss" style={{ width: pct(a.sealedRate) }} />
+                      </span>
+                      <span className="tabular text-forest/70">
+                        {pct(a.sealedRate)} sealed, of {a.sessions}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {/* ---------- support queue ---------- */}
+            {stats.support ? (
+              <section className="card mt-4 rounded-2xl p-5">
+                <h2 className="text-[20px] font-semibold tracking-[-0.01em]">Support queue</h2>
+                <p className="mt-1 max-w-[72ch] text-[14px] leading-relaxed text-forest/70">
+                  Borrowers who asked Sarathi "should I pay?" on a day they were short, and said yes to a call before the due date. This is a support queue, never collections: it shows who and why, never what she has or earns.
+                </p>
+                <div className="mt-4 flex flex-wrap items-baseline gap-x-6 gap-y-2">
+                  <div>
+                    <span className="display tabular text-[30px] font-semibold">{stats.support.open}</span> <span className="text-[14px] text-forest/70">to call</span>
+                  </div>
+                  <div>
+                    <span className="display tabular text-[30px] font-semibold">{stats.support.done}</span> <span className="text-[14px] text-forest/70">called</span>
+                  </div>
+                  {(Object.keys(REASON_NAME) as Reason[]).map((r) => (
+                    <span key={r} className="rounded-full bg-forest/[0.06] px-3 py-1 text-[13px]">
+                      {REASON_NAME[r]}: <b className="tabular">{stats.support!.byReason[r]}</b>
+                    </span>
+                  ))}
+                </div>
+                {supportItems.some((x) => x.status === "open") ? (
+                  <ul className="mt-4 divide-y divide-line border-t border-line">
+                    {supportItems
+                      .filter((x) => x.status === "open")
+                      .map((x) => (
+                        <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-[14px]">
+                          <span className="mono font-medium">{x.loanId}</span>
+                          <span className="rounded-full bg-forest/[0.06] px-2 py-0.5 text-[12.5px]">{LANG_NAME[x.lang] ?? x.lang}</span>
+                          <span className="text-forest/75">{REASON_NAME[x.reason]}</span>
+                          {x.sample ? <span className="rounded-full bg-haldi/35 px-2 py-0.5 text-[12px] font-semibold">sample</span> : null}
+                          <span className="text-forest/55">{new Date(x.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+                          <button type="button" onClick={() => void supportDone(x.id)} className="ml-auto rounded-full px-3 py-1 text-[13px] font-medium ring-1 ring-line hover:bg-forest/[0.04]">
+                            Called her
+                          </button>
+                        </li>
+                      ))}
+                  </ul>
+                ) : null}
               </section>
             ) : null}
 

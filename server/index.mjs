@@ -17,7 +17,7 @@ import crypto from "node:crypto"
 import zlib from "node:zlib"
 import { fileURLToPath } from "node:url"
 import { canonical } from "./canonical.mjs"
-import { sampleSessions } from "./samples.mjs"
+import { sampleScenarioSessions, sampleSessions, sampleSupport, sampleTally } from "./samples.mjs"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DIST = process.env.DIST_DIR || path.join(HERE, "..", "dist")
@@ -51,12 +51,34 @@ try {
 } catch {
   sessions = []
 }
-if (!sessions.length && process.env.SEED_SAMPLES !== "0") sessions = sampleSessions()
+if (!sessions.length && process.env.SEED_SAMPLES !== "0") sessions = [...sampleSessions(), ...sampleScenarioSessions()]
+// samples kept from before the situation check get its samples too
+else if (sessions.some((x) => x.sample) && !sessions.some((x) => x.sample && x.mode === "scenario")) sessions = [...sessions, ...sampleScenarioSessions()]
 function save() {
   const tmp = STORE + ".tmp"
   fs.writeFileSync(tmp, JSON.stringify(sessions))
   fs.renameSync(tmp, STORE)
 }
+
+// the support queue (Sarathi, with her yes) and the running totals by kind of work
+const SUPPORT_STORE = path.join(DATA, "support.json")
+const TALLY_STORE = path.join(DATA, "tally.json")
+const readStore = (f, empty) => {
+  try {
+    return JSON.parse(fs.readFileSync(f, "utf8"))
+  } catch {
+    return empty
+  }
+}
+const writeStore = (f, v) => {
+  fs.writeFileSync(f + ".tmp", JSON.stringify(v))
+  fs.renameSync(f + ".tmp", f)
+}
+let support = readStore(SUPPORT_STORE, [])
+/** real: what phones sent; sample: the demo's, cleared with the sample sessions */
+let tally = readStore(TALLY_STORE, { real: {}, sample: {} })
+if (!support.length && sessions.some((x) => x.sample)) support = sampleSupport()
+if (!Object.keys(tally.sample).length && sessions.some((x) => x.sample)) tally.sample = sampleTally()
 
 /*
   Data retention: RETENTION_DAYS=N deletes real sessions that ended more than N days ago, at start
@@ -352,7 +374,37 @@ const unclearOf = (s) => s.facts.reduce((a, f) => a + (f.unclear || 0), 0)
 const speechIssue = (s) => unclearOf(s) >= 2
 const gradeOf = (f) => (f.passed ? f.grade || "exact" : null)
 
-export function stats(all, includeSamples = true) {
+// ---------------------------------------------------------------- support queue
+/*
+  Sarathi's red day, with her yes: a person from the lender calls her before the due date. A SUPPORT
+  queue, never collections: it holds who, in what language and why, and never an amount she said.
+*/
+export const SUPPORT_REASONS = ["sarathi", "twoLate", "noMoney"]
+export function normalizeSupport(b, now = Date.now()) {
+  if (!b || typeof b !== "object" || !SUPPORT_REASONS.includes(b.reason)) return null
+  const loanId = typeof b.loanId === "string" ? b.loanId.trim().slice(0, 40) : ""
+  if (!loanId) return null
+  const sessionId = typeof b.sessionId === "string" ? b.sessionId.slice(0, 64) : ""
+  const lang = typeof b.lang === "string" && /^[a-z]{2}$/.test(b.lang) ? b.lang : "hi"
+  return { id: sha256(`${loanId}|${sessionId}|${b.reason}`).slice(0, 16), loanId, sessionId, lang, reason: b.reason, at: now, status: "open" }
+}
+/** The same ask sent again (from the phone's outbox) is the same entry. */
+export const addSupport = (list, e) => (list.some((x) => x.id === e.id) ? list : [...list, e])
+
+// ---------------------------------------------------------------- by kind of work
+/*
+  Running totals only: the phone sends her kind of work and whether the session sealed, in batches,
+  with no loan, no session and no time; the server keeps two numbers per kind and nothing else.
+*/
+const addCounts = (acc, k, v) => ({ ...acc, [k]: { sessions: (acc[k]?.sessions ?? 0) + (v?.sessions ?? 0), sealed: (acc[k]?.sealed ?? 0) + (v?.sealed ?? 0) } })
+export const ARCHETYPES = ["dairy", "vendor", "tailoring", "dailyWage", "farming", "kirana", "salaried", "other"]
+export function addTally(t, item) {
+  if (!item || !ARCHETYPES.includes(item.archetype)) return t
+  const c = t[item.archetype] ?? { sessions: 0, sealed: 0 }
+  return { ...t, [item.archetype]: { sessions: c.sessions + 1, sealed: c.sealed + (item.sealed ? 1 : 0) } }
+}
+
+export function stats(all, includeSamples = true, extra = {}) {
   const list = includeSamples ? all : all.filter((s) => !s.sample)
   const n = list.length
   const sealed = list.filter((s) => s.outcome === "sealed")
@@ -435,7 +487,34 @@ export function stats(all, includeSamples = true) {
   const languages = Object.values(byLang)
     .map((L) => ({ lang: L.lang, sessions: L.sessions, sealedRate: L.sealed / L.sessions, firstTry: L.facts ? L.firstTry / L.facts : 0, approx: L.facts ? L.approx / L.facts : 0, unclearPerSession: L.unclear / L.sessions, speechIssues: L.speech, unresolved: L.unresolved }))
     .sort((a, b) => b.sessions - a.sessions)
+  // the situations, by Sarathi's light: did she choose right, and then the number
+  const scen = list.filter((s) => s.mode === "scenario")
+  const byLight = Object.fromEntries(
+    LIGHTS.map((l) => {
+      const rows = scen.flatMap((s) => s.scenarios.filter((x) => x.light === l))
+      const numbered = rows.filter((x) => x.choiceOk && x.numberOk !== null)
+      return [l, { asked: rows.length, choiceRight: rows.length ? rows.filter((x) => x.choiceOk).length / rows.length : 0, numberRight: numbered.length ? numbered.filter((x) => x.numberOk).length / numbered.length : 0 }]
+    }),
+  )
+  const minutesOf = (mode) => {
+    // older sessions carry no mode: they were the five questions
+    const m = list.filter((s) => (s.mode === "scenario" ? "scenario" : "recall") === mode).map((s) => (s.ended - s.started) / 60000).filter((x) => x > 0 && x < 60)
+    return m.length ? m.reduce((a, b) => a + b, 0) / m.length : 0
+  }
+  const sup = (extra.support ?? []).filter((x) => includeSamples || !x.sample)
+  const counts = Object.entries(extra.tally ?? {}).reduce((acc, [k, v]) => addCounts(acc, k, v), {})
+  const totals = includeSamples ? Object.entries(extra.sampleTally ?? {}).reduce((acc, [k, v]) => addCounts(acc, k, v), counts) : counts
   return {
+    support: {
+      open: sup.filter((x) => x.status === "open").length,
+      done: sup.filter((x) => x.status === "done").length,
+      byReason: Object.fromEntries(SUPPORT_REASONS.map((r) => [r, sup.filter((x) => x.reason === r).length])),
+    },
+    scenario: { sessions: scen.length, byLight },
+    minutesByMode: { recall: minutesOf("recall"), scenario: minutesOf("scenario") },
+    byArchetype: Object.entries(totals)
+      .map(([archetype, c]) => ({ archetype, sessions: c.sessions, sealedRate: c.sessions ? c.sealed / c.sessions : 0 }))
+      .sort((a, b) => b.sessions - a.sessions),
     sessions: n,
     samples: all.filter((s) => s.sample).length,
     sealed: sealed.length,
@@ -600,7 +679,31 @@ const server = http.createServer(async (req, res) => {
           return lookup(res, url)
         case "GET /api/stats":
           if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
-          return json(res, 200, stats(sessions, url.searchParams.get("samples") !== "0"))
+          return json(res, 200, stats(sessions, url.searchParams.get("samples") !== "0", { support, tally: tally.real, sampleTally: tally.sample }))
+        case "POST /api/support": {
+          const e = normalizeSupport(await readJson(req))
+          if (!e) return json(res, 400, { error: "bad_support" })
+          support = addSupport(support, e)
+          writeStore(SUPPORT_STORE, support)
+          return json(res, 200, { ok: true, id: e.id })
+        }
+        case "GET /api/support":
+          if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
+          return json(res, 200, { items: [...support].sort((a, b) => b.at - a.at).slice(0, 100) })
+        case "POST /api/support/done": {
+          if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
+          const { id } = (await readJson(req)) || {}
+          support = support.map((x) => (x.id === id ? { ...x, status: "done", doneAt: Date.now() } : x))
+          writeStore(SUPPORT_STORE, support)
+          return json(res, 200, { ok: true })
+        }
+        case "POST /api/tally": {
+          const body = await readJson(req)
+          const items = Array.isArray(body?.items) ? body.items.slice(0, 20) : []
+          tally = { ...tally, real: items.reduce(addTally, tally.real) }
+          writeStore(TALLY_STORE, tally)
+          return json(res, 200, { ok: true })
+        }
         case "GET /api/export.csv":
           if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
           return csv(res)
@@ -608,11 +711,19 @@ const server = http.createServer(async (req, res) => {
           if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
           sessions = sessions.filter((s) => !s.sample)
           save()
+          support = support.filter((x) => !x.sample)
+          writeStore(SUPPORT_STORE, support)
+          tally = { ...tally, sample: {} }
+          writeStore(TALLY_STORE, tally)
           return json(res, 200, { ok: true, sessions: sessions.length })
         case "POST /api/demo/reseed":
           if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
-          sessions = [...sessions.filter((s) => !s.sample), ...sampleSessions()]
+          sessions = [...sessions.filter((s) => !s.sample), ...sampleSessions(), ...sampleScenarioSessions()]
           save()
+          support = [...support.filter((x) => !x.sample), ...sampleSupport()]
+          writeStore(SUPPORT_STORE, support)
+          tally = { ...tally, sample: sampleTally() }
+          writeStore(TALLY_STORE, tally)
           return json(res, 200, { ok: true, sessions: sessions.length })
         default:
           return json(res, 404, { error: "not_found" })

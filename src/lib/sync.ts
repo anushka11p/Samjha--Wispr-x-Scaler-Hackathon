@@ -129,3 +129,73 @@ export async function verifyWithLender(hash: string): Promise<VerifyReply | null
     return null
   }
 }
+
+// ---------------- Sarathi: a person calls her, with her yes ----------------
+
+const SUPPORT_OUTBOX = "samjha.support"
+type SupportAsk = { loanId: string; lang: string; reason: string; sessionId: string }
+
+function readSupport(): SupportAsk[] {
+  try {
+    return JSON.parse(localStorage.getItem(SUPPORT_OUTBOX) ?? "[]")
+  } catch {
+    return []
+  }
+}
+function writeSupport(list: SupportAsk[]) {
+  try {
+    localStorage.setItem(SUPPORT_OUTBOX, JSON.stringify(list.slice(-20)))
+  } catch {
+    /* private mode */
+  }
+}
+
+/**
+  Her yes on a red day goes to the lender's SUPPORT queue (never collections): who, in what
+  language, and why. Never her cash, her spending or her income. Kept and sent again if offline.
+*/
+export async function sendSupport(ask: SupportAsk): Promise<boolean> {
+  const pending = [...readSupport().filter((x) => !(x.sessionId === ask.sessionId && x.reason === ask.reason)), ask]
+  const left: SupportAsk[] = []
+  for (const a of pending) {
+    try {
+      const r = await fetch(`${API}/support`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(a) })
+      if (!r.ok) left.push(a)
+    } catch {
+      left.push(a)
+    }
+  }
+  writeSupport(left)
+  return !left.includes(ask)
+}
+
+// ---------------- the lender's running totals by kind of work ----------------
+
+const TALLY_OUTBOX = "samjha.tally"
+/** sent only once this many are waiting, shuffled, so no one count can be matched to a session by its time */
+export const TALLY_BATCH = 3
+
+/** Kept on the phone until a batch is ready; then sent with no loan, no session and no time. */
+export async function queueTally(item: { archetype: string; sealed: boolean }) {
+  let list: Array<{ archetype: string; sealed: boolean }> = []
+  try {
+    list = JSON.parse(localStorage.getItem(TALLY_OUTBOX) ?? "[]")
+  } catch {
+    list = []
+  }
+  list.push({ archetype: item.archetype, sealed: item.sealed })
+  if (list.length >= TALLY_BATCH) {
+    const items = [...list].sort(() => Math.random() - 0.5)
+    try {
+      const r = await fetch(`${API}/tally`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items }) })
+      if (r.ok) list = []
+    } catch {
+      /* offline: they wait for the next batch */
+    }
+  }
+  try {
+    localStorage.setItem(TALLY_OUTBOX, JSON.stringify(list.slice(-50)))
+  } catch {
+    /* private mode */
+  }
+}

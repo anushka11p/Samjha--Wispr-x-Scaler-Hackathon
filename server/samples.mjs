@@ -85,3 +85,96 @@ export function sampleSessions(count = 36) {
   }
   return out
 }
+
+/** Sample support asks (Sarathi's red days, with her yes), marked sample: true like the sessions. */
+export function sampleSupport() {
+  const now = Date.now()
+  const day = 86400000
+  const rows = [
+    ["DHR-2026-0291", "hi", "sarathi", 0.2, "open"],
+    ["DHR-2026-0318", "mr", "sarathi", 0.6, "open"],
+    ["DHR-2026-0144", "hi", "twoLate", 1.4, "open"],
+    ["DHR-2026-0352", "ta", "noMoney", 2.1, "done"],
+    ["DHR-2026-0207", "kn", "sarathi", 3.5, "done"],
+  ]
+  return rows.map(([loanId, lang, reason, ago, status], i) => ({ id: `sample-support-${i}`, loanId, sessionId: `sample-${i}`, lang, reason, at: now - ago * day, status, sample: true }))
+}
+
+/** Sample running totals by kind of work, so the chart isn't empty on day one. */
+export function sampleTally() {
+  return { dairy: { sessions: 14, sealed: 11 }, vendor: { sessions: 9, sealed: 7 }, dailyWage: { sessions: 7, sealed: 4 }, tailoring: { sessions: 5, sealed: 4 }, farming: { sessions: 4, sealed: 2 } }
+}
+
+/*
+  Sample sessions of the situation check (scenarios.ts), kept apart from sampleSessions() so the
+  older samples don't change. Marked sample: true like the rest. Minutes are set longer than the
+  five questions: what we expect, not a measured result (the README says so).
+*/
+const SCEN_OFFICERS = [
+  ["R. Yadav", "Barhaj", "hi"],
+  ["S. Patil", "Baramati", "mr"],
+  ["K. Raman", "Madurai", "ta"],
+  ["G. Hegde", "Mysuru", "kn"],
+]
+export function sampleScenarioSessions(count = 12) {
+  const r = rng(1312)
+  const now = Date.now()
+  const out = []
+  const CHOICE = { green: 0.86, amber: 0.58, red: 0.72 }
+  const NUMBER_FACTS = ["monthly", "total", "lateFee", "earlyPayoff"]
+  for (let i = 0; i < count; i++) {
+    const [officer, branch, lang] = SCEN_OFFICERS[i % SCEN_OFFICERS.length]
+    const scenarios = []
+    let streak = 0
+    while (scenarios.length < 3 && streak < 2) {
+      const u = r()
+      const light = u < 0.3 ? "green" : u < 0.65 ? "amber" : "red"
+      const fact = NUMBER_FACTS[Math.floor(r() * NUMBER_FACTS.length)]
+      const choiceOk = r() < CHOICE[light]
+      const numberOk = choiceOk ? r() < 0.86 : null
+      const ok = choiceOk && numberOk === true
+      streak = ok ? streak + 1 : 0
+      scenarios.push({ light, fact, choiceOk, numberOk, ok, ms: Math.round(3500 + r() * 7000) })
+    }
+    const sealed = streak >= 2
+    // the late fee holds the choices; each situation's number is its own fact
+    const choices = scenarios.map((x) => x.choiceOk)
+    const facts = ["inHand", "monthly", "total", "lateFee", "earlyPayoff"].map((f) => {
+      const nums = scenarios.filter((x) => x.fact === f && x.numberOk !== null).map((x) => x.numberOk)
+      const answers = f === "lateFee" ? [...choices, ...nums] : nums
+      const tries = answers.length
+      const passed = tries > 0 && answers[answers.length - 1] === true && (f !== "lateFee" || choices[choices.length - 1])
+      const ms = Array.from({ length: tries }, () => Math.round(2800 + r() * 6000))
+      return { f, tries, firstTry: tries > 0 && answers[0] === true, passed: tries > 0 && (sealed || passed), grade: tries > 0 && (sealed || passed) ? "exact" : null, grades: answers.map((a) => (a ? "exact" : "incorrect")), disclosed: true, unclear: 0, askedOfficer: false, helped: false, ms, via: tries ? ["picture"] : [] }
+    })
+    const started = now - Math.round((i * 11.7 + r() * 5) * 3600 * 1000)
+    const minutes = 4 + r() * 1.6
+    out.push({
+      id: `sample-sc-${i + 1}`,
+      loanId: `DHR-2026-${String(700 + i).padStart(4, "0")}`,
+      lender: "Dhara Gramin Finance (demo)",
+      officer,
+      branch,
+      borrower: NAMES[(i + 5) % NAMES.length],
+      lang,
+      voice: "sarvam",
+      consentVoice: true,
+      keepAudio: r() < 0.6,
+      consentAt: new Date(started + 20000).toISOString(),
+      kfs: "sample",
+      needsReview: !sealed,
+      outcome: sealed ? "sealed" : "handback",
+      started,
+      ended: started + Math.round(minutes * 60000),
+      facts,
+      asked: [],
+      checks: { afford: { level: "ok", share: 0.2 + Math.round(r() * 15) / 100, otherLoans: r() < 0.3 }, trap: null, notSure: 0, aprGap: null, officerAway: r() < 0.9 },
+      mode: "scenario",
+      scenarios,
+      received: started,
+      sample: true,
+      voucher: sealed ? `RC20-SAMS-${String(i).padStart(4, "0")}` : undefined,
+    })
+  }
+  return out
+}

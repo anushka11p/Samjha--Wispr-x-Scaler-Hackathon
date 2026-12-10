@@ -7,6 +7,8 @@ import { motion } from "motion/react"
 import { Award, BadgeCheck, Gift, MessageCircleQuestion } from "lucide-react"
 import { flow, type FlowState } from "@/app/flow"
 import { EXTRA, INTENTS } from "@/lib/ask"
+import { hasScenarios } from "@/lib/scenarios"
+import { SCENARIO_LINES } from "@/lib/scenario-lines"
 import { MicButton } from "./parts"
 
 export function RewardCard({ s }: { s: FlowState }) {
@@ -53,6 +55,17 @@ export function AskCard({ s }: { s: FlowState }) {
         <MicButton size={60} label={x.askHint} />
       </div>
       <div className="mt-1 flex flex-wrap gap-1.5">
+        {hasScenarios(s.lang) ? (
+          // Sarathi: should I pay my instalment now? A traffic light from her own numbers
+          <button type="button" onClick={() => flow.sarathi()} className="clay-tone clay-press flex items-center gap-1.5 rounded-full bg-haldi px-3 py-1.5 text-[13px] font-semibold text-forest" style={{ "--clay": "#e9b949" } as React.CSSProperties}>
+            <span className="flex gap-0.5" aria-hidden>
+              <span className="size-2 rounded-full bg-[#c4553f]" />
+              <span className="size-2 rounded-full bg-[#e0a526] ring-1 ring-forest/30" />
+              <span className="size-2 rounded-full bg-[#4f8a3c]" />
+            </span>
+            {SCENARIO_LINES[s.lang].sarathi.chip}
+          </button>
+        ) : null}
         {INTENTS.map((i) => (
           <button key={i} type="button" onClick={() => flow.askSamjha(i)} className={"clay-press rounded-full px-3 py-1.5 text-[13px] font-medium " + (s.answer?.intent === i ? "clay-tone bg-forest text-cream" : "clay")}>
             {x.chips[i]}
