@@ -84,7 +84,7 @@ import { hasProfile, PROFILE_LINES, readBack, unitLine, type ProfileLang } from 
 import { choiceOf, hasScenarios, isStale, makeScenario, scenarioQuestion, STREAK, type Scenario, type ScenarioLang } from "@/lib/scenarios"
 import { addResult, CARD_OF, COVER_FACTS, emptyCoverage, nextMove, planNext, recapOf, requiredFacts, sealable, shownBy, type CoverFact, type Coverage } from "@/lib/coverage"
 import { numberAsk, numberHelp, numberWhy, otherLine, REVIEW_STATUS, sarathiLine, SCENARIO_LINES, simplerStory, storyOf, whenText, whyLine } from "@/lib/scenario-lines"
-import { daysOf, daysToDueDay, decide, emptyDraft, sarathiNext, snapOf, weakFacts, type Decision, type Draft, type SarathiStep } from "@/lib/sarathi"
+import { MAX_COMING_DAYS, MAX_DUE_DAYS, daysOf, daysToDueDay, decide, emptyDraft, sarathiNext, snapOf, sureOf, weakFacts, type Decision, type Draft, type NumberStep, type SarathiStep } from "@/lib/sarathi"
 import { ALONE_LINES, hasAlone, quietAmounts } from "@/lib/alone"
 import { KEEP_LINES, hasKeep } from "@/lib/keep"
 import type { ScenarioPayload } from "@/lib/sync"
@@ -258,8 +258,10 @@ export type Next =
 export type Outcome = "sealed" | "handback" | "incomplete"
 
 /**
-  Sarathi's conversation: one number at a time, then decide() answers. On a red day it asks what
-  another lender would take back (never a rate of ours), then whether to tell the officer.
+  Sarathi's conversation: one number at a time (and whether money she expects is sure), then
+  decide() answers. On a red day it asks whether to tell the officer. It never asks about borrowing
+  elsewhere: only if she brings up another lender ("sarathiCompare") does it put that lender's
+  charge, as she says it, next to her late fee.
 */
 export type SarathiState = {
   draft: Draft
@@ -347,6 +349,10 @@ export type Event =
   | { type: "sarathiSet"; value: number }
   | { type: "sarathiFix"; step: SarathiStep }
   | { type: "sarathiOther"; value: number | null }
+  /** she says whether the money she expects is sure to come */
+  | { type: "sarathiSure"; sure: boolean }
+  /** red: she brings up a loan someone is offering, to compare with her late fee */
+  | { type: "sarathiCompare" }
   | { type: "sarathiHandoff"; yes: boolean }
   | { type: "sarathiClose" }
   | { type: "replayDone" }
@@ -401,7 +407,9 @@ export const FAST = 1.18
 export const clipKey = (fact: FactId, attempt: number) => `${fact}:${attempt}`
 
 /** Which of her numbers each of Sarathi's questions fills. */
-const SARATHI_KEY: Record<SarathiStep, keyof Draft> = { cash: "cash", must: "mustSpend", incoming: "incoming", inDays: "incomingDaysAway", due: "daysToDue" }
+const SARATHI_KEY: Record<NumberStep, keyof Draft> = { cash: "cash", must: "mustSpend", incoming: "incoming", inDays: "incomingDaysAway", due: "daysToDue" }
+/** the most days an answer can mean: further than that, she is asked again */
+const SARATHI_MOST_DAYS: Partial<Record<NumberStep, number>> = { inDays: MAX_COMING_DAYS, due: MAX_DUE_DAYS }
 
 const freshFacts = (): Record<FactId, FactRecord> =>
   Object.fromEntries(FACTS.map((f) => [f, { fact: f, status: "pending", tries: 0, attempts: [] }])) as unknown as Record<FactId, FactRecord>
@@ -825,6 +833,10 @@ class Tx {
         return this.sarathiFix(ev.step)
       case "sarathiOther":
         return this.sarathiOther(ev.value)
+      case "sarathiSure":
+        return this.sarathiSure(ev.sure)
+      case "sarathiCompare":
+        return this.sarathiCompare()
       case "sarathiHandoff":
         return this.sarathiHandoff(ev.yes)
       case "sarathiClose":
@@ -1618,8 +1630,8 @@ class Tx {
     }))
     const line = sarathiLine(d, this.s.t, this.s.lang as ScenarioLang, weak)
     if (d.light === "red") {
-      this.patch({ sarathi: { ...sa, step: "other", decision: d, line, other: null, told: null } })
-      return this.speak(`${preface}${line} ${this.SL.sarathi.otherAsk}`, id, { to: "listen" })
+      this.patch({ sarathi: { ...sa, step: "handoff", decision: d, line, other: null, told: null } })
+      return this.speak(`${preface}${line} ${this.SL.sarathi.handoffAsk}`, id, { to: "listen" })
     }
     this.patch({ sarathi: { ...sa, step: "result", decision: d, line } })
     this.speak(preface + line, id)
@@ -1628,19 +1640,29 @@ class Tx {
   /** The number being asked: from a tile, or heard. What was understood is said back before the next question. */
   private sarathiSet(v: number) {
     const sa = this.s.sarathi
-    if (!sa || !SARATHI_KEY[sa.step as SarathiStep] || !(v >= 0)) return
-    const step = sa.step as SarathiStep
+    if (!sa || !SARATHI_KEY[sa.step as NumberStep]) return
+    const step = sa.step as NumberStep
+    // a number she can't mean: the same question again, never a light
+    if (!(Number.isFinite(v) && v >= 0) || v > (SARATHI_MOST_DAYS[step] ?? Infinity)) return this.prompt(this.SL.sarathi.ask[step])
     const days = step === "inDays" || step === "due"
     this.patch({ sarathi: { ...sa, draft: { ...sa.draft, [SARATHI_KEY[step]]: Math.round(v) } } })
     const said = days ? whenText(v, this.s.lang as ScenarioLang) : v === 0 ? this.SL.sarathi.ui.none : rupees(v)
     this.sarathiAsk(`${said}${this.SL.stop} `)
   }
 
+  /** "Is that money sure to come?": said back, then the next question or the answer. */
+  private sarathiSure(sure: boolean) {
+    const sa = this.s.sarathi
+    if (!sa || sa.step !== "sure") return
+    this.patch({ sarathi: { ...sa, draft: { ...sa.draft, sure } } })
+    this.sarathiAsk(`${sure ? this.SL.sarathi.ui.sure : this.SL.sarathi.ui.notSure}${this.SL.stop} `)
+  }
+
   /** She tapped one of her numbers to change it: ask just that one again. */
   private sarathiFix(step: SarathiStep) {
     const sa = this.s.sarathi
-    if (!sa || !SARATHI_KEY[step]) return
-    const draft: Draft = { ...sa.draft, [SARATHI_KEY[step]]: null, ...(step === "incoming" ? { incomingDaysAway: null } : {}) }
+    if (!sa || !SARATHI_KEY[step as NumberStep]) return
+    const draft: Draft = { ...sa.draft, [SARATHI_KEY[step as NumberStep]]: null, ...(step === "incoming" ? { incomingDaysAway: null, sure: null } : {}) }
     // what was asked before this one stays; the rest are asked again only if still missing
     this.patch({ sarathi: { ...sa, draft, other: null } })
     const id = this.newScene()
@@ -1648,13 +1670,24 @@ class Tx {
     this.speak(this.SL.sarathi.ask[step], id, { to: "listen" })
   }
 
+  /** Red, and she brings up a loan someone is offering: ask what it would take back extra. */
+  private sarathiCompare() {
+    const sa = this.s.sarathi
+    if (!sa || sa.decision?.light !== "red" || (sa.step !== "handoff" && sa.step !== "done")) return
+    this.patch({ sarathi: { ...sa, step: "other" } })
+    this.speak(this.SL.sarathi.otherAsk, this.newScene(), { to: "listen" })
+  }
+
+  /** Her figure next to her late fee, as hers; then her yes or no for the officer, unless she gave it. */
   private sarathiOther(v: number | null) {
     const sa = this.s.sarathi
     if (!sa || sa.step !== "other") return
-    this.patch({ sarathi: { ...sa, other: v, step: "handoff" } })
+    const next = sa.told === null ? "handoff" : "done"
+    this.patch({ sarathi: { ...sa, other: v, step: next } })
     const id = this.newScene()
-    const before = v !== null && v > 0 ? otherLine(this.s.t.lateFee, v, this.s.lang as ScenarioLang) + " " : ""
-    this.speak(before + this.SL.sarathi.handoffAsk, id, { to: "listen" })
+    const compared = v !== null && v > 0 ? otherLine(this.s.t.lateFee, v, this.s.lang as ScenarioLang) : ""
+    if (next === "handoff") return this.speak(`${compared ? compared + " " : ""}${this.SL.sarathi.handoffAsk}`, id, { to: "listen" })
+    if (compared) this.speak(compared, id)
   }
 
   private sarathiHandoff(yes: boolean) {
@@ -1670,7 +1703,7 @@ class Tx {
     const sa = this.s.sarathi
     if (!sa) return
     const S = this.SL.sarathi
-    const asking = SARATHI_KEY[sa.step as SarathiStep] ? S.ask[sa.step as SarathiStep] : sa.step === "other" ? S.otherAsk : sa.step === "handoff" ? S.handoffAsk : null
+    const asking = sa.step in S.ask ? S.ask[sa.step as SarathiStep] : sa.step === "other" ? S.otherAsk : sa.step === "handoff" ? S.handoffAsk : null
     if (!alts.length) {
       if (!auto || !asking) return
       const silences = this.s.silences + 1
@@ -1700,6 +1733,12 @@ class Tx {
           const d = daysOf(a, this.s.lang)
           if (d !== null) return this.sarathiSet(d)
         }
+        return this.prompt(asking!)
+      }
+      case "sure": {
+        const sure = alts.map(sureOf).find((v) => v !== null) ?? null
+        if (sure !== null) return this.sarathiSure(sure)
+        if (asksToPay(text)) return this.sarathiStart()
         return this.prompt(asking!)
       }
       case "other": {

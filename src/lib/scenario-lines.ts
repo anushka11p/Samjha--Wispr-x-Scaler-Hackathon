@@ -66,17 +66,25 @@ export type ScenarioLines = {
     ask: Record<SarathiStep, string>
     /** green: what is left; when the money comes, or null for today */
     green: (left: string, when: string | null) => string
-    /** amber: when the money comes, how many days after the due date that is, and the grace days */
+    /** amber: when the money comes, how many days after the due date that is, and the grace days on her paper; never just "wait" */
     amber: (when: string, afterDue: number, grace: number) => string
     red: (lateFee: string) => string
-    /** red: what another lender would take back extra, in her words; never a rate of ours */
+    /** red, when her paper shows no late fee */
+    redNoFee: string
+    /** red: money she isn't sure of that would have changed the answer, not counted */
+    notSure: (amount: string) => string
+    /** red: the money comes just after the due date, and her paper doesn't say whether there are grace days */
+    graceUnknown: (lateFee: string) => string
+    /** no light: a number that can't be right; no instalment on her paper */
+    cantTell: { input: string; emi: string }
+    /** red, only if she brings it up: what another lender would take back extra, in her words; never a rate of ours */
     otherAsk: string
     other: (lateFee: string, other: string, costlier: boolean) => string
     /** red: a real person, only with her yes */
     handoffAsk: string
     handoffYes: string
     handoffNo: string
-    ui: { title: string; back: string; again: string; light: Record<Light, string>; lateFee: string; other: string; tell: string; dont: string; today: string; none: string; sent: string }
+    ui: { title: string; back: string; again: string; light: Record<Light, string>; lateFee: string; other: string; tell: string; dont: string; today: string; none: string; sent: string; sure: string; notSure: string; compare: string; cantTell: string }
   }
 }
 
@@ -148,19 +156,24 @@ const hi: ScenarioLines = {
     ask: {
       cash: "अभी हाथ में कितने पैसे हैं?",
       must: "किश्त की तारीख़ तक ज़रूरी खर्च कितना है? खाना, दवाई, स्कूल।",
-      incoming: "तारीख़ के आसपास कितना पैसा आने वाला है? न आए तो 'कुछ नहीं' कहिए।",
+      incoming: "तारीख़ के आसपास काम का खर्च (चारा, माल) निकालकर कितना पैसा आएगा? न आए तो 'कुछ नहीं' कहिए।",
       inDays: "वो पैसा कितने दिन में आएगा?",
+      sure: "क्या वो पैसा पक्का आएगा? 'पक्का' या 'पक्का नहीं' कहिए।",
       due: "किश्त कितने दिन में देनी है?",
     },
-    green: (left, when) => (when ? `हाँ। पैसा ${when} आएगा, तारीख़ से पहले। तब किश्त दीजिए, ${left} बचेंगे।` : `हाँ, किश्त दीजिए। उसके बाद ${left} बचेंगे।`),
-    amber: (when, after, g) => `रुकिए। पैसा ${when} आएगा: तारीख़ के ${after} दिन बाद, छूट के ${g} दिनों के अंदर। पहले ज़रूरी खर्च कीजिए, पैसा आते ही किश्त दीजिए: कोई जुर्माना नहीं।`,
+    green: (left, when) => (when ? `हाँ। पैसा ${when} आएगा, तारीख़ से पहले: तब किश्त दीजिए, ${left} बचेंगे। न आए, तो तारीख़ से पहले अफ़सर को बताइए।` : `हाँ, किश्त दीजिए। उसके बाद ${left} बचेंगे।`),
+    amber: (when, after, g) => `तारीख़ पर पैसा कम पड़ेगा। पैसा ${when} आएगा: तारीख़ के ${after} दिन बाद, आपके काग़ज़ पर लिखे छूट के ${g} दिनों के अंदर। आते ही किश्त दीजिए: तब कोई जुर्माना नहीं। न आए, तो अफ़सर को बताइए।`,
     red: (late) => `अभी पूरा पैसा नहीं बनता। देर होने पर ${late} जुर्माना लगेगा। तारीख़ से पहले अफ़सर को बताइए, और कहीं और से महँगा उधार मत लीजिए।`,
-    otherAsk: "अगर कहीं और से उधार लेने का सोच रही हैं, तो वो कुल कितना ज़्यादा वापस लेंगे? नहीं सोच रहीं, तो 'नहीं' कहिए।",
-    other: (late, other, costlier) => `देर का जुर्माना ${late} है, दूसरा उधार ${other} ज़्यादा लेगा।${costlier ? " यानी उधार ज़्यादा महँगा है।" : ""} पहले अफ़सर से बात कीजिए।`,
+    redNoFee: "अभी पूरा पैसा नहीं बनता। आपके काग़ज़ पर देर का जुर्माना नहीं लिखा, इसलिए मैं नहीं बता सकती कि देर से कितना लगेगा। तारीख़ से पहले अफ़सर को बताइए।",
+    notSure: (a) => `आपको ${a} पक्का नहीं लगता, इसलिए मैंने उसे नहीं गिना।`,
+    graceUnknown: (late) => `पैसा तारीख़ के बाद आएगा, और आपके काग़ज़ पर छूट के दिन नहीं लिखे। इसलिए मैं पक्का नहीं कह सकती कि तब ${late} जुर्माना लगेगा या नहीं। तारीख़ से पहले अफ़सर से पूछिए।`,
+    cantTell: { input: "इन रकमों से मैं नहीं बता सकती। जो रकम ग़लत है, उसे दबाकर बदलिए।", emi: "आपके काग़ज़ पर किश्त नहीं लिखी, इसलिए मैं नहीं बता सकती। अफ़सर से पूछिए।" },
+    otherAsk: "दूसरा उधार कुल कितना ज़्यादा वापस लेगा?",
+    other: (late, other, costlier) => `आपने बताया, दूसरा उधार ${other} ज़्यादा लेगा। देर का जुर्माना ${late} है।${costlier ? " यानी उधार ज़्यादा महँगा है।" : ""} पहले अफ़सर से बात कीजिए।`,
     handoffAsk: "क्या मैं अफ़सर को बता दूँ कि आप उनसे बात करना चाहती हैं? हाँ या ना कहिए।",
     handoffYes: "ठीक है, अफ़सर को बता दिया। वो आपसे बात करेंगे। आपके पैसों की कोई बात नहीं भेजी।",
     handoffNo: "ठीक है, कुछ नहीं भेजा। तारीख़ से पहले खुद अफ़सर को बता दीजिए।",
-    ui: { title: "पैसा दूँ?", back: "वापस", again: "फिर से", light: { green: "हाँ, दीजिए", amber: "रुकिए", red: "अफ़सर को बताइए" }, lateFee: "देर का जुर्माना", other: "दूसरा उधार", tell: "हाँ, बताइए", dont: "नहीं", today: "आज", none: "कुछ नहीं", sent: "अफ़सर को बताया" },
+    ui: { title: "पैसा दूँ?", back: "वापस", again: "फिर से", light: { green: "हाँ, दीजिए", amber: "छूट के दिनों में", red: "अफ़सर को बताइए" }, lateFee: "देर का जुर्माना", other: "दूसरा उधार (आपने बताया)", tell: "हाँ, बताइए", dont: "नहीं", today: "आज", none: "कुछ नहीं", sent: "अफ़सर को बताया", sure: "पक्का", notSure: "पक्का नहीं", compare: "कोई उधार दे रहा है?", cantTell: "पता नहीं चल रहा" },
   },
   ui: { title: "आप क्या करेंगी?", cash: "हाथ में", must: "ज़रूरी खर्च", due: "किश्त", coming: "आने वाला पैसा", nothing: "कुछ नहीं", inDays: (n) => (n === 1 ? "कल" : `${n} दिन में`), tile: { pay: "अभी किश्त दें", wait: "पैसा आने पर दें", call: "अफ़सर को बताएँ" }, explained: "समझाया गया", sealedSub: "पाँचों बातें सुनीं, और अपनी ज़िंदगी के हालात में सही फ़ैसला चुना" },
 }
@@ -234,19 +247,24 @@ const en: ScenarioLines = {
     ask: {
       cash: "How much money do you have in hand right now?",
       must: "Before the instalment date, how much must go on essentials: food, medicine, school?",
-      incoming: "How much money is coming around the due date? If none, say 'nothing'.",
+      incoming: "Around the due date, how much money will come in after your work's own costs, like feed or stock? If none, say 'nothing'.",
       inDays: "In how many days will that money come?",
+      sure: "Is that money sure to come? Say 'sure' or 'not sure'.",
       due: "In how many days is the instalment due?",
     },
-    green: (left, when) => (when ? `Yes. The money comes ${when}, before the date. Pay then: ${left} will be left.` : `Yes, pay it. ${left} will be left after.`),
-    amber: (when, after, g) => `Wait. The money comes ${when}: ${after} ${after === 1 ? "day" : "days"} after the due date, inside the ${g} days of grace. Spend on essentials first and pay as soon as it comes: no late fee.`,
+    green: (left, when) => (when ? `Yes. The money comes ${when}, before the due date: pay then, and ${left} will be left. If it doesn't come, tell the officer before the date.` : `Yes, pay it. ${left} will be left after.`),
+    amber: (when, after, g) => `You'll be short on the due date. The money comes ${when}: ${after} ${after === 1 ? "day" : "days"} after the due date, inside the ${g} grace days on your loan paper. Pay as soon as it comes: no late fee then. If it doesn't come, tell the officer.`,
     red: (late) => `There isn't enough yet. Paying late costs a ${late} fee. Tell the officer before the date, and don't take a costly loan elsewhere.`,
-    otherAsk: "If you're thinking of borrowing elsewhere, how much extra would they take back in all? If not, say 'no'.",
-    other: (late, other, costlier) => `The late fee is ${late}; the other loan would take ${other} extra.${costlier ? " The loan costs more." : ""} Talk to the officer first.`,
+    redNoFee: "There isn't enough yet. Your loan paper doesn't show a late fee, so I can't say what paying late costs. Tell the officer before the date.",
+    notSure: (a) => `You aren't sure the ${a} will come, so I haven't counted it.`,
+    graceUnknown: (late) => `The money comes after the due date, and your loan paper doesn't say whether there are grace days, so I can't tell whether paying then costs the ${late} late fee. Ask the officer before the date.`,
+    cantTell: { input: "I can't tell from these numbers. Tap the one that's wrong to change it.", emi: "Your loan paper doesn't show the instalment, so I can't tell. Ask the officer." },
+    otherAsk: "How much extra would the other loan take back in all?",
+    other: (late, other, costlier) => `You said the other loan would take ${other} extra; the late fee is ${late}.${costlier ? " The loan costs more." : ""} Talk to the officer first.`,
     handoffAsk: "Shall I tell the officer you'd like to talk? Say yes or no.",
     handoffYes: "Done: the officer has been told and will talk to you. Nothing about your money was sent.",
     handoffNo: "All right, nothing was sent. Tell the officer yourself before the date.",
-    ui: { title: "Should I pay?", back: "Back", again: "Again", light: { green: "Yes, pay", amber: "Wait", red: "Tell the officer" }, lateFee: "Late fee", other: "Other loan", tell: "Yes, tell", dont: "No", today: "today", none: "Nothing", sent: "Officer told" },
+    ui: { title: "Should I pay?", back: "Back", again: "Again", light: { green: "Yes, pay", amber: "Inside grace days", red: "Tell the officer" }, lateFee: "Late fee", other: "Other loan (you said)", tell: "Yes, tell", dont: "No", today: "today", none: "Nothing", sent: "Officer told", sure: "Sure", notSure: "Not sure", compare: "Someone offering a loan?", cantTell: "Can't tell" },
   },
   ui: { title: "What will you do?", cash: "In hand", must: "Essentials", due: "Instalment", coming: "Money coming", nothing: "Nothing", inDays: (n) => (n === 1 ? "tomorrow" : `in ${n} days`), tile: { pay: "Pay now", wait: "Pay when money comes", call: "Tell the officer" }, explained: "Explained", sealedSub: "All five explained, and you chose right in situations from your life" },
 }
@@ -321,19 +339,24 @@ const mr: ScenarioLines = {
     ask: {
       cash: "आत्ता हातात किती पैसे आहेत?",
       must: "हप्त्याच्या तारखेपर्यंत गरजेचा खर्च किती आहे? जेवण, औषध, शाळा.",
-      incoming: "तारखेच्या आसपास किती पैसे येणार आहेत? काही येणार नसतील तर 'काही नाही' म्हणा.",
+      incoming: "तारखेच्या आसपास कामाचा खर्च (चारा, माल) वजा करून किती पैसे येतील? काही येणार नसतील तर 'काही नाही' म्हणा.",
       inDays: "ते पैसे किती दिवसांत येतील?",
+      sure: "ते पैसे नक्की येतील का? 'नक्की' किंवा 'नक्की नाही' म्हणा.",
       due: "हप्ता किती दिवसांत भरायचा आहे?",
     },
-    green: (left, when) => (when ? `हो. पैसे ${when} येतील, तारखेआधी. तेव्हा हप्ता भरा, ${left} उरतील.` : `हो, हप्ता भरा. त्यानंतर ${left} उरतील.`),
-    amber: (when, after, g) => `थांबा. पैसे ${when} येतील: तारखेनंतर ${after} दिवसांनी, ${g} दिवसांच्या सवलतीत. आधी गरजेचा खर्च करा, पैसे येताच हप्ता भरा: दंड नाही.`,
+    green: (left, when) => (when ? `हो. पैसे ${when} येतील, तारखेआधी: तेव्हा हप्ता भरा, ${left} उरतील. आले नाहीत, तर तारखेआधी अधिकाऱ्यांना सांगा.` : `हो, हप्ता भरा. त्यानंतर ${left} उरतील.`),
+    amber: (when, after, g) => `तारखेला पैसे कमी पडतील. पैसे ${when} येतील: तारखेनंतर ${after} दिवसांनी, तुमच्या कागदावर लिहिलेल्या ${g} दिवसांच्या सवलतीत. येताच हप्ता भरा: तेव्हा दंड नाही. आले नाहीत, तर अधिकाऱ्यांना सांगा.`,
     red: (late) => `अजून पुरेसे पैसे नाहीत. उशीर झाला तर ${late} दंड लागेल. तारखेआधी अधिकाऱ्यांना सांगा, आणि दुसरीकडून महाग कर्ज घेऊ नका.`,
-    otherAsk: "दुसरीकडून कर्ज घ्यायचा विचार असेल, तर ते एकूण किती जास्त परत घेतील? विचार नसेल तर 'नाही' म्हणा.",
-    other: (late, other, costlier) => `उशिराचा दंड ${late} आहे, दुसरे कर्ज ${other} जास्त घेईल.${costlier ? " म्हणजे कर्ज जास्त महाग आहे." : ""} आधी अधिकाऱ्यांशी बोला.`,
+    redNoFee: "अजून पुरेसे पैसे नाहीत. तुमच्या कागदावर उशिराचा दंड लिहिलेला नाही, म्हणून उशिराने किती लागेल हे मी सांगू शकत नाही. तारखेआधी अधिकाऱ्यांना सांगा.",
+    notSure: (a) => `${a} नक्की येतील असे तुम्हाला वाटत नाही, म्हणून मी ते मोजले नाहीत.`,
+    graceUnknown: (late) => `पैसे तारखेनंतर येतील, आणि तुमच्या कागदावर सवलतीचे दिवस लिहिलेले नाहीत. म्हणून तेव्हा ${late} दंड लागेल की नाही, हे मी नक्की सांगू शकत नाही. तारखेआधी अधिकाऱ्यांना विचारा.`,
+    cantTell: { input: "या रकमांवरून मी सांगू शकत नाही. जी रक्कम चुकीची आहे, ती दाबून बदला.", emi: "तुमच्या कागदावर हप्ता लिहिलेला नाही, म्हणून मी सांगू शकत नाही. अधिकाऱ्यांना विचारा." },
+    otherAsk: "दुसरे कर्ज एकूण किती जास्त परत घेईल?",
+    other: (late, other, costlier) => `तुम्ही सांगितले, दुसरे कर्ज ${other} जास्त घेईल. उशिराचा दंड ${late} आहे.${costlier ? " म्हणजे कर्ज जास्त महाग आहे." : ""} आधी अधिकाऱ्यांशी बोला.`,
     handoffAsk: "तुम्हाला बोलायचे आहे असे मी अधिकाऱ्यांना सांगू का? हो किंवा नाही म्हणा.",
     handoffYes: "ठीक आहे, अधिकाऱ्यांना सांगितले. ते तुमच्याशी बोलतील. तुमच्या पैशांबद्दल काहीही पाठवले नाही.",
     handoffNo: "ठीक आहे, काहीही पाठवले नाही. तारखेआधी स्वतः अधिकाऱ्यांना सांगा.",
-    ui: { title: "पैसे देऊ का?", back: "मागे", again: "पुन्हा", light: { green: "हो, भरा", amber: "थांबा", red: "अधिकाऱ्यांना सांगा" }, lateFee: "उशिराचा दंड", other: "दुसरे कर्ज", tell: "हो, सांगा", dont: "नाही", today: "आज", none: "काही नाही", sent: "अधिकाऱ्यांना सांगितले" },
+    ui: { title: "पैसे देऊ का?", back: "मागे", again: "पुन्हा", light: { green: "हो, भरा", amber: "सवलतीच्या दिवसांत", red: "अधिकाऱ्यांना सांगा" }, lateFee: "उशिराचा दंड", other: "दुसरे कर्ज (तुम्ही सांगितले)", tell: "हो, सांगा", dont: "नाही", today: "आज", none: "काही नाही", sent: "अधिकाऱ्यांना सांगितले", sure: "नक्की", notSure: "नक्की नाही", compare: "कोणी कर्ज देत आहे?", cantTell: "सांगता येत नाही" },
   },
   ui: { title: "तुम्ही काय कराल?", cash: "हातात", must: "गरजेचा खर्च", due: "हप्ता", coming: "येणारे पैसे", nothing: "काही नाही", inDays: (n) => (n === 1 ? "उद्या" : `${n} दिवसांनी`), tile: { pay: "आत्ता भरा", wait: "पैसे आल्यावर भरा", call: "अधिकाऱ्यांना सांगा" }, explained: "समजावून सांगितले", sealedSub: "पाचही गोष्टी ऐकल्या, आणि तुमच्या आयुष्यातील प्रसंगांत योग्य निर्णय निवडला" },
 }
@@ -406,19 +429,24 @@ const ta: ScenarioLines = {
     ask: {
       cash: "இப்போ கையில எவ்வளவு பணம் இருக்கு?",
       must: "தவணை தேதிக்குள்ள அவசியச் செலவு எவ்வளவு? சாப்பாடு, மருந்து, பள்ளிக்கூடம்.",
-      incoming: "தேதிக்கு பக்கத்துல எவ்வளவு பணம் வரப்போகுது? வரலைன்னா 'ஒன்றும் இல்லை'ன்னு சொல்லுங்க.",
+      incoming: "தேதிக்கு பக்கத்துல, தொழில் செலவு (தீவனம், சரக்கு) போக எவ்வளவு பணம் வரும்? வரலைன்னா 'ஒன்றும் இல்லை'ன்னு சொல்லுங்க.",
       inDays: "அந்த பணம் எத்தனை நாள்ல வரும்?",
+      sure: "அந்த பணம் நிச்சயமா வருமா? 'நிச்சயம்' இல்லைன்னா 'நிச்சயம் இல்லை'ன்னு சொல்லுங்க.",
       due: "தவணை எத்தனை நாள்ல கட்டணும்?",
     },
-    green: (left, when) => (when ? `ஆமா. பணம் ${when} வரும், தேதிக்கு முன்னாடி. அப்போ தவணை கட்டுங்க, ${left} மீதி இருக்கும்.` : `ஆமா, தவணை கட்டுங்க. அதுக்கப்புறம் ${left} மீதி இருக்கும்.`),
-    amber: (when, after, g) => `கொஞ்சம் காத்திருங்க. பணம் ${when} வரும்: தேதிக்கு ${after} நாள் கழித்து, ${g} நாள் சலுகைக்குள்ள. முதல்ல அவசியச் செலவு பண்ணுங்க, பணம் வந்ததும் தவணை கட்டுங்க: அபராதம் இல்ல.`,
+    green: (left, when) => (when ? `ஆமா. பணம் ${when} வரும், தேதிக்கு முன்னாடி: அப்போ தவணை கட்டுங்க, ${left} மீதி இருக்கும். வரலைன்னா, தேதிக்கு முன்னாடி அதிகாரிகிட்ட சொல்லுங்க.` : `ஆமா, தவணை கட்டுங்க. அதுக்கப்புறம் ${left} மீதி இருக்கும்.`),
+    amber: (when, after, g) => `தேதி அன்னைக்கு பணம் குறையும். பணம் ${when} வரும்: தேதிக்கு ${after} நாள் கழித்து, உங்க காகிதத்துல இருக்கிற ${g} நாள் சலுகைக்குள்ள. வந்ததும் தவணை கட்டுங்க: அப்போ அபராதம் இல்ல. வரலைன்னா அதிகாரிகிட்ட சொல்லுங்க.`,
     red: (late) => `இப்போ முழு பணம் இல்ல. தாமதமானா ${late} அபராதம். தேதிக்கு முன்னாடியே அதிகாரிகிட்ட சொல்லுங்க, வேற இடத்துல அதிக செலவுல கடன் வாங்காதீங்க.`,
-    otherAsk: "வேற இடத்துல கடன் வாங்க நினைச்சா, அவங்க மொத்தம் எவ்வளவு கூடுதலா திருப்பி வாங்குவாங்க? இல்லைன்னா 'இல்லை'ன்னு சொல்லுங்க.",
-    other: (late, other, costlier) => `தாமத அபராதம் ${late}, வேற கடன் ${other} கூடுதலா வாங்கும்.${costlier ? " அதாவது கடன் அதிக செலவு." : ""} முதல்ல அதிகாரிகிட்ட பேசுங்க.`,
+    redNoFee: "இப்போ முழு பணம் இல்ல. உங்க காகிதத்துல தாமத அபராதம் இல்லை, அதனால தாமதத்துக்கு எவ்வளவுன்னு என்னால சொல்ல முடியாது. தேதிக்கு முன்னாடி அதிகாரிகிட்ட சொல்லுங்க.",
+    notSure: (a) => `${a} நிச்சயமா வரும்னு உங்களுக்குத் தெரியல, அதனால நான் அதை எண்ணல.`,
+    graceUnknown: (late) => `பணம் தேதிக்கு அப்புறம் வரும், உங்க காகிதத்துல சலுகை நாட்கள் இல்லை. அதனால அப்போ ${late} அபராதம் உண்டா இல்லையான்னு என்னால உறுதியா சொல்ல முடியாது. தேதிக்கு முன்னாடி அதிகாரிகிட்ட கேளுங்க.`,
+    cantTell: { input: "இந்தத் தொகைகளை வெச்சு என்னால சொல்ல முடியாது. தப்பான தொகையை அழுத்தி மாத்துங்க.", emi: "உங்க காகிதத்துல தவணை இல்லை, அதனால என்னால சொல்ல முடியாது. அதிகாரிகிட்ட கேளுங்க." },
+    otherAsk: "வேற கடன் மொத்தம் எவ்வளவு கூடுதலா திருப்பி வாங்கும்?",
+    other: (late, other, costlier) => `நீங்க சொன்னது: வேற கடன் ${other} கூடுதலா வாங்கும். தாமத அபராதம் ${late}.${costlier ? " அதாவது கடன் அதிக செலவு." : ""} முதல்ல அதிகாரிகிட்ட பேசுங்க.`,
     handoffAsk: "நீங்க பேச விரும்புறீங்கன்னு அதிகாரிகிட்ட சொல்லட்டுமா? ஆமா இல்லை சொல்லுங்க.",
     handoffYes: "சரி, அதிகாரிகிட்ட சொல்லிட்டேன். அவங்க உங்ககிட்ட பேசுவாங்க. உங்க பணம் பத்தி எதுவும் அனுப்பலை.",
     handoffNo: "சரி, எதுவும் அனுப்பலை. தேதிக்கு முன்னாடி நீங்களே அதிகாரிகிட்ட சொல்லுங்க.",
-    ui: { title: "பணம் கட்டலாமா?", back: "பின்னால்", again: "மறுபடி", light: { green: "ஆமா, கட்டுங்க", amber: "காத்திருங்க", red: "அதிகாரிகிட்ட சொல்லுங்க" }, lateFee: "தாமத அபராதம்", other: "வேற கடன்", tell: "ஆமா, சொல்லுங்க", dont: "இல்லை", today: "இன்னைக்கு", none: "ஒன்றும் இல்லை", sent: "அதிகாரிகிட்ட சொன்னது" },
+    ui: { title: "பணம் கட்டலாமா?", back: "பின்னால்", again: "மறுபடி", light: { green: "ஆமா, கட்டுங்க", amber: "சலுகை நாட்களில்", red: "அதிகாரிகிட்ட சொல்லுங்க" }, lateFee: "தாமத அபராதம்", other: "வேற கடன் (நீங்க சொன்னது)", tell: "ஆமா, சொல்லுங்க", dont: "இல்லை", today: "இன்னைக்கு", none: "ஒன்றும் இல்லை", sent: "அதிகாரிகிட்ட சொன்னது", sure: "நிச்சயம்", notSure: "நிச்சயம் இல்லை", compare: "யாராவது கடன் தர்றாங்களா?", cantTell: "சொல்ல முடியல" },
   },
   ui: { title: "நீங்கள் என்ன செய்வீர்கள்?", cash: "கையில்", must: "அவசியச் செலவு", due: "தவணை", coming: "வரும் பணம்", nothing: "இல்லை", inDays: (n) => (n === 1 ? "நாளை" : `${n} நாளில்`), tile: { pay: "இப்போதே கட்டுங்கள்", wait: "பணம் வந்ததும் கட்டுங்கள்", call: "அதிகாரியிடம் சொல்லுங்கள்" }, explained: "விளக்கப்பட்டது", sealedSub: "ஐந்தையும் கேட்டீர்கள், உங்கள் வாழ்க்கைச் சூழல்களில் சரியான முடிவைத் தேர்ந்தெடுத்தீர்கள்" },
 }
@@ -491,19 +519,24 @@ const kn: ScenarioLines = {
     ask: {
       cash: "ಈಗ ಕೈಯಲ್ಲಿ ಎಷ್ಟು ಹಣ ಇದೆ?",
       must: "ಕಂತಿನ ದಿನಾಂಕದವರೆಗೆ ಅಗತ್ಯ ಖರ್ಚು ಎಷ್ಟು? ಊಟ, ಔಷಧಿ, ಶಾಲೆ.",
-      incoming: "ದಿನಾಂಕದ ಆಸುಪಾಸಿನಲ್ಲಿ ಎಷ್ಟು ಹಣ ಬರಲಿದೆ? ಬರದಿದ್ದರೆ 'ಏನೂ ಇಲ್ಲ' ಎನ್ನಿ.",
+      incoming: "ದಿನಾಂಕದ ಆಸುಪಾಸಿನಲ್ಲಿ, ಕೆಲಸದ ಖರ್ಚು (ಮೇವು, ಸರಕು) ಕಳೆದು ಎಷ್ಟು ಹಣ ಬರುತ್ತದೆ? ಬರದಿದ್ದರೆ 'ಏನೂ ಇಲ್ಲ' ಎನ್ನಿ.",
       inDays: "ಆ ಹಣ ಎಷ್ಟು ದಿನದಲ್ಲಿ ಬರುತ್ತದೆ?",
+      sure: "ಆ ಹಣ ಖಂಡಿತ ಬರುತ್ತದಾ? 'ಖಂಡಿತ' ಅಥವಾ 'ಖಂಡಿತ ಇಲ್ಲ' ಎನ್ನಿ.",
       due: "ಕಂತು ಎಷ್ಟು ದಿನದಲ್ಲಿ ಕಟ್ಟಬೇಕು?",
     },
-    green: (left, when) => (when ? `ಹೌದು. ಹಣ ${when} ಬರುತ್ತದೆ, ದಿನಾಂಕಕ್ಕಿಂತ ಮೊದಲು. ಆಗ ಕಂತು ಕಟ್ಟಿ, ${left} ಉಳಿಯುತ್ತದೆ.` : `ಹೌದು, ಕಂತು ಕಟ್ಟಿ. ಅದರ ನಂತರ ${left} ಉಳಿಯುತ್ತದೆ.`),
-    amber: (when, after, g) => `ಸ್ವಲ್ಪ ಕಾಯಿರಿ. ಹಣ ${when} ಬರುತ್ತದೆ: ದಿನಾಂಕದ ${after} ದಿನದ ನಂತರ, ${g} ದಿನಗಳ ರಿಯಾಯಿತಿಯೊಳಗೆ. ಮೊದಲು ಅಗತ್ಯ ಖರ್ಚು ಮಾಡಿ, ಹಣ ಬಂದ ತಕ್ಷಣ ಕಂತು ಕಟ್ಟಿ: ದಂಡ ಇಲ್ಲ.`,
+    green: (left, when) => (when ? `ಹೌದು. ಹಣ ${when} ಬರುತ್ತದೆ, ದಿನಾಂಕಕ್ಕಿಂತ ಮೊದಲು: ಆಗ ಕಂತು ಕಟ್ಟಿ, ${left} ಉಳಿಯುತ್ತದೆ. ಬರದಿದ್ದರೆ, ದಿನಾಂಕಕ್ಕಿಂತ ಮೊದಲು ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿ.` : `ಹೌದು, ಕಂತು ಕಟ್ಟಿ. ಅದರ ನಂತರ ${left} ಉಳಿಯುತ್ತದೆ.`),
+    amber: (when, after, g) => `ದಿನಾಂಕದಂದು ಹಣ ಕಡಿಮೆ ಬೀಳುತ್ತದೆ. ಹಣ ${when} ಬರುತ್ತದೆ: ದಿನಾಂಕದ ${after} ದಿನದ ನಂತರ, ನಿಮ್ಮ ಕಾಗದದಲ್ಲಿರುವ ${g} ದಿನಗಳ ರಿಯಾಯಿತಿಯೊಳಗೆ. ಬಂದ ತಕ್ಷಣ ಕಂತು ಕಟ್ಟಿ: ಆಗ ದಂಡ ಇಲ್ಲ. ಬರದಿದ್ದರೆ ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿ.`,
     red: (late) => `ಈಗ ಪೂರ್ತಿ ಹಣ ಇಲ್ಲ. ತಡವಾದರೆ ${late} ದಂಡ. ದಿನಾಂಕಕ್ಕಿಂತ ಮೊದಲೇ ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿ, ಬೇರೆ ಕಡೆ ದುಬಾರಿ ಸಾಲ ತೆಗೆದುಕೊಳ್ಳಬೇಡಿ.`,
-    otherAsk: "ಬೇರೆ ಕಡೆ ಸಾಲ ತೆಗೆದುಕೊಳ್ಳುವ ಯೋಚನೆ ಇದ್ದರೆ, ಅವರು ಒಟ್ಟು ಎಷ್ಟು ಹೆಚ್ಚು ವಾಪಸ್ ತೆಗೆದುಕೊಳ್ಳುತ್ತಾರೆ? ಇಲ್ಲದಿದ್ದರೆ 'ಇಲ್ಲ' ಎನ್ನಿ.",
-    other: (late, other, costlier) => `ತಡದ ದಂಡ ${late}, ಬೇರೆ ಸಾಲ ${other} ಹೆಚ್ಚು ತೆಗೆದುಕೊಳ್ಳುತ್ತದೆ.${costlier ? " ಅಂದರೆ ಸಾಲ ಹೆಚ್ಚು ದುಬಾರಿ." : ""} ಮೊದಲು ಅಧಿಕಾರಿಯ ಜೊತೆ ಮಾತಾಡಿ.`,
+    redNoFee: "ಈಗ ಪೂರ್ತಿ ಹಣ ಇಲ್ಲ. ನಿಮ್ಮ ಕಾಗದದಲ್ಲಿ ತಡದ ದಂಡ ಇಲ್ಲ, ಹಾಗಾಗಿ ತಡವಾದರೆ ಎಷ್ಟು ಎಂದು ನಾನು ಹೇಳಲಾರೆ. ದಿನಾಂಕಕ್ಕಿಂತ ಮೊದಲು ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿ.",
+    notSure: (a) => `${a} ಖಂಡಿತ ಬರುತ್ತದೆ ಎಂದು ನಿಮಗೆ ಅನಿಸುತ್ತಿಲ್ಲ, ಹಾಗಾಗಿ ನಾನು ಅದನ್ನು ಎಣಿಸಿಲ್ಲ.`,
+    graceUnknown: (late) => `ಹಣ ದಿನಾಂಕದ ನಂತರ ಬರುತ್ತದೆ, ಮತ್ತು ನಿಮ್ಮ ಕಾಗದದಲ್ಲಿ ರಿಯಾಯಿತಿ ದಿನಗಳಿಲ್ಲ. ಹಾಗಾಗಿ ಆಗ ${late} ದಂಡ ಬರುತ್ತದೋ ಇಲ್ಲವೋ ನಾನು ಖಚಿತವಾಗಿ ಹೇಳಲಾರೆ. ದಿನಾಂಕಕ್ಕಿಂತ ಮೊದಲು ಅಧಿಕಾರಿಯನ್ನು ಕೇಳಿ.`,
+    cantTell: { input: "ಈ ಮೊತ್ತಗಳಿಂದ ನಾನು ಹೇಳಲಾರೆ. ತಪ್ಪಾದ ಮೊತ್ತವನ್ನು ಒತ್ತಿ ಬದಲಿಸಿ.", emi: "ನಿಮ್ಮ ಕಾಗದದಲ್ಲಿ ಕಂತು ಇಲ್ಲ, ಹಾಗಾಗಿ ನಾನು ಹೇಳಲಾರೆ. ಅಧಿಕಾರಿಯನ್ನು ಕೇಳಿ." },
+    otherAsk: "ಬೇರೆ ಸಾಲ ಒಟ್ಟು ಎಷ್ಟು ಹೆಚ್ಚು ವಾಪಸ್ ತೆಗೆದುಕೊಳ್ಳುತ್ತದೆ?",
+    other: (late, other, costlier) => `ನೀವು ಹೇಳಿದ್ದು: ಬೇರೆ ಸಾಲ ${other} ಹೆಚ್ಚು ತೆಗೆದುಕೊಳ್ಳುತ್ತದೆ. ತಡದ ದಂಡ ${late}.${costlier ? " ಅಂದರೆ ಸಾಲ ಹೆಚ್ಚು ದುಬಾರಿ." : ""} ಮೊದಲು ಅಧಿಕಾರಿಯ ಜೊತೆ ಮಾತಾಡಿ.`,
     handoffAsk: "ನೀವು ಮಾತಾಡಬೇಕು ಅಂತ ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಲಾ? ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎನ್ನಿ.",
     handoffYes: "ಸರಿ, ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿದೆ. ಅವರು ನಿಮ್ಮ ಜೊತೆ ಮಾತಾಡುತ್ತಾರೆ. ನಿಮ್ಮ ಹಣದ ಬಗ್ಗೆ ಏನೂ ಕಳಿಸಿಲ್ಲ.",
     handoffNo: "ಸರಿ, ಏನೂ ಕಳಿಸಿಲ್ಲ. ದಿನಾಂಕಕ್ಕಿಂತ ಮೊದಲು ನೀವೇ ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿ.",
-    ui: { title: "ಹಣ ಕಟ್ಟಲಾ?", back: "ಹಿಂದೆ", again: "ಮತ್ತೆ", light: { green: "ಹೌದು, ಕಟ್ಟಿ", amber: "ಕಾಯಿರಿ", red: "ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿ" }, lateFee: "ತಡದ ದಂಡ", other: "ಬೇರೆ ಸಾಲ", tell: "ಹೌದು, ತಿಳಿಸಿ", dont: "ಇಲ್ಲ", today: "ಇವತ್ತು", none: "ಏನೂ ಇಲ್ಲ", sent: "ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿದೆ" },
+    ui: { title: "ಹಣ ಕಟ್ಟಲಾ?", back: "ಹಿಂದೆ", again: "ಮತ್ತೆ", light: { green: "ಹೌದು, ಕಟ್ಟಿ", amber: "ರಿಯಾಯಿತಿ ದಿನಗಳಲ್ಲಿ", red: "ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿ" }, lateFee: "ತಡದ ದಂಡ", other: "ಬೇರೆ ಸಾಲ (ನೀವು ಹೇಳಿದ್ದು)", tell: "ಹೌದು, ತಿಳಿಸಿ", dont: "ಇಲ್ಲ", today: "ಇವತ್ತು", none: "ಏನೂ ಇಲ್ಲ", sent: "ಅಧಿಕಾರಿಗೆ ತಿಳಿಸಿದೆ", sure: "ಖಂಡಿತ", notSure: "ಖಂಡಿತ ಇಲ್ಲ", compare: "ಯಾರಾದರೂ ಸಾಲ ಕೊಡುತ್ತಿದ್ದಾರಾ?", cantTell: "ಹೇಳಲಾಗುತ್ತಿಲ್ಲ" },
   },
   ui: { title: "ನೀವು ಏನು ಮಾಡುತ್ತೀರಿ?", cash: "ಕೈಯಲ್ಲಿ", must: "ಅಗತ್ಯ ಖರ್ಚು", due: "ಕಂತು", coming: "ಬರುವ ಹಣ", nothing: "ಇಲ್ಲ", inDays: (n) => (n === 1 ? "ನಾಳೆ" : `${n} ದಿನದಲ್ಲಿ`), tile: { pay: "ಈಗಲೇ ಕಟ್ಟಿ", wait: "ಹಣ ಬಂದ ಮೇಲೆ ಕಟ್ಟಿ", call: "ಅಧಿಕಾರಿಗೆ ಹೇಳಿ" }, explained: "ವಿವರಿಸಲಾಗಿದೆ", sealedSub: "ಐದನ್ನೂ ಕೇಳಿದಿರಿ, ನಿಮ್ಮ ಜೀವನದ ಸಂದರ್ಭಗಳಲ್ಲಿ ಸರಿಯಾದ ನಿರ್ಧಾರ ಆರಿಸಿದಿರಿ" },
 }
@@ -609,8 +642,18 @@ export function whenText(days: number, lang: ScenarioLang) {
 export function sarathiLine(d: Decision, t: Pick<Terms, "emi" | "lateFee" | "grace">, lang: ScenarioLang, weak: FactId[] = []): string {
   const L = SCENARIO_LINES[lang]
   const S = L.sarathi
+  // no light: only what to change, or whom to ask
+  if (d.light === null) return d.unsure.includes("emi") ? S.cantTell.emi : S.cantTell.input
+  // red says what it couldn't count or confirm, first
+  const red = () =>
+    [
+      d.unsure.includes("income") ? S.notSure(rupees(d.notCounted)) : "",
+      d.unsure.includes("grace") ? S.graceUnknown(rupees(t.lateFee)) : d.unsure.includes("lateFee") ? S.redNoFee : S.red(rupees(t.lateFee)),
+    ]
+      .filter(Boolean)
+      .join(" ")
   const main =
-    d.light === "green" ? S.green(rupees(d.left ?? 0), d.payOnDay ? whenText(d.payOnDay, lang) : null) : d.light === "amber" ? S.amber(whenText(d.payOnDay ?? 0, lang), d.afterDue ?? 0, t.grace) : S.red(rupees(t.lateFee))
+    d.light === "green" ? S.green(rupees(d.left ?? 0), d.payOnDay ? whenText(d.payOnDay, lang) : null) : d.light === "amber" ? S.amber(whenText(d.payOnDay ?? 0, lang), d.afterDue ?? 0, t.grace) : red()
   const extra: string[] = []
   // red already says the late fee
   if (weak.includes("lateFee") && d.light !== "red") extra.push(L.late.after(rupees(t.lateFee), t.grace))

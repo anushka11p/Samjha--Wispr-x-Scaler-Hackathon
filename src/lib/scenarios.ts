@@ -190,15 +190,16 @@ function snapshotFor(light: Light, shock: Shock, t: Pick<Terms, "emi" | "grace">
   if (light === "green") {
     // enough today, after the essentials. Never "short today, enough by the due date": decide() calls that
     // green too, but then "pay now" and "pay when the money comes" would both be right.
-    return { cash: ceil100(mustSpend + E) + ceil100(E * between(0.15, 0.6, rnd)), mustSpend, incoming: 0, incomingDaysAway: 0, daysToDue }
+    return { cash: ceil100(mustSpend + E) + ceil100(E * between(0.15, 0.6, rnd)), mustSpend, incoming: 0, incomingDaysAway: 0, sure: false, daysToDue }
   }
+  // the story says the money comes: in a situation it is sure
   if (light === "amber") {
     const have = short(0.6)
-    return { cash: mustSpend + have, mustSpend, incoming: ceil100(E - have + E * between(0.1, 0.5, rnd)), incomingDaysAway: daysToDue + 1 + Math.floor(rnd() * Math.max(1, t.grace)), daysToDue }
+    return { cash: mustSpend + have, mustSpend, incoming: ceil100(E - have + E * between(0.1, 0.5, rnd)), incomingDaysAway: daysToDue + 1 + Math.floor(rnd() * Math.max(1, t.grace)), sure: true, daysToDue }
   }
   const have = short(0.45)
-  if (coming) return { cash: mustSpend + have, mustSpend, incoming: ceil100(E * between(1.1, 1.5, rnd)), incomingDaysAway: daysToDue + t.grace + 4 + Math.floor(rnd() * 10), daysToDue }
-  return { cash: mustSpend + have, mustSpend, incoming: 0, incomingDaysAway: 0, daysToDue }
+  if (coming) return { cash: mustSpend + have, mustSpend, incoming: ceil100(E * between(1.1, 1.5, rnd)), incomingDaysAway: daysToDue + t.grace + 4 + Math.floor(rnd() * 10), sure: true, daysToDue }
+  return { cash: mustSpend + have, mustSpend, incoming: 0, incomingDaysAway: 0, sure: false, daysToDue }
 }
 
 export type ScenarioOptions = {
@@ -256,6 +257,7 @@ export function makeScenario(t: Terms, p: Profile | null, rnd: () => number, o: 
   const snap = snapshotFor(want, shock, t, rnd)
   // the rule decides, never the generator: built to give `want`, and checked by the tests
   const light = decide(t, snap).light
+  if (!light) throw new Error(`a situation's numbers must give a light: ${JSON.stringify(snap)}`)
   const options = shuffle(ACTIONS, rnd) as [Action, Action, Action]
   const answer = options.indexOf(ACTION_FOR[light]) as 0 | 1 | 2
   const sc = { id: o.id, archetype, shock, light, snap, options, answer, fact: o.fact } as Scenario

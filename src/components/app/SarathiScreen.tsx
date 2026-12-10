@@ -1,12 +1,15 @@
 /*
   Sarathi, "paisa de doon?", after the seal: her numbers one at a time, as tiles she can tap or
   amounts she can say, then a traffic light and one short answer from decide() (sarathi.ts).
+  Money she expects is asked "sure?" before it counts. With a number that can't be right there is
+  no light, only a request to change it. Another lender's charge comes only if she brings it up.
 
   Her numbers live only in this session's state on this phone. Nothing on this screen is sent,
   except, on a red day and only with her yes, a request for a person to call her.
 */
+import { useEffect, useRef } from "react"
 import { motion } from "motion/react"
-import { ArrowLeft, CalendarClock, Check, Coins, Phone, Pill, RotateCcw, Wallet } from "lucide-react"
+import { ArrowLeft, CalendarClock, Check, CircleHelp, Coins, HandCoins, Phone, Pill, RotateCcw, Wallet } from "lucide-react"
 import { flow, type FlowState } from "@/app/flow"
 import { SCENARIO_LINES, whenText } from "@/lib/scenario-lines"
 import type { ScenarioLang } from "@/lib/scenarios"
@@ -41,12 +44,20 @@ export function SarathiScreen({ s }: { s: FlowState }) {
       step: "incoming",
       icon: Coins,
       label: L.ui.coming,
-      value: d.incoming === null || d.incoming === 0 ? money(d.incoming) : `${rupees(d.incoming)} · ${when(d.incomingDaysAway)}`,
-      on: asking === "incoming" || asking === "inDays",
+      value: d.incoming === null || d.incoming === 0 ? money(d.incoming) : `${rupees(d.incoming)} · ${when(d.incomingDaysAway)}${d.sure === false ? ` · ${S.ui.notSure}` : ""}`,
+      on: asking === "incoming" || asking === "inDays" || sa.step === "sure",
     },
     { step: "due", icon: CalendarClock, label: `${L.ui.due} ${rupees(s.t.emi)}`, value: when(d.daysToDue), on: asking === "due" },
   ]
   const light = sa.decision?.light ?? null
+  // a decision with no light: a number to change, or a question for the officer
+  const noLight = !!sa.decision && light === null
+  // the newest question is at the bottom: keep it in view when the middle has to scroll
+  const middle = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = middle.current
+    if (el && el.scrollHeight > el.clientHeight) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" })
+  }, [sa.step, sa.other, sa.told])
 
   return (
     <div className="flex h-full flex-col px-4 pb-3">
@@ -58,7 +69,7 @@ export function SarathiScreen({ s }: { s: FlowState }) {
         <div className="w-[68px]" aria-hidden />
       </div>
       {/* no caption: each line Sarathi says is on the screen in its place (the question, the light, the red day's two questions) */}
-      <div className={cn(MIDDLE, "-mx-4 px-4")}>
+      <div ref={middle} className={cn(MIDDLE, "-mx-4 px-4")}>
         <div className="grid grid-cols-2 gap-2">
           {rows.map((r) => (
             <button
@@ -102,6 +113,28 @@ export function SarathiScreen({ s }: { s: FlowState }) {
           </>
         ) : null}
 
+        {sa.step === "sure" ? (
+          <>
+            <div className="mt-3 text-center text-[16px] font-semibold leading-snug">{S.ask.sure}</div>
+            <div className="mt-2 grid grid-cols-2 gap-3">
+              <button type="button" onClick={() => flow.sarathiSure(true)} className="clay clay-press flex h-14 items-center justify-center rounded-2xl text-[17px] font-semibold">
+                {S.ui.sure}
+              </button>
+              <button type="button" onClick={() => flow.sarathiSure(false)} className="clay clay-press flex h-14 items-center justify-center rounded-2xl text-[17px] font-semibold">
+                {S.ui.notSure}
+              </button>
+            </div>
+          </>
+        ) : null}
+        {noLight ? (
+          <motion.div key={`none-${sa.line}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="card mt-3 flex items-center gap-4 rounded-[26px] p-4">
+            <CircleHelp className="size-10 shrink-0 text-forest/60" strokeWidth={1.8} aria-hidden />
+            <div className="min-w-0">
+              <div className="display text-[22px] font-semibold leading-tight">{S.ui.cantTell}</div>
+              <p className="mt-1 text-[15px] leading-snug">{sa.line}</p>
+            </div>
+          </motion.div>
+        ) : null}
         {light ? (
           <motion.div key={`${light}-${sa.line}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="card mt-3 flex items-center gap-4 rounded-[26px] p-4">
             <div role="img" aria-label={S.ui.light[light]} className="flex shrink-0 flex-col gap-1.5 rounded-[22px] bg-forest p-2">
@@ -151,6 +184,12 @@ export function SarathiScreen({ s }: { s: FlowState }) {
           </div>
         ) : null}
 
+        {light === "red" && (sa.step === "handoff" || sa.step === "done") ? (
+          // only if she brings it up: a loan someone is offering, next to her late fee
+          <button type="button" onClick={() => flow.sarathiCompare()} className="mx-auto mt-2 flex items-center gap-1.5 text-[13px] font-medium text-forest/70 underline decoration-line underline-offset-4">
+            <HandCoins className="size-4" /> {S.ui.compare}
+          </button>
+        ) : null}
         {sa.step === "handoff" ? (
           <>
             <div className="mt-3 text-center text-[15px] font-semibold leading-snug">{S.handoffAsk}</div>

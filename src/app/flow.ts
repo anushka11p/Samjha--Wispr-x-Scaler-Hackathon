@@ -428,6 +428,12 @@ class Flow {
   sarathiFix(step: SarathiStep) {
     this.dispatch({ type: "sarathiFix", step })
   }
+  sarathiSure(sure: boolean) {
+    this.dispatch({ type: "sarathiSure", sure })
+  }
+  sarathiCompare() {
+    this.dispatch({ type: "sarathiCompare" })
+  }
   sarathiOther(value: number | null) {
     this.dispatch({ type: "sarathiOther", value })
   }

@@ -469,8 +469,13 @@ describe("Sarathi after the seal: 'paisa de doon?'", () => {
     go(heard("तीन हज़ार"))
     expect(s.sarathi?.step).toBe("inDays")
     go(heard("छह दिन में"))
+    // money she expects counts only if she is sure of it
+    expect(s.sarathi?.step).toBe("sure")
+    expect(last(log)).toBe(`6 दिन में। ${SL.hi.sarathi.ask.sure}`)
+    go(heard("हाँ, पक्का आएगा"))
     // the officer entered no due day, so she is asked
     expect(s.sarathi?.step).toBe("due")
+    expect(last(log)).toBe(`${SL.hi.sarathi.ui.sure}। ${SL.hi.sarathi.ask.due}`)
     go(heard("तीन दिन"))
     const d = s.sarathi!.decision!
     expect(d.light).toBe("amber")
@@ -479,7 +484,7 @@ describe("Sarathi after the seal: 'paisa de doon?'", () => {
     expect(log.some((e) => e.kind === "post" || e.kind === "support")).toBe(false)
   })
 
-  it("red: the late fee, what another lender would take next to it, and the officer told only with her yes", () => {
+  it("red: the late fee, then the officer told only with her yes; another lender's charge only when she brings it up", () => {
     let { s, env } = sealed({ loan: { ...GRACE, dueDay: 10 } })
     const log: Effect[] = []
     const go = (ev: Event) => (s = drive(s, ev, env, log))
@@ -491,7 +496,14 @@ describe("Sarathi after the seal: 'paisa de doon?'", () => {
     expect(s.sarathi!.draft.daysToDue).toBe(daysToDueDay(10, env.now))
     const d = s.sarathi!.decision!
     expect(d.light).toBe("red")
-    expect(last(log)).toBe(`${SL.hi.sarathi.ui.none}। ${sarathiLine(d, s.t, "hi")} ${SL.hi.sarathi.otherAsk}`)
+    // never asked about borrowing elsewhere: straight to whether to tell the officer
+    expect(last(log)).toBe(`${SL.hi.sarathi.ui.none}। ${sarathiLine(d, s.t, "hi")} ${SL.hi.sarathi.handoffAsk}`)
+    expect(said(log).some((l) => l.includes(SL.hi.sarathi.otherAsk))).toBe(false)
+    expect(s.sarathi!.step).toBe("handoff")
+    // she taps "someone is offering a loan": her figure, next to the late fee, then the same question
+    go({ type: "sarathiCompare" })
+    expect(s.sarathi!.step).toBe("other")
+    expect(last(log)).toBe(SL.hi.sarathi.otherAsk)
     go(heard("पाँच सौ ज़्यादा लेगा"))
     expect(s.sarathi!.other).toBe(500)
     expect(last(log)).toBe(`${otherLine(250, 500, "hi")} ${SL.hi.sarathi.handoffAsk}`)
@@ -510,12 +522,46 @@ describe("Sarathi after the seal: 'paisa de doon?'", () => {
     const go = (ev: Event) => (s = drive(s, ev, env, log))
     go({ type: "sarathi" })
     for (const v of [1000, 500, 0]) go({ type: "sarathiSet", value: v })
+    expect(last(log).endsWith(SL.hi.sarathi.handoffAsk)).toBe(true)
     go(heard("नहीं"))
     expect(s.sarathi!.other).toBe(null)
-    expect(last(log)).toBe(SL.hi.sarathi.handoffAsk)
-    go(heard("नहीं"))
     expect(log.some((e) => e.kind === "support")).toBe(false)
     expect(last(log)).toBe(SL.hi.sarathi.handoffNo)
+    // after her no, she can still bring up another loan: compared, and nothing asked again
+    go({ type: "sarathiCompare" })
+    go({ type: "sarathiOther", value: 2000 })
+    expect(last(log)).toBe(otherLine(250, 2000, "hi"))
+    expect(s.sarathi!.step).toBe("done")
+    expect(log.some((e) => e.kind === "support")).toBe(false)
+  })
+
+  it("money she isn't sure of isn't counted: Sarathi says so, and offers the officer; sure, the same numbers are amber", () => {
+    const run = (answer: string) => {
+      let { s, env } = sealed({ loan: { ...GRACE, dueDay: 10 } })
+      const log: Effect[] = []
+      const go = (ev: Event) => (s = drive(s, ev, env, log))
+      go({ type: "sarathi" })
+      for (const v of [2000, 500, 3000]) go({ type: "sarathiSet", value: v })
+      go({ type: "sarathiSet", value: s.sarathi!.draft.daysToDue! + 2 })
+      expect(s.sarathi!.step).toBe("sure")
+      go(heard(answer))
+      return { s, log }
+    }
+    const doubt = run("पता नहीं")
+    expect(doubt.s.sarathi!.decision).toMatchObject({ light: "red", unsure: ["income"], notCounted: 3000 })
+    expect(last(doubt.log)).toContain(SL.hi.sarathi.notSure("₹3,000"))
+    expect(last(doubt.log).endsWith(SL.hi.sarathi.handoffAsk)).toBe(true)
+    expect(run("पक्का").s.sarathi!.decision!.light).toBe("amber")
+  })
+
+  it("a number she can't mean is asked again, never answered with a light", () => {
+    let { s, env } = sealed({ loan: { ...GRACE, dueDay: 10 } })
+    const log: Effect[] = []
+    const go = (ev: Event) => (s = drive(s, ev, env, log))
+    go({ type: "sarathi" })
+    go({ type: "sarathiSet", value: -500 })
+    expect(s.sarathi!.step).toBe("cash")
+    expect(s.sarathi!.draft.cash).toBe(null)
   })
 
   it("what she got wrong in the check comes back: one late-fee slip, and Sarathi says the late-fee rule even on a green day", () => {
@@ -548,6 +594,15 @@ describe("Sarathi after the seal: 'paisa de doon?'", () => {
     go({ type: "sarathiFix", step: "cash" })
     expect(s.sarathi!.step).toBe("cash")
     expect(s.sarathi!.decision).toBe(null)
+    // changing the money coming asks again when it comes and whether it's sure
+    go({ type: "sarathiSet", value: 1000 })
+    go({ type: "sarathiFix", step: "incoming" })
+    go({ type: "sarathiSet", value: 3000 })
+    go({ type: "sarathiSet", value: 2 })
+    expect(s.sarathi!.step).toBe("sure")
+    go({ type: "sarathiSure", sure: true })
+    expect(s.sarathi!.draft).toMatchObject({ incoming: 3000, incomingDaysAway: 2, sure: true })
+    go({ type: "sarathiFix", step: "cash" })
     go({ type: "sarathiSet", value: 9000 })
     expect(s.sarathi!.decision!.light).toBe("green")
     go(heard("शिकायत कहाँ करूँ?"))

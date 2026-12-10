@@ -98,9 +98,11 @@ describe("क्या आप अकेली हैं? before any amount is sa
       expect(answerModeOf(r.s, true)).toBe("tap")
       tapThrough(r)
       expect(r.s.phase).toBe("sealed")
-      // Sarathi: cash, essentials, money coming, in how many days, days to the due date
+      // Sarathi: cash, essentials, money coming, in how many days, whether it's sure, days to the due date
       r.go({ type: "sarathi" })
-      for (const v of [1000, 500, 3000, 5, 3]) r.go({ type: "sarathiSet", value: v })
+      for (const v of [1000, 500, 3000, 5]) r.go({ type: "sarathiSet", value: v })
+      r.go({ type: "sarathiSure", sure: true })
+      r.go({ type: "sarathiSet", value: 3 })
       expect(r.s.sarathi?.decision?.light).toBe("amber")
       const said = saidIn(r.log.slice(from))
       expect(said[0]).toBe(ALONE_LINES[lang].no)
