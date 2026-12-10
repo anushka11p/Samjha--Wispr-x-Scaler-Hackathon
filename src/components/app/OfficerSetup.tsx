@@ -214,6 +214,9 @@ const guide = (step: Step, lang: Lang) => GUIDE[step][lang] ?? GUIDE[step].en
 // where the agent was, so coming back from the handover screen lands on the same step
 let lastStep: Step = "hello"
 
+/** The officer's console (/#/officer): "start" sends the loan to her kiosk instead of handing over this phone. */
+export const ConsoleStart = React.createContext<(() => void) | null>(null)
+
 export function OfficerSetup() {
   const s = useFlow()
   const v = useVoice()
@@ -454,6 +457,7 @@ function Check({ lang }: { lang: Lang }) {
   const s = useFlow()
   const t = terms(s.loan)
   const first = firstNameOf(s.loan.borrower.name) || "her"
+  const consoleStart = React.useContext(ConsoleStart)
   const fc = s.loan.foreclosure
   const facts: Array<[string, string]> = [
     ["In her hand", rupees(t.inHand)],
@@ -480,9 +484,15 @@ function Check({ lang }: { lang: Lang }) {
           ))}
         </ol>
       </section>
-      <Primary onClick={() => void flow.beginSession()}>
-        Hand the phone to {first} <ArrowRight className="size-5" />
-      </Primary>
+      {consoleStart ? (
+        <Primary onClick={consoleStart}>
+          Start on {first}'s screen <ArrowRight className="size-5" />
+        </Primary>
+      ) : (
+        <Primary onClick={() => void flow.beginSession()}>
+          Hand the phone to {first} <ArrowRight className="size-5" />
+        </Primary>
+      )}
       <More />
     </div>
   )

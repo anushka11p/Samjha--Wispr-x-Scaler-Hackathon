@@ -84,12 +84,15 @@ import { hasProfile, PROFILE_LINES, readBack, unitLine, type ProfileLang } from 
 import { choiceOf, hasScenarios, makeScenario, MAX_SCENARIOS, pickFact, scenarioQuestion, STREAK, type Scenario, type ScenarioFact, type ScenarioLang } from "@/lib/scenarios"
 import { numberAsk, numberHelp, numberWhy, otherLine, sarathiLine, SCENARIO_LINES, simplerStory, storyOf, whenText, whyLine } from "@/lib/scenario-lines"
 import { daysOf, daysToDueDay, decide, emptyDraft, sarathiNext, snapOf, weakFacts, type Decision, type Draft, type SarathiStep } from "@/lib/sarathi"
+import { ALONE_LINES, hasAlone, quietAmounts } from "@/lib/alone"
 import type { ScenarioPayload } from "@/lib/sync"
 
 export type Phase =
   | "officer"
   | "handover"
   | "consent"
+  /** "क्या आप अकेली हैं?": asked before any amount is said out loud (alone.ts) */
+  | "alone"
   | "intro"
   | "money"
   | "profile"
@@ -138,6 +141,13 @@ export type FlowState = {
   consent: Consent | null
   /** when she answered the consent question (ISO) */
   consentAt: string | null
+  /**
+    Is she on her own? null: not asked (yet, or her language has no lines for it). false: someone is
+    with her, so no amount is said out loud (quietAmounts) and she taps her answers.
+  */
+  alone: boolean | null
+  /** the kiosk: every amount question shows its pictures at once; her voice still counts */
+  pictureFirst: boolean
   explainIndex: number
   /** the facts whose explanation she has been shown (a fact is never checked before it is disclosed) */
   disclosed: FactId[]
@@ -216,6 +226,8 @@ export type Next =
   /** the question has been put to her: time her answer from now, then listen */
   | { to: "asked" }
   | { to: "intro" }
+  /** after her no to the voice: then whether she is on her own */
+  | { to: "alone" }
   | { to: "money" }
   | { to: "card"; i: number }
   | { to: "ask"; qIndex: number; prev?: Question }
@@ -286,6 +298,8 @@ export type Event =
   | { type: "setLang"; lang: Lang }
   | { type: "borrowerStart" }
   | { type: "consent"; yes: boolean }
+  | { type: "alone"; yes: boolean }
+  | { type: "setPictureFirst"; on: boolean }
   | { type: "moneySet"; value: number | null }
   | { type: "moneyConfirm"; yes: boolean }
   // her life, by pictures: null means she skipped that one
@@ -380,6 +394,7 @@ const session = (env: Pick<Env, "now" | "uuid">) => ({
   phase: "officer" as Phase,
   consent: null,
   consentAt: null,
+  alone: null as boolean | null,
   sessionId: env.uuid(),
   signed: null,
   sync: "idle" as const,
@@ -427,6 +442,7 @@ export function initialState(saved: Partial<Saved>, env: Env, voice: { issue: Vo
     micDenied: false,
     voiceIssue: voice.issue,
     showKeyboard: !env.canListen,
+    pictureFirst: false,
     scene: 0,
     silences: 0,
     askedAt: 0,
@@ -445,7 +461,25 @@ export function step(state: FlowState, ev: Event, env: Env): { state: FlowState;
 
 // ---------------- what the browser (or anything else running a session) reads ----------------
 
-export const answerModeOf = (s: FlowState, canListen: boolean): AnswerMode => (s.consent?.voice === false || !canListen ? "tap" : s.handsFree ? "hands" : "hold")
+export const answerModeOf = (s: FlowState, canListen: boolean): AnswerMode => (s.consent?.voice === false || s.alone === false || !canListen ? "tap" : s.handsFree ? "hands" : "hold")
+
+/** The facts the officer explains in person: after the situations, only those she tried and missed (one never asked was explained). */
+export function factsForOfficer(s: FlowState): FactId[] {
+  const scenario = s.mode === "scenario"
+  return FACTS.filter((f) => {
+    const r = s.facts[f]
+    return r.status !== "passed" && (!scenario || r.tries > 0 || r.status === "help")
+  })
+}
+
+export type LiveStatus = "waiting" | "inProgress" | "needsYou" | "passed"
+/** What her kiosk tells the officer's console: where she is, never what she said. */
+export function liveStatusOf(s: FlowState): { status: LiveStatus; facts: FactId[] } {
+  if (s.phase === "officer" || (s.phase === "handover" && !s.retry)) return { status: "waiting", facts: [] }
+  if (s.phase === "handback") return { status: "needsYou", facts: factsForOfficer(s) }
+  if (s.phase === "sealed") return { status: "passed", facts: [] }
+  return { status: "inProgress", facts: [] }
+}
 
 /**
   What the home earns and already pays: from her profile if she gave one (planned on a hard month,
@@ -636,7 +670,9 @@ class Tx {
   }
   /** Say a line; once it is said, and only if nothing new has started since, go on to next. */
   private speak(text: string, id: number, next?: Next, lang: Lang = this.s.lang) {
-    this.do({ kind: "say", text, lang, scene: id, next })
+    // someone is with her: no amount is said out loud, only "the amount on the screen"
+    const said = this.s.alone === false && hasAlone(lang) ? quietAmounts(text, lang) : text
+    this.do({ kind: "say", text: said, lang, scene: id, next })
   }
   private save() {
     this.do({ kind: "save" })
@@ -718,6 +754,10 @@ class Tx {
         return this.s.retry ? this.runRetry() : this.runConsent()
       case "consent":
         return this.consentAnswer(ev.yes)
+      case "alone":
+        return this.aloneAnswer(ev.yes)
+      case "setPictureFirst":
+        return this.patch({ pictureFirst: ev.on })
       case "moneySet":
         // the money step's "skip", pressed where her four questions took its place: she'd rather not say
         if (this.s.phase === "profile" && ev.value === null) return this.profileSkip()
@@ -817,6 +857,8 @@ class Tx {
         return this.autoListen()
       case "intro":
         return this.runIntro()
+      case "alone":
+        return this.runAlone()
       case "money":
         return this.herLife()
       case "card":
@@ -848,6 +890,7 @@ class Tx {
     if (this.scenarioActive && !hasScenarios(lang) && (p === "choose" || (["ask", "pictures", "confirm"].includes(p) && this.s.q?.scenario))) return this.toRecall()
     if (p === "explain") this.showCard(this.s.explainIndex)
     else if (p === "consent") this.runConsent()
+    else if (p === "alone") return hasAlone(lang) ? this.runAlone() : this.runIntro()
     else if (p === "money") this.runMoney(this.s.money.step)
     else if (p === "profile") return hasProfile(lang) ? this.runProfile(this.s.pdraft.step) : this.runMoney("income")
     else if (p === "choose") this.tellScenario(false)
@@ -900,13 +943,30 @@ class Tx {
   private consentAnswer(yes: boolean) {
     if (this.s.phase !== "consent") return
     this.patch({ consent: { voice: yes, keepAudio: yes && this.keepsAudio }, consentAt: new Date(this.env.now).toISOString() })
-    if (yes) this.runIntro()
-    else this.declined()
+    if (!yes) return this.declined()
+    if (hasAlone(this.s.lang)) this.runAlone()
+    else this.runIntro()
   }
 
   private declined() {
     const id = this.newScene()
-    this.speak(this.pack.say.consentNo, id, { to: "intro" })
+    this.speak(this.pack.say.consentNo, id, hasAlone(this.s.lang) ? { to: "alone" } : { to: "intro" })
+  }
+
+  /** Before any amount is said out loud: is she on her own? */
+  private runAlone() {
+    if (!hasAlone(this.s.lang)) return this.runIntro()
+    const id = this.newScene()
+    this.patch({ silences: 0, phase: "alone" })
+    this.speak(ALONE_LINES[this.s.lang].ask, id, { to: "listen" })
+  }
+
+  private aloneAnswer(yes: boolean) {
+    if (this.s.phase !== "alone" || !hasAlone(this.s.lang)) return
+    this.patch({ alone: yes })
+    if (yes) return this.runIntro()
+    const id = this.newScene()
+    this.speak(ALONE_LINES[this.s.lang].no, id, { to: "intro" })
   }
 
   private runIntro() {
@@ -1258,7 +1318,7 @@ class Tx {
 
   private askQ(q: Question, preface?: string) {
     const id = this.newScene()
-    this.patch({ silences: 0, phase: this.answerMode === "tap" ? "pictures" : "ask", q, hearFails: 0, heardValue: null, heardText: "", lastOk: null, askedAt: this.env.perf })
+    this.patch({ silences: 0, phase: this.answerMode === "tap" || this.s.pictureFirst ? "pictures" : "ask", q, hearFails: 0, heardValue: null, heardText: "", lastOk: null, askedAt: this.env.perf })
     this.speak((preface ? preface + " " : "") + this.questionText(q), id, { to: "asked" })
   }
 
@@ -1636,12 +1696,8 @@ class Tx {
 
   /** Officer explained in person; give the phone back for just the facts that are left. */
   private officerRetry() {
-    const scenario = this.s.mode === "scenario"
     // after the situations: only what she tried and missed, or asked the officer about; what she was never asked was explained
-    const left = FACTS.filter((f) => {
-      const r = this.s.facts[f]
-      return r.status !== "passed" && (!scenario || r.tries > 0 || r.status === "help")
-    })
+    const left = factsForOfficer(this.s)
     const facts = { ...this.s.facts }
     const roundStart = { ...this.s.roundStart }
     for (const f of left) {
@@ -1808,7 +1864,8 @@ class Tx {
   /** Hands-free: once Samjha has finished speaking, listen on our own. */
   private autoListen() {
     if (!this.s.handsFree || this.s.phase === "officer") return
-    if (this.s.consent?.voice === false || this.s.voiceIssue || !this.env.canListen) return
+    // someone is with her: the mic listens only when she presses it
+    if (this.s.consent?.voice === false || this.s.alone === false || this.s.voiceIssue || !this.env.canListen) return
     this.do({ kind: "listen", scene: this.s.scene })
   }
 
@@ -1841,6 +1898,12 @@ class Tx {
         if (quiet) return auto ? this.silence() : undefined
         const yn = alts.map(yesNo).find((v) => v !== null)
         if (typeof yn === "boolean") return this.consentAnswer(yn)
+        return this.prompt(this.pack.say.yesNoOnly)
+      }
+      case "alone": {
+        if (quiet) return auto ? this.silence() : undefined
+        const yn = alts.map(yesNo).find((v) => v !== null)
+        if (typeof yn === "boolean") return this.aloneAnswer(yn)
         return this.prompt(this.pack.say.yesNoOnly)
       }
       case "money":

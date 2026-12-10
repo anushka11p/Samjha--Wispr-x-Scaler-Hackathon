@@ -107,6 +107,7 @@ describe("the phone sends its count once per session", () => {
     go({ type: "officerStepsAway" })
     go({ type: "borrowerStart" })
     go({ type: "consent", yes: false })
+    go({ type: "alone", yes: true })
     if (s.phase === "profile") go({ type: "profileSkip" })
     if (s.phase === "money") go({ type: "moneySet", value: null })
     while (s.phase === "explain") go({ type: "nextCard" })

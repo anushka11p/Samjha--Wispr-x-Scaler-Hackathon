@@ -65,6 +65,8 @@ async function start(loan: Loan = DEMO_LOAN, lang: Lang = "hi") {
   await settle()
   flow.consentAnswer(true)
   await settle()
+  flow.alone(true)
+  await settle()
   flow.moneySet(null)
   await settle()
   for (let i = 0; i < FACTS.length; i++) {

@@ -7,6 +7,8 @@ const Landing = lazy(() => import("./pages/Landing"))
 const AppPage = lazy(() => import("./pages/AppPage"))
 const CopyPage = lazy(() => import("./pages/CopyPage"))
 const LenderPage = lazy(() => import("./pages/LenderPage"))
+const OfficerPage = lazy(() => import("./pages/OfficerPage"))
+const KioskPage = lazy(() => import("./pages/KioskPage"))
 
 function Loading() {
   return (
@@ -29,6 +31,8 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/app" element={<AppPage />} />
           <Route path="/copy" element={<CopyPage />} />
           <Route path="/lender" element={<LenderPage />} />
+          <Route path="/officer" element={<OfficerPage />} />
+          <Route path="/b/:code" element={<KioskPage />} />
           <Route path="*" element={<Landing />} />
         </Routes>
       </Suspense>

@@ -1,5 +1,5 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function stats(all: any[], includeSamples?: boolean, extra?: { support?: any[]; tally?: any; sampleTally?: any }): any
+export function stats(all: any[], includeSamples?: boolean, extra?: { support?: any[]; tally?: any; sampleTally?: any; overrides?: any[] }): any
 export const SUPPORT_REASONS: string[]
 export const ARCHETYPES: string[]
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

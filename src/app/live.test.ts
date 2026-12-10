@@ -1,0 +1,249 @@
+/*
+  The officer's console and her kiosk, linked only by a short code. The kiosk tells the server
+  where she is (waiting, in progress, passed, or which facts need the officer), never what she
+  answered. The officer can explain a fact in person, or stop the check with a typed reason, which
+  the dashboard shows as a flag. Neither can mark a fact understood.
+  Also: "क्या आप अकेली हैं?" before any amount is said out loud.
+*/
+import { describe, expect, it } from "vitest"
+import { applyStatus, CODE_CHARS, createLive, explained, LIVE_STATUSES, LIVE_TTL, liveForKiosk, liveForOfficer, newCode, normalizeOverride, pruneLive } from "../../server/live.mjs"
+import { normalizeSession, stats } from "../../server/index.mjs"
+import { drive, fresh, heard, makeEnv, saidIn } from "./harness"
+import { answerModeOf, liveStatusOf, type Effect, type Env, type Event, type FlowState } from "./machine"
+import { ALONE_LINES } from "@/lib/alone"
+import { DEMO_LOAN, FACTS, type Loan } from "@/lib/kfs"
+import type { Lang } from "@/lib/numbers"
+import type { Profile } from "@/lib/profile"
+
+const GRACE: Loan = { ...DEMO_LOAN, graceDays: 5 }
+const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
+const FIVE = ["hi", "mr", "ta", "kn", "en"] as const
+
+/** One borrower's session, driven event by event: s is always the latest state. */
+function run(o: { lang?: Lang; profile?: Profile | null; canListen?: boolean; loan?: Loan } = {}) {
+  const env: Env = makeEnv({ canListen: o.canListen ?? true })
+  const log: Effect[] = []
+  const r = {
+    env,
+    log,
+    s: fresh(env) as FlowState,
+    go(ev: Event) {
+      r.s = drive(r.s, ev, env, log)
+      return r
+    },
+  }
+  r.go({ type: "setLoan", loan: o.loan ?? GRACE }).go({ type: "setLang", lang: o.lang ?? "hi" })
+  return r
+}
+const toConsent = (o: Parameters<typeof run>[0] = {}) =>
+  run(o)
+    .go({ type: "begin", profile: o.profile === undefined ? sunita : o.profile })
+    .go({ type: "officerStepsAway" })
+    .go({ type: "borrowerStart" })
+
+/** Through the cards to the check, answering right by tapping, until it seals (or 12 taps). */
+function tapThrough(r: ReturnType<typeof run>) {
+  if (r.s.phase === "profile") r.go({ type: "profileSkip" })
+  if (r.s.phase === "money") r.go({ type: "moneySet", value: null })
+  while (r.s.phase === "explain") r.go({ type: "nextCard" })
+  for (let n = 0; n < 12 && (r.s.phase === "choose" || r.s.phase === "pictures"); n++) {
+    if (r.s.phase === "choose") r.go({ type: "choose", option: r.s.scen.list[r.s.scen.list.length - 1].answer })
+    else r.go({ type: "picture", choice: r.s.q!.expected })
+  }
+  return r
+}
+
+const AMOUNT = /₹|\d{1,3}(,\d{2,3})+/
+
+describe("क्या आप अकेली हैं? before any amount is said", () => {
+  it("comes right after consent, in her language, before a single amount", () => {
+    for (const lang of FIVE) {
+      const r = toConsent({ lang }).go({ type: "consent", yes: true })
+      expect(r.s.phase).toBe("alone")
+      const said = saidIn(r.log)
+      expect(said[said.length - 1]).toBe(ALONE_LINES[lang].ask)
+      expect(said.some((l) => AMOUNT.test(l))).toBe(false)
+    }
+  })
+
+  it("after a no to the voice, her no is answered first, then the question", () => {
+    const r = toConsent({ canListen: false }).go({ type: "consent", yes: false })
+    expect(r.s.phase).toBe("alone")
+    expect(saidIn(r.log).slice(-1)[0]).toBe(ALONE_LINES.hi.ask)
+  })
+
+  it("she can say it: हाँ goes on, नहीं / இல்லை / no means someone is with her", () => {
+    expect(toConsent().go({ type: "consent", yes: true }).go(heard("हाँ")).s.alone).toBe(true)
+    expect(toConsent().go({ type: "consent", yes: true }).go(heard("नहीं, मेरे साथ मेरी बहन है")).s.alone).toBe(false)
+    expect(toConsent({ lang: "ta" }).go({ type: "consent", yes: true }).go(heard("இல்லை")).s.alone).toBe(false)
+    expect(toConsent({ lang: "en" }).go({ type: "consent", yes: true }).go(heard("no")).s.alone).toBe(false)
+    // neither: asked again, nothing assumed
+    const r = toConsent().go({ type: "consent", yes: true }).go(heard("मेरी बहन"))
+    expect(r.s.phase).toBe("alone")
+    expect(r.s.alone).toBeNull()
+  })
+
+  it("alone: the amounts are said out loud, as before", () => {
+    const r = toConsent().go({ type: "consent", yes: true }).go({ type: "alone", yes: true })
+    expect(["intro", "explain", "money", "profile"]).toContain(r.s.phase)
+    tapThrough(r)
+    expect(saidIn(r.log).some((l) => AMOUNT.test(l))).toBe(true)
+  })
+
+  it("not alone: no amount is said, all the way to the seal and Sarathi's answer, and she taps", () => {
+    for (const lang of FIVE) {
+      const r = toConsent({ lang }).go({ type: "consent", yes: true })
+      const from = r.log.length
+      r.go({ type: "alone", yes: false })
+      expect(answerModeOf(r.s, true)).toBe("tap")
+      tapThrough(r)
+      expect(r.s.phase).toBe("sealed")
+      // Sarathi: cash, essentials, money coming, in how many days, days to the due date
+      r.go({ type: "sarathi" })
+      for (const v of [1000, 500, 3000, 5, 3]) r.go({ type: "sarathiSet", value: v })
+      expect(r.s.sarathi?.decision?.light).toBe("amber")
+      const said = saidIn(r.log.slice(from))
+      expect(said[0]).toBe(ALONE_LINES[lang].no)
+      expect(said.filter((l) => AMOUNT.test(l))).toEqual([])
+      expect(said.some((l) => l.includes(ALONE_LINES[lang].quiet))).toBe(true)
+      // the screen still shows them: nothing about the loan itself changed
+      expect(r.s.t.emi).toBe(GRACE.emi)
+    }
+  })
+
+  it("the six languages without these lines aren't asked yet", () => {
+    const r = toConsent({ lang: "bn", profile: null }).go({ type: "consent", yes: true })
+    expect(r.s.phase).not.toBe("alone")
+    expect(r.s.alone).toBeNull()
+  })
+
+  it("a new session asks again", () => {
+    const r = toConsent().go({ type: "consent", yes: true }).go({ type: "alone", yes: false }).go({ type: "restart" })
+    expect(r.s.alone).toBeNull()
+  })
+})
+
+describe("the kiosk's status: where she is, never what she said", () => {
+  it("waiting, in progress, needs you (which facts), passed", () => {
+    const r = run()
+    expect(liveStatusOf(r.s)).toEqual({ status: "waiting", facts: [] })
+    r.go({ type: "begin", profile: sunita }).go({ type: "officerStepsAway" })
+    expect(liveStatusOf(r.s).status).toBe("waiting")
+    r.go({ type: "borrowerStart" })
+    expect(liveStatusOf(r.s)).toEqual({ status: "inProgress", facts: [] })
+    r.go({ type: "consent", yes: false }).go({ type: "alone", yes: true })
+    tapThrough(r)
+    expect(liveStatusOf(r.s)).toEqual({ status: "passed", facts: [] })
+  })
+
+  it("after misses, the officer sees which facts, and after explaining, she's in progress again", () => {
+    const r = toConsent({ canListen: false }).go({ type: "consent", yes: false }).go({ type: "alone", yes: true })
+    if (r.s.phase === "profile") r.go({ type: "profileSkip" })
+    if (r.s.phase === "money") r.go({ type: "moneySet", value: null })
+    while (r.s.phase === "explain") r.go({ type: "nextCard" })
+    // always the wrong tile, always the wrong amount
+    for (let n = 0; n < 20 && (r.s.phase === "choose" || r.s.phase === "pictures"); n++) {
+      if (r.s.phase === "choose") r.go({ type: "choose", option: (r.s.scen.list[r.s.scen.list.length - 1].answer + 1) % 3 })
+      else r.go({ type: "picture", choice: r.s.q!.choices.find((c) => c !== r.s.q!.expected)! })
+    }
+    expect(r.s.phase).toBe("handback")
+    const st = liveStatusOf(r.s)
+    expect(st.status).toBe("needsYou")
+    expect(st.facts.length).toBeGreaterThan(0)
+    expect(st.facts.every((f) => FACTS.includes(f))).toBe(true)
+    expect(Object.keys(st).sort()).toEqual(["facts", "status"])
+    r.go({ type: "officerRetry" })
+    expect(liveStatusOf(r.s).status).toBe("inProgress")
+  })
+
+  it("picture-first: every amount question shows its pictures at once, and her voice still counts", () => {
+    const r = run({ canListen: true }).go({ type: "setPictureFirst", on: true }).go({ type: "begin", profile: null }).go({ type: "officerStepsAway" }).go({ type: "borrowerStart" })
+    r.go({ type: "consent", yes: true }).go({ type: "alone", yes: true })
+    if (r.s.phase === "profile") r.go({ type: "profileSkip" })
+    if (r.s.phase === "money") r.go({ type: "moneySet", value: null })
+    while (r.s.phase === "explain") r.go({ type: "nextCard" })
+    // the five questions (she skipped her life's questions): the first one comes as pictures
+    expect(r.s.mode).toBe("recall")
+    expect(r.s.phase).toBe("pictures")
+    expect(answerModeOf(r.s, true)).not.toBe("tap")
+  })
+})
+
+// ---------------- the server's side ----------------
+
+const body = { loan: GRACE, lang: "hi", settings: { handsFree: true, fastVoice: false, voiceEngine: "natural", speaker: "priya", recordAudio: false } }
+
+describe("a live session on the server", () => {
+  it("is made from a loan and a language, with a short code no other live session has", () => {
+    const code = newCode(new Set(), () => 0.5)
+    expect(code).toMatch(new RegExp(`^[${CODE_CHARS}]{6}$`))
+    let i = 0
+    const dice = () => [0, 0, 0, 0, 0, 0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5][i++ % 12]
+    const first = newCode(new Set(), () => 0)
+    expect(newCode(new Set([first]), dice)).not.toBe(first)
+    const l = createLive(body, "ABCDEF", 1000)!
+    expect(l.status).toBe("waiting")
+    expect(createLive({ ...body, loan: { ...GRACE, emi: -1 } }, "ABCDEF", 1000)).toBeNull()
+    expect(createLive({ ...body, lang: "xx" }, "ABCDEF", 1000)).toBeNull()
+    expect(createLive({}, "ABCDEF", 1000)).toBeNull()
+  })
+
+  it("the kiosk gets the loan to explain; the officer gets status only", () => {
+    const l = createLive(body, "ABCDEF", 1000)!
+    expect(liveForKiosk(l).loan.emi).toBe(GRACE.emi)
+    expect(Object.keys(liveForOfficer(l)).sort()).toEqual(["code", "explained", "facts", "reason", "status", "updated"])
+  })
+
+  it("takes only a known status and known facts from the kiosk, and a stopped session stays stopped", () => {
+    let l = createLive(body, "ABCDEF", 1000)!
+    expect(LIVE_STATUSES).toEqual(["waiting", "inProgress", "needsYou", "passed", "stopped"])
+    l = applyStatus(l, { status: "needsYou", facts: ["lateFee", "made-up", "total"], answers: ["₹250"] }, 2000)
+    expect(l.status).toBe("needsYou")
+    expect(l.facts).toEqual(["total", "lateFee"]) // in the KFS order
+    expect(JSON.stringify(l)).not.toContain("₹250")
+    expect(applyStatus(l, { status: "sealedByOfficer" }, 3000)).toBe(l)
+    // the kiosk can't stop itself; and once the officer stopped it, nothing moves it on
+    expect(applyStatus(l, { status: "stopped" }, 3000)).toBe(l)
+    const o = normalizeOverride(l, { reason: "She had to leave for the bus, will come back tomorrow" }, 4000)!
+    expect(o.stopped.status).toBe("stopped")
+    expect(applyStatus(o.stopped, { status: "passed" }, 5000).status).toBe("stopped")
+  })
+
+  it("the officer's in-person explanation counts only while a fact needs them", () => {
+    const l = createLive(body, "ABCDEF", 1000)!
+    expect(explained(l, 2000)).toBe(l)
+    const n = applyStatus(l, { status: "needsYou", facts: ["lateFee"] }, 2000)
+    expect(explained(n, 3000).explained).toBe(1)
+  })
+
+  it("an override needs a typed reason (10 characters or more), and keeps who, which loan, and when", () => {
+    const l = applyStatus(createLive(body, "ABCDEF", 1000)!, { status: "needsYou", facts: ["lateFee"] }, 2000)
+    expect(normalizeOverride(l, { reason: "  ok   " }, 3000)).toBeNull()
+    expect(normalizeOverride(l, {}, 3000)).toBeNull()
+    const o = normalizeOverride(l, { reason: "  She had to leave for the bus  " }, 3000)!
+    expect(o.flag).toMatchObject({ code: "ABCDEF", loanId: GRACE.id, officer: GRACE.officer, reason: "She had to leave for the bus", at: 3000, status: "needsYou", facts: ["lateFee"] })
+    expect(o.stopped.reason).toBe("She had to leave for the bus")
+  })
+
+  it("is forgotten two hours after its last news", () => {
+    const m = new Map([["AAAAAA", createLive(body, "AAAAAA", 0)!], ["BBBBBB", createLive(body, "BBBBBB", LIVE_TTL)!]])
+    pruneLive(m, LIVE_TTL + 1)
+    expect([...m.keys()]).toEqual(["BBBBBB"])
+  })
+})
+
+describe("overrides on the dashboard: a flag next to the coaching flag", () => {
+  it("counts each officer's overrides, and lists the reasons (samples only when shown)", () => {
+    const all = [normalizeSession({ id: "s1", loanId: "L1", officer: "R. Patil", branch: "Pune", lang: "hi", outcome: "handback", started: 1, ended: 120001, facts: [] })]
+    const overrides = [
+      { id: "o1", code: "ABCDEF", loanId: "L1", officer: "R. Patil", branch: "Pune", lang: "hi", reason: "She had to leave for the bus", at: 5, status: "needsYou", facts: ["lateFee"] },
+      { id: "o2", code: "GHJKMN", loanId: "L9", officer: "R. Patil", branch: "Pune", lang: "hi", reason: "Sample: the kiosk froze", at: 6, status: "inProgress", facts: [], sample: true },
+    ]
+    const st = stats(all, true, { overrides })
+    expect(st.officers.find((o: { officer: string }) => o.officer === "R. Patil").overrides).toBe(2)
+    expect(st.overrides.map((o: { id: string }) => o.id)).toEqual(["o2", "o1"])
+    const real = stats(all, false, { overrides })
+    expect(real.overrides.map((o: { id: string }) => o.id)).toEqual(["o1"])
+    expect(real.officers.find((o: { officer: string }) => o.officer === "R. Patil").overrides).toBe(1)
+  })
+})

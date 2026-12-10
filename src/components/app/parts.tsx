@@ -128,11 +128,16 @@ export function Transcript() {
   )
 }
 
+/** Her kiosk (/#/b/CODE): no typing, and none of the officer's controls. */
+export const Kiosk = React.createContext(false)
+export const useKiosk = () => React.useContext(Kiosk)
+
 export function KeyboardAnswer() {
   const s = useFlow()
+  const kiosk = useKiosk()
   const [text, setText] = React.useState("")
   const pack = PACKS[s.lang]
-  if (!s.showKeyboard) return null
+  if (kiosk || !s.showKeyboard) return null
   return (
     <form
       className="clay-well mt-2 flex w-full items-center gap-2 rounded-full py-1 pl-4 pr-1"
@@ -151,6 +156,7 @@ export function KeyboardAnswer() {
 }
 
 export function KeyboardToggle() {
+  if (useKiosk()) return null
   return (
     <button type="button" onClick={() => flow.toggleKeyboard()} className="clay clay-press grid size-11 place-items-center rounded-full text-forest/70" aria-label="Type instead">
       <Keyboard className="size-[18px]" />

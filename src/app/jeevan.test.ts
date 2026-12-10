@@ -19,7 +19,7 @@ const P = PROFILE_LINES
 /** The officer hands over; she says yes to listening and hears the intro. Her first question comes next. */
 function toLife(lang: Lang = "hi", log: Effect[] = [], profile?: Profile) {
   let s = drive(fresh(env), { type: "setLang", lang }, env, log)
-  const events: Event[] = [{ type: "begin", profile }, { type: "officerStepsAway" }, { type: "borrowerStart" }, { type: "consent", yes: true }]
+  const events: Event[] = [{ type: "begin", profile }, { type: "officerStepsAway" }, { type: "borrowerStart" }, { type: "consent", yes: true }, { type: "alone", yes: true }]
   for (const ev of events) s = drive(s, ev, env, log)
   return s
 }

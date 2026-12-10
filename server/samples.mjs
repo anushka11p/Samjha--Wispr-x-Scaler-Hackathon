@@ -100,6 +100,17 @@ export function sampleSupport() {
   return rows.map(([loanId, lang, reason, ago, status], i) => ({ id: `sample-support-${i}`, loanId, sessionId: `sample-${i}`, lang, reason, at: now - ago * day, status, sample: true }))
 }
 
+/** Sample overrides: an officer stopped the check, with a reason in their own words. Marked sample. */
+export function sampleOverrides() {
+  const now = Date.now()
+  const day = 86400000
+  const rows = [
+    ["M. Kumari", "Deoria", "DHR-2026-0233", "hi", "Borrower's husband wanted to leave, she said she understood already", "needsYou", ["total"], 0.4],
+    ["R. Yadav", "Barhaj", "DHR-2026-0261", "hi", "Power cut, the tablet died halfway; will redo at her next visit", "inProgress", [], 2.2],
+  ]
+  return rows.map(([officer, branch, loanId, lang, reason, status, facts, ago], i) => ({ id: `sample-override-${i}`, code: "SAMPLE", loanId, officer, branch, lang, reason, at: now - ago * day, status, facts, sample: true }))
+}
+
 /** Sample running totals by kind of work, so the chart isn't empty on day one. */
 export function sampleTally() {
   return { dairy: { sessions: 14, sealed: 11 }, vendor: { sessions: 9, sealed: 7 }, dailyWage: { sessions: 7, sealed: 4 }, tailoring: { sessions: 5, sealed: 4 }, farming: { sessions: 4, sealed: 2 } }

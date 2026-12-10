@@ -310,6 +310,28 @@ class Flow {
   borrowerStart() {
     this.dispatch({ type: "borrowerStart" })
   }
+  /** "क्या आप अकेली हैं?": someone with her means no amount is said out loud */
+  alone(yes: boolean) {
+    this.dispatch({ type: "alone", yes })
+  }
+  /** the kiosk: amount questions show their pictures at once */
+  setPictureFirst(on: boolean) {
+    this.dispatch({ type: "setPictureFirst", on })
+  }
+  /** Her kiosk: the officer's loan, language and settings, then straight to her start button. */
+  async startKiosk(l: { loan: Loan; lang: Lang; settings: { handsFree: boolean; fastVoice: boolean; voiceEngine: "natural" | "phone"; speaker: string; recordAudio: boolean } }) {
+    this.restart()
+    this.setLoan(l.loan)
+    this.setLang(l.lang)
+    this.setHandsFree(l.settings.handsFree)
+    this.setFastVoice(l.settings.fastVoice)
+    this.setVoiceEngine(l.settings.voiceEngine)
+    if (l.settings.speaker) this.setSpeaker(l.settings.speaker)
+    this.setRecordAudio(l.settings.recordAudio)
+    this.setPictureFirst(true)
+    await this.beginSession()
+    this.officerStepsAway()
+  }
   consentAnswer(yes: boolean) {
     this.dispatch({ type: "consent", yes })
   }

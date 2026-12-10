@@ -17,7 +17,9 @@ import { cn, rupees } from "@/lib/utils"
 import type { FactId } from "@/lib/kfs"
 
 type FactStat = { fact: FactId; check?: "recall" | "meaning"; asked: number; firstTry: number; needsOfficer: number; approx: number; clarified: number; unclearPer: number; open: number }
-type Officer = { officer: string; branch: string; sessions: number; sealed: number; firstTry: number; facts: number; flags: number; avgMinutes: number; sealedRate: number; firstTryRate: number; focus: FactId | null }
+type Officer = { officer: string; branch: string; sessions: number; sealed: number; firstTry: number; facts: number; flags: number; overrides?: number; avgMinutes: number; sealedRate: number; firstTryRate: number; focus: FactId | null }
+/** The officer stopped the check from the console, with a reason typed in */
+type Override = { id: string; loanId: string; officer: string; lang: string; reason: string; at: number; status: string; facts: FactId[]; sample?: boolean }
 type LangRow = { lang: string; sessions: number; sealedRate: number; firstTry: number; approx: number; unclearPerSession: number; speechIssues: number; unresolved?: number }
 type Recent = {
   id: string
@@ -79,6 +81,7 @@ type Stats = {
   support?: { open: number; done: number; byReason: Record<Reason, number> }
   scenario?: { sessions: number; byLight: Record<Light, { asked: number; choiceRight: number; numberRight: number }> }
   minutesByMode?: { recall: number; scenario: number }
+  overrides?: Override[]
   /** running totals by kind of work, sent in batches with nothing that names her */
   byArchetype?: Array<{ archetype: string; sessions: number; sealedRate: number }>
 }
@@ -572,7 +575,7 @@ export default function LenderPage() {
                     <th className="font-semibold">First try</th>
                     <th className="font-semibold">Explain better</th>
                     <th className="font-semibold">Avg time</th>
-                    <th className="text-right font-semibold">Coaching flags</th>
+                    <th className="text-right font-semibold">Flags</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -585,7 +588,10 @@ export default function LenderPage() {
                       <td className="tabular">{pct(o.firstTryRate)}</td>
                       <td>{o.focus ? FACT_NAME[o.focus] : "—"}</td>
                       <td className="tabular">{o.avgMinutes.toFixed(1)} min</td>
-                      <td className={cn("tabular text-right", o.flags ? "font-semibold text-haldi-ink" : "")}>{o.flags}</td>
+                      <td className={cn("tabular text-right", o.flags || o.overrides ? "font-semibold text-haldi-ink" : "")}>
+                        {o.flags}
+                        {o.overrides ? <span className="ml-1 text-[12.5px]">+ {o.overrides} {o.overrides === 1 ? "override" : "overrides"}</span> : null}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -597,6 +603,24 @@ export default function LenderPage() {
                     .sort((a, b) => b[1] - a[1])[0]?.[0]}
                   . Worth a visit.
                 </p>
+              ) : null}
+              {stats.overrides?.length ? (
+                <div className="mt-4 border-t border-line pt-3">
+                  <h3 className="text-[15px] font-semibold">Overrides: the officer stopped the check</h3>
+                  <p className="mt-0.5 text-[13.5px] text-forest/70">From the officer console, always with a reason typed in. An override never marks a fact understood.</p>
+                  <ul className="mt-2 divide-y divide-line">
+                    {stats.overrides.slice(0, 6).map((o) => (
+                      <li key={o.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 text-[14px]">
+                        <span className="font-semibold">{o.officer}</span>
+                        <span className="mono text-[13px]">{o.loanId}</span>
+                        <span className="text-forest/80">"{o.reason}"</span>
+                        {o.facts.length ? <span className="text-[13px] text-forest/60">while {o.facts.map((f) => FACT_NAME[f]).join(", ")} needed explaining</span> : null}
+                        {o.sample ? <span className="rounded-full bg-haldi/35 px-2 py-0.5 text-[12px] font-semibold">sample</span> : null}
+                        <span className="ml-auto text-[13px] text-forest/55">{new Date(o.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ) : null}
             </section>
 

@@ -105,13 +105,19 @@ Fixed rules only: no AI model decides anything below. All of it is built and tes
   - **Red:** not enough before the grace days end. The late fee from her KFS, tell the officer before the date, and don't take a costly loan elsewhere. She is asked what another lender would take back, and her number is shown next to the late fee: Samjha never assumes a moneylender's rate. Then *"Shall I tell the officer?"* Only her yes sends anything, and it holds the loan, her language and the reason, never her amounts.
   - **What she missed comes back.** A fact she got wrong in the check is said again in every answer: one late-fee slip, and Sarathi says the late-fee rule even on a green day. It's worked out from her answers in the session, so nothing new is stored about her.
   - **What Sarathi never does:** suggest a new loan, give general credit advice, or chase payments. It explains her KFS rules and her own cash arithmetic, nothing else.
+- **The officer's console and her own screen** (`/#/officer` and `/#/b/CODE`). The officer enters the KFS as before (typed or read aloud), then "Start on her screen" gives a six-character code and a QR code. Her screen is a kiosk: one big mic, pictures first, no typing, none of the officer's controls, no login, and leaving it takes a long press on the lock ([`OfficerPage.tsx`](src/pages/OfficerPage.tsx), [`KioskPage.tsx`](src/pages/KioskPage.tsx), [`server/live.mjs`](server/live.mjs)).
+  - The console sees where she is, never what she said: waiting, in progress, which facts need the officer, understood. Her kiosk sends only that.
+  - The officer can say "I've explained these in person", and her screen asks only those facts again. The officer can't skip a question or mark anything understood.
+  - Stopping the check needs a reason typed in (10 characters or more). The dashboard shows it as a flag next to the coaching flag, with the officer's name and the reason.
+  - The code lives in the server's memory only, for two hours after the last update. The finished session is still sent and signed exactly as before.
+- **"क्या आप अकेली हैं?"** Right after consent, before any amount is said out loud, Sakhi asks whether she is on her own. If someone is with her, every rupee amount is spoken as "the amount on the screen", she answers by tapping, and the mic listens only when she presses it. That holds through the whole check and Sarathi; a test drives every session in five languages and finds no amount spoken ([`alone.ts`](src/lib/alone.ts)).
 - **The lender's view** (`/#/lender`): situations by light (how often she chose right, then said the amount right), minutes per borrower for each kind of check, the facts missed most, a **support queue** (never collections) with a "called her" button, and results by kind of work. Results by kind of work come from running totals: phones send her kind of work and whether the check sealed, three sessions at a time and shuffled, with no loan, no session and no time, and the server keeps two numbers per kind. Every new panel opens with sample data, marked as samples.
 
 **Not met, and not measured:** the brief's 3-minute target. The four profile questions come first, so we expect the situation check to take 4–5 minutes; it hasn't been timed with borrowers. The dashboard's sample sessions use 4–5.6 minutes as a placeholder and are marked as samples.
 
 **Needs native review:** every new Marathi, Tamil and Kannada sentence (situations, Sarathi, profile) is machine-drafted ([`NATIVE_REVIEW_SCENARIOS`](src/lib/scenario-lines.ts)).
 
-**Not built yet on this branch:** the separate officer console and borrower kiosk, the shared-phone question (*"क्या आप अकेली हैं?"*), the phone-call mode and the reminder call two days before the instalment.
+**Not built yet on this branch:** the phone-call mode and the reminder call two days before the instalment.
 
 ---
 
@@ -193,6 +199,9 @@ flowchart LR
 | `src/lib/scenarios.ts` | Situations from her life: the trouble, her money that day, the three choices and the amount asked, weighted by how her money comes. |
 | `src/lib/sarathi.ts` | `decide(loan, snapshot)`: green, amber or red from her cash, essentials, money coming and the KFS grace days; the days she names (*"परसों"*, *"ஒரு வாரத்துல"*) and what she tripped on in the check. |
 | `src/lib/scenario-lines.ts` | Everything the situations and Sarathi say, in Hindi, Marathi, Tamil, Kannada and English. |
+| `src/lib/alone.ts` | "क्या आप अकेली हैं?" in five languages, and `quietAmounts`: every rupee amount said as "the amount on the screen" when someone is with her. |
+| `server/live.mjs` | The officer's console and her kiosk, linked by a six-character code: status only for the officer, overrides with a typed reason, kept in memory for two hours. |
+| `src/pages/OfficerPage.tsx`, `src/pages/KioskPage.tsx` | The officer's console (`/#/officer`) and her kiosk (`/#/b/CODE`). |
 | `server/index.mjs` | Samjha's own server: holds the Sarvam AI key, turns sentences into speech (Bulbul) and caches them, writes her answers down (Saaras, words and digits at once), signs finished records, and runs the lender dashboard. |
 | `src/voice/cloud.ts` | The phone's side of Sarvam: plays Samjha's sentences (loading the next while one plays) and records her answer, stopping at the first pause. |
 | `src/voice/speech.ts` | Samjha's voice and listening: Sarvam through the server, with sentence chunking, hands-free and push-to-talk listening, a mic meter and answer recording. Amounts are spoken as words (`उनतीस हज़ार चार सौ रुपये`). If the key is missing, the browser's own voice and recogniser take over. |
@@ -304,6 +313,11 @@ npm run build
 - Pilot numbers on the website (80%, half the complaints, under 5 minutes) are targets, not results.
 - Situations and Sarathi have been tested with typed and tapped answers and the simulated voice path, not with real borrowers or real phones in the field. The new Marathi, Tamil and Kannada lines are machine-drafted.
 - Sarathi's answer is only as good as the numbers she gives it, and it can't know about money she doesn't mention.
+- The console and kiosk have been tried in one browser with two tabs, not on two real devices in a branch.
+  - A code is the only link between them: anyone with it can open her screen for two hours, and the server doesn't limit guesses yet.
+  - If the server restarts, open codes are lost. If her screen is reloaded, her session starts again.
+  - Her screen needs one tap to begin, because browsers don't play sound before a tap.
+- "क्या आप अकेली हैं?" is asked in the five languages that have its lines; the other six don't ask it yet.
 
 ## Built by voice
 Built with Wispr Flow and Claude Code. Grok and ChatGPT reviewed the UX and the Tamil and Marathi copy.

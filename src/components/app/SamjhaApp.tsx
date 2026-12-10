@@ -5,7 +5,7 @@
 import * as React from "react"
 import { AnimatePresence, motion } from "motion/react"
 import QRCode from "qrcode"
-import { ArrowLeft, ArrowRight, Check, Headphones, Mic, Play, RotateCcw, X } from "lucide-react"
+import { ArrowLeft, ArrowRight, Check, Headphones, Hourglass, Mic, Play, RotateCcw, User, Users, X } from "lucide-react"
 import { flow, useFlow, type FlowState } from "@/app/flow"
 import { useVoice, say, mic } from "@/voice/speech"
 import { OrbBuddy, type Mood } from "@/components/buddy/OrbBuddy"
@@ -15,7 +15,8 @@ import { copyUrl, encodeCopy, sealCode } from "@/lib/record"
 import type { Question } from "@/lib/questions"
 import { cn, rupees } from "@/lib/utils"
 import { FACT_TONE, FactSwatch, headline, swatchStyle } from "./visuals"
-import { Caption, KeyboardAnswer, KeyboardToggle, Logo, MIDDLE, MicButton, RoundButton, TopBar, Transcript } from "./parts"
+import { Caption, Kiosk, KeyboardAnswer, KeyboardToggle, Logo, MIDDLE, MicButton, RoundButton, TopBar, Transcript, useKiosk } from "./parts"
+import { ALONE_LINES, hasAlone } from "@/lib/alone"
 import { buddyScale, textScale } from "./buddy-scale"
 import { OfficerSummary } from "./OfficerSummary"
 import { OfficerSetup } from "./OfficerSetup"
@@ -35,6 +36,7 @@ const BUDDY_H: Record<FlowState["phase"], number> = {
   officer: 0,
   handover: 240,
   consent: 170,
+  alone: 150,
   intro: 250,
   money: 120,
   profile: 104,
@@ -78,7 +80,7 @@ function useBuddyScale() {
   return k
 }
 
-export function SamjhaApp({ lite = false }: { lite?: boolean }) {
+export function SamjhaApp({ lite = false, kiosk = false }: { lite?: boolean; kiosk?: boolean }) {
   const s = useFlow()
   const v = useVoice()
   const pack = PACKS[s.lang]
@@ -92,6 +94,7 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
   const k = useBuddyScale()
 
   return (
+    <Kiosk.Provider value={kiosk}>
     <div className={cn("relative flex h-full w-full flex-col overflow-hidden bg-paper text-forest", lite && "lite")}>
       {showTop ? <TopBar /> : null}
       {showTop && s.consent ? <RecordingPill s={s} /> : null}
@@ -101,9 +104,10 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
       <div className="relative z-10 min-h-0 flex-1">
         <AnimatePresence mode="wait">
           <motion.div key={key} {...fade} className="absolute inset-0">
-            {s.phase === "officer" ? <OfficerSetup /> : null}
+            {s.phase === "officer" ? kiosk ? <KioskIdle /> : <OfficerSetup /> : null}
             {s.phase === "handover" ? <HandoverScreen s={s} pack={pack} /> : null}
             {s.phase === "consent" ? <ConsentScreen s={s} pack={pack} /> : null}
+            {s.phase === "alone" ? <AloneScreen s={s} /> : null}
             {s.phase === "money" ? <MoneyScreen s={s} pack={pack} /> : null}
             {s.phase === "profile" ? <ProfileScreen s={s} pack={pack} /> : null}
             {s.phase === "intro" || s.phase === "explain" || s.phase === "teachIntro" ? <ExplainScreen s={s} pack={pack} /> : null}
@@ -115,6 +119,17 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
         </AnimatePresence>
       </div>
     </div>
+    </Kiosk.Provider>
+  )
+}
+
+/** The kiosk before the officer sends a loan, or after a session ended: nothing for her to do yet. */
+function KioskIdle() {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
+      <Hourglass className="size-10 text-forest/50" strokeWidth={1.6} />
+      <p className="text-[15px] leading-relaxed text-forest/70">Waiting for the officer to start a session.</p>
+    </div>
   )
 }
 
@@ -122,10 +137,11 @@ export function SamjhaApp({ lite = false }: { lite?: boolean }) {
 
 function HandoverScreen({ s, pack }: { s: FlowState; pack: Pack }) {
   const name = firstNameOf(s.loan.borrower.name)
+  const kiosk = useKiosk()
   return (
     <div className="flex h-full flex-col items-center justify-between px-6 pb-8 pt-1 text-center">
       <div className="text-[13px] font-medium text-forest/70">
-        Officer: {s.retry ? "hand the phone back to" : "hand the phone to"} {name}
+        {kiosk ? null : <>Officer: {s.retry ? "hand the phone back to" : "hand the phone to"} {name}</>}
       </div>
       {!s.checks.officerAway ? (
         <div className="flex max-w-[19rem] flex-col items-center">
@@ -156,9 +172,11 @@ function HandoverScreen({ s, pack }: { s: FlowState; pack: Pack }) {
         </div>
       </div>
       )}
-      <button type="button" onClick={() => flow.restart()} className="flex items-center gap-1 text-[13px] text-forest/65">
-        <ArrowLeft className="size-3.5" /> Officer setup
-      </button>
+      {kiosk ? <span /> : (
+        <button type="button" onClick={() => flow.restart()} className="flex items-center gap-1 text-[13px] text-forest/65">
+          <ArrowLeft className="size-3.5" /> Officer setup
+        </button>
+      )}
     </div>
   )
 }
@@ -187,6 +205,29 @@ function ConsentScreen({ s, pack }: { s: FlowState; pack: Pack }) {
         </button>
         <button type="button" onClick={() => flow.consentAnswer(false)} className="clay clay-press flex h-16 items-center justify-center gap-2 rounded-2xl text-[21px] font-semibold">
           <X className="size-6" strokeWidth={2.6} /> {pack.ui.no}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** "क्या आप अकेली हैं?": one person or more, as two pictures. Someone with her: no amount is said out loud. */
+function AloneScreen({ s }: { s: FlowState }) {
+  if (!hasAlone(s.lang)) return null
+  const A = ALONE_LINES[s.lang]
+  return (
+    <div className="flex h-full flex-col px-5 pb-7">
+      <Caption className="mb-1" />
+      <div className={cn(MIDDLE, "-mx-5 items-center px-5 text-center")}>
+        <div className="display text-[28px] font-semibold leading-tight">{A.title}</div>
+      </div>
+      <MicButton size={72} className="mb-3" />
+      <div className="grid grid-cols-2 gap-3">
+        <button type="button" onClick={() => flow.alone(true)} className="clay-tone clay-press flex min-h-[86px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-moss px-2 py-2.5 text-[16px] font-semibold leading-tight text-forest" style={{ "--clay": "#839958" } as React.CSSProperties}>
+          <User className="size-8" strokeWidth={2.2} /> {A.yesTile}
+        </button>
+        <button type="button" onClick={() => flow.alone(false)} className="clay clay-press flex min-h-[86px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 py-2.5 text-[16px] font-semibold leading-tight">
+          <Users className="size-8" strokeWidth={2.2} /> {A.noTile}
         </button>
       </div>
     </div>
@@ -509,6 +550,8 @@ function ScenarioAnswer({ s, pack }: { s: FlowState; pack: Pack }) {
 
 function HandbackScreen() {
   const s = useFlow()
+  const kiosk = useKiosk()
+  if (kiosk) return <KioskWait s={s} />
   // after the situations, a fact she was never asked was explained, not missed
   const scenario = s.mode === "scenario"
   const left = FACTS.filter((f) => s.facts[f].status !== "passed" && (!scenario || s.facts[f].tries > 0 || s.facts[f].status === "help")).length
@@ -533,6 +576,19 @@ function HandbackScreen() {
       <button type="button" onClick={() => flow.restart()} className="mt-3 w-full text-center text-[13px] text-forest/65">
         End without a record
       </button>
+    </div>
+  )
+}
+
+/** Her kiosk while the officer comes to explain: the console says which facts, never what she answered. */
+function KioskWait({ s }: { s: FlowState }) {
+  const text = hasAlone(s.lang) ? ALONE_LINES[s.lang].wait : PACKS[s.lang].say.handback
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-5 px-8 text-center">
+      <motion.span animate={{ scale: [1, 1.08, 1] }} transition={{ duration: 2.4, repeat: Infinity }} className="grid size-24 place-items-center rounded-full bg-haldi/30">
+        <Users className="size-11 text-forest/80" strokeWidth={1.8} />
+      </motion.span>
+      <p className="max-w-[18rem] text-[19px] font-medium leading-snug">{text}</p>
     </div>
   )
 }
@@ -584,6 +640,7 @@ function SealStack({ s, pack }: { s: FlowState; pack: Pack }) {
 }
 
 function SealedScreen({ s, pack }: { s: FlowState; pack: Pack }) {
+  const kiosk = useKiosk()
   const [qr, setQr] = React.useState<string>("")
   const [url, setUrl] = React.useState("")
   const [showOfficer, setShowOfficer] = React.useState(false)
@@ -653,11 +710,13 @@ function SealedScreen({ s, pack }: { s: FlowState; pack: Pack }) {
 
       <AskCard s={s} />
 
-      <button type="button" onClick={() => setShowOfficer((o) => !o)} className="mt-5 w-full rounded-full py-2.5 text-center text-[14px] font-medium text-forest/75 ring-1 ring-line hover:text-forest">
-        {showOfficer ? "Hide officer record" : "Officer record"}
-      </button>
+      {kiosk ? null : (
+        <button type="button" onClick={() => setShowOfficer((o) => !o)} className="mt-5 w-full rounded-full py-2.5 text-center text-[14px] font-medium text-forest/75 ring-1 ring-line hover:text-forest">
+          {showOfficer ? "Hide officer record" : "Officer record"}
+        </button>
+      )}
       <AnimatePresence>
-        {showOfficer ? (
+        {showOfficer && !kiosk ? (
           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
             <div className="card mt-2 rounded-3xl p-4">
               <OfficerSummary />
@@ -665,9 +724,11 @@ function SealedScreen({ s, pack }: { s: FlowState; pack: Pack }) {
           </motion.div>
         ) : null}
       </AnimatePresence>
-      <button type="button" onClick={() => flow.restart()} className="mt-4 w-full text-[13px] text-forest/60">
-        New session
-      </button>
+      {kiosk ? null : (
+        <button type="button" onClick={() => flow.restart()} className="mt-4 w-full text-[13px] text-forest/60">
+          New session
+        </button>
+      )}
     </div>
   )
 }

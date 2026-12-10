@@ -7,6 +7,7 @@
   - /api/sessions: stores each session, and SIGNS each completed record with the lender's key,
     so her QR copy can show "verified by lender"
   - /api/stats, /api/lookup, /api/export.csv: the lender dashboard
+  - /api/live: the officer's console and her kiosk, linked by a short code (live.mjs)
   No SARVAM_API_KEY? Everything still starts; the app says "key not set" and uses the phone's
   own voice and Chrome's speech recognition instead.
 */
@@ -17,7 +18,8 @@ import crypto from "node:crypto"
 import zlib from "node:zlib"
 import { fileURLToPath } from "node:url"
 import { canonical } from "./canonical.mjs"
-import { sampleScenarioSessions, sampleSessions, sampleSupport, sampleTally } from "./samples.mjs"
+import { sampleOverrides, sampleScenarioSessions, sampleSessions, sampleSupport, sampleTally } from "./samples.mjs"
+import { applyStatus, createLive, explained, liveForKiosk, liveForOfficer, newCode, normalizeOverride, pruneLive } from "./live.mjs"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DIST = process.env.DIST_DIR || path.join(HERE, "..", "dist")
@@ -79,6 +81,12 @@ let support = readStore(SUPPORT_STORE, [])
 let tally = readStore(TALLY_STORE, { real: {}, sample: {} })
 if (!support.length && sessions.some((x) => x.sample)) support = sampleSupport()
 if (!Object.keys(tally.sample).length && sessions.some((x) => x.sample)) tally.sample = sampleTally()
+// the officer's overrides: a typed reason each, shown on the dashboard as a flag
+const OVERRIDE_STORE = path.join(DATA, "overrides.json")
+let overrides = readStore(OVERRIDE_STORE, null)
+if (overrides === null) overrides = sessions.some((x) => x.sample) ? sampleOverrides() : []
+// live sessions (console and kiosk): memory only, forgotten two hours after the last news
+const live = new Map()
 
 /*
   Data retention: RETENTION_DAYS=N deletes real sessions that ended more than N days ago, at start
@@ -448,10 +456,18 @@ export function stats(all, includeSamples = true, extra = {}) {
     aprMismatch: withChecks.filter((s) => s.checks.aprGap).length,
   }
   const flagged = list.filter(coaching)
+  // the officer stopped the check, with a reason: a flag next to the coaching flag
+  const overrideList = (extra.overrides ?? []).filter((x) => includeSamples || !x.sample).sort((a, b) => b.at - a.at)
   // officer coaching: what to explain better, never a speed race
   const officers = {}
+  const officerRow = (name, branch) => {
+    const o = (officers[name || "—"] ||= { officer: name || "—", branch, sessions: 0, sealed: 0, firstTry: 0, facts: 0, flags: 0, overrides: 0, minutes: 0, gaps: {} })
+    if (!o.branch && branch) o.branch = branch
+    return o
+  }
+  for (const x of overrideList) officerRow(x.officer, x.branch).overrides++
   for (const s of list) {
-    const o = (officers[s.officer || "—"] ||= { officer: s.officer || "—", branch: s.branch, sessions: 0, sealed: 0, firstTry: 0, facts: 0, flags: 0, minutes: 0, gaps: {} })
+    const o = officerRow(s.officer, s.branch)
     o.sessions++
     if (s.outcome === "sealed") o.sealed++
     for (const f of askedFacts(s)) {
@@ -532,6 +548,7 @@ export function stats(all, includeSamples = true, extra = {}) {
     honesty,
     confusing,
     flagged: flagged.map((s) => ({ id: s.id, loanId: s.loanId, officer: s.officer, medianMs: medianMs(s) })),
+    overrides: overrideList.slice(0, 50),
     officers: board,
     langs,
     languages,
@@ -645,6 +662,46 @@ function dashboardAllowed(req, url) {
 }
 
 // ---------------------------------------------------------------- routes
+/*
+  The console and the kiosk. No login: the six-character code is the link, and it holds only the
+  loan to explain, for two hours, in memory. The console sees status only.
+*/
+async function liveRoute(req, res, code, action) {
+  pruneLive(live)
+  if (!code) {
+    if (req.method !== "POST") return json(res, 405, { error: "method" })
+    const l = createLive(await readJson(req), newCode(new Set(live.keys())))
+    if (!l) return json(res, 400, { error: "bad_loan" })
+    live.set(l.code, l)
+    return json(res, 200, { code: l.code })
+  }
+  const l = live.get(code)
+  if (!l) return json(res, 404, { error: "no_session" })
+  const key = `${req.method} ${action ?? ""}`
+  switch (key) {
+    case "GET ":
+      return json(res, 200, liveForKiosk(l))
+    case "GET status":
+      return json(res, 200, liveForOfficer(l))
+    case "POST status":
+      live.set(code, applyStatus(l, await readJson(req)))
+      return json(res, 200, { ok: true, status: live.get(code).status })
+    case "POST explained":
+      live.set(code, explained(l))
+      return json(res, 200, liveForOfficer(live.get(code)))
+    case "POST override": {
+      const o = normalizeOverride(l, await readJson(req))
+      if (!o) return json(res, 400, { error: "reason_needed" })
+      live.set(code, o.stopped)
+      overrides = [...overrides, o.flag]
+      writeStore(OVERRIDE_STORE, overrides)
+      return json(res, 200, liveForOfficer(o.stopped))
+    }
+    default:
+      return json(res, 405, { error: "method" })
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost")
   try {
@@ -663,6 +720,9 @@ const server = http.createServer(async (req, res) => {
       // one line per call (no content: never what she said), so you can see a phone reach the server
       const t0 = Date.now()
       res.on("finish", () => console.log(`  ${new Date().toISOString().slice(11, 19)}  ${route}  ${res.statusCode}  ${Date.now() - t0}ms  ${origin ? "app" : "web"} ${req.socket.remoteAddress ?? ""}`))
+      // the officer's console and her kiosk: /api/live, /api/live/CODE, /api/live/CODE/status|explained|override
+      const lv = url.pathname.match(/^\/api\/live(?:\/([A-Z0-9]{6}))?(?:\/(status|explained|override))?$/)
+      if (lv) return await liveRoute(req, res, lv[1], lv[2])
       switch (route) {
         case "GET /api/health":
           return json(res, 200, { ok: true, voice: !!KEY, tts: KEY ? TTS_MODEL : null, stt: KEY ? STT_MODEL : null, voices: VOICES, signing: true, sessions: sessions.length })
@@ -679,7 +739,7 @@ const server = http.createServer(async (req, res) => {
           return lookup(res, url)
         case "GET /api/stats":
           if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
-          return json(res, 200, stats(sessions, url.searchParams.get("samples") !== "0", { support, tally: tally.real, sampleTally: tally.sample }))
+          return json(res, 200, stats(sessions, url.searchParams.get("samples") !== "0", { support, tally: tally.real, sampleTally: tally.sample, overrides }))
         case "POST /api/support": {
           const e = normalizeSupport(await readJson(req))
           if (!e) return json(res, 400, { error: "bad_support" })
@@ -711,6 +771,8 @@ const server = http.createServer(async (req, res) => {
           if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
           sessions = sessions.filter((s) => !s.sample)
           save()
+          overrides = overrides.filter((x) => !x.sample)
+          writeStore(OVERRIDE_STORE, overrides)
           support = support.filter((x) => !x.sample)
           writeStore(SUPPORT_STORE, support)
           tally = { ...tally, sample: {} }
@@ -720,6 +782,8 @@ const server = http.createServer(async (req, res) => {
           if (!dashboardAllowed(req, url)) return json(res, 401, { error: "dashboard_key" })
           sessions = [...sessions.filter((s) => !s.sample), ...sampleSessions(), ...sampleScenarioSessions()]
           save()
+          overrides = [...overrides.filter((x) => !x.sample), ...sampleOverrides()]
+          writeStore(OVERRIDE_STORE, overrides)
           support = [...support.filter((x) => !x.sample), ...sampleSupport()]
           writeStore(SUPPORT_STORE, support)
           tally = { ...tally, sample: sampleTally() }
