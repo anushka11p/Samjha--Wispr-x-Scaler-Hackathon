@@ -140,7 +140,11 @@ export function OfficerSummary({ className }: { className?: string }) {
           <b>Signed by the lender</b> and stored on its server. {s.signed.voucher ? <>Reward code {s.signed.voucher}. </> : null}If she ever says she wasn't told, look up {s.loan.id} in the lender dashboard.
         </div>
       ) : s.phase === "sealed" ? (
-        <div className="mt-3 text-[13px] text-forest/65">{s.sync === "queued" ? "Saved on this phone; it will be sent and signed when there's a connection." : "Sending to the lender for signing…"}</div>
+        <div className="mt-3 text-[13px] text-forest/65">{s.sync === "refused"
+            ? "The lender's server refused this record, so it won't be signed. It's kept apart on this phone and won't be sent again."
+            : s.sync === "queued"
+              ? "Saved on this phone; it will be sent and signed when there's a connection."
+              : "Sending to the lender for signing…"}</div>
       ) : null}
       {s.sealHash ? (
         <div className="mt-3 flex items-center justify-between rounded-2xl bg-forest px-3.5 py-3 text-[13px] text-cream">

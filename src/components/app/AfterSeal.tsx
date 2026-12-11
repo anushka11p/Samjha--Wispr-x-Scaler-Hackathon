@@ -24,22 +24,25 @@ export function RewardCard({ s }: { s: FlowState }) {
           <div className="text-[14px] text-forest/75">{x.badgeSub}</div>
         </div>
       </div>
-      <div className="card rounded-3xl p-4">
-        <div className="flex items-center gap-2 text-[15px] font-semibold">
-          <Gift className="size-5 text-teal" /> {x.voucher}
-        </div>
-        {s.signed?.voucher ? (
-          <div className="mono mt-2 inline-block rounded-lg border border-dashed border-forest/35 bg-paper px-3 py-1.5 text-[15px] font-medium tracking-wide text-forest">{s.signed.voucher}</div>
-        ) : (
-          <div className="mt-1.5 text-[13px] text-forest/70">{s.sync === "sending" ? "…" : x.voucherPending}</div>
-        )}
-        <div className="mt-1 text-[13px] leading-snug text-forest/65">{x.voucherNote}</div>
-        {s.signed ? (
-          <div className="mt-2 flex items-center gap-1.5 text-[12.5px] font-semibold text-teal">
-            <BadgeCheck className="size-4" /> {x.verifiedLender(s.loan.lender.replace(/\s*\(demo\)$/, ""))}
+      {/* the reward comes with the lender's signature: a record its server refused gets neither, so none is promised */}
+      {s.sync === "refused" ? null : (
+        <div className="card rounded-3xl p-4">
+          <div className="flex items-center gap-2 text-[15px] font-semibold">
+            <Gift className="size-5 text-teal" /> {x.voucher}
           </div>
-        ) : null}
-      </div>
+          {s.signed?.voucher ? (
+            <div className="mono mt-2 inline-block rounded-lg border border-dashed border-forest/35 bg-paper px-3 py-1.5 text-[15px] font-medium tracking-wide text-forest">{s.signed.voucher}</div>
+          ) : (
+            <div className="mt-1.5 text-[13px] text-forest/70">{s.sync === "sending" ? "…" : x.voucherPending}</div>
+          )}
+          <div className="mt-1 text-[13px] leading-snug text-forest/65">{x.voucherNote}</div>
+          {s.signed ? (
+            <div className="mt-2 flex items-center gap-1.5 text-[12.5px] font-semibold text-teal">
+              <BadgeCheck className="size-4" /> {x.verifiedLender(s.loan.lender.replace(/\s*\(demo\)$/, ""))}
+            </div>
+          ) : null}
+        </div>
+      )}
     </motion.div>
   )
 }

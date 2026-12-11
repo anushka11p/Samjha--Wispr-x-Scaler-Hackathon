@@ -136,7 +136,8 @@ export type FlowState = {
   /** this borrower's session, as the lender's server knows it */
   sessionId: string
   signed: { signature: string; signedAt: number; voucher?: string } | null
-  sync: "idle" | "sending" | "sent" | "queued"
+  /** queued: kept on the phone to be sent later; refused: the server said no to it for good (sync.ts), so it will not be signed */
+  sync: "idle" | "sending" | "sent" | "queued" | "refused"
   /** "Ask Samjha": what she asked, and the last answer */
   asked: Intent[]
   answer: { intent: Intent | null; text: string } | null
@@ -364,7 +365,7 @@ export type Event =
   // the record and the lender's server
   | { type: "sealed"; scene: number; record: SealedRecord; hash: string }
   | { type: "sending"; id: string }
-  | { type: "synced"; id: string; reply: SignedReply | null }
+  | { type: "synced"; id: string; reply: SignedReply | "refused" | null }
 
 export type Effect =
   /** stop whatever is being said, and any listening Samjha started on its own */
@@ -1584,8 +1585,9 @@ class Tx {
     this.speak(this.pack.say.allDone(this.name) + " " + EXTRA[this.s.lang].askPrompt, scene, { to: "listen" })
   }
 
-  private synced(id: string, reply: SignedReply | null) {
+  private synced(id: string, reply: SignedReply | "refused" | null) {
     if (this.s.sessionId !== id) return
+    if (reply === "refused") return this.patch({ sync: "refused" })
     if (reply?.signed && reply.signature) this.patch({ sync: "sent", signed: { signature: reply.signature, signedAt: reply.signedAt ?? this.env.now, voucher: reply.voucher } })
     else this.patch({ sync: reply ? "sent" : "queued" })
   }

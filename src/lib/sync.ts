@@ -165,13 +165,15 @@ async function post(p: SessionPayload): Promise<SignedReply | "refused" | null> 
   }
 }
 
-/** Send now; if that fails, keep it in the outbox for later. One the server refuses is never kept there. */
-export async function sendSession(p: SessionPayload): Promise<SignedReply | null> {
+/**
+  Send now; if that fails (null), keep it in the outbox for later. "refused": the server said no to
+  it for good, so it is set aside, never kept in the outbox, and will not be signed.
+*/
+export async function sendSession(p: SessionPayload): Promise<SignedReply | "refused" | null> {
   const reply = await post(p)
   const rest = readOutbox().filter((x) => x.id !== p.id)
   writeOutbox(reply === null ? [...rest, p] : rest)
-  if (reply === "refused") return null
-  if (reply) void flushOutbox()
+  if (reply && reply !== "refused") void flushOutbox()
   return reply
 }
 

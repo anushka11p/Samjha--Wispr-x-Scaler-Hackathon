@@ -138,14 +138,14 @@ describe("the session outbox", () => {
     expect(S.outboxCount()).toBe(0)
   })
 
-  it("sending now: a session the server refuses isn't put in the outbox, and one waiting there leaves", async () => {
+  it("sending now: a session the server refuses is reported refused, isn't put in the outbox, and one waiting there leaves", async () => {
     answer(() => no(400, "bad_session"))
-    expect(await S.sendSession(session("s-1"))).toBeNull()
+    expect(await S.sendSession(session("s-1"))).toBe("refused")
     expect(S.outboxCount()).toBe(0)
 
     await queued(session("s-2"))
     answer(() => no(422, "hash_mismatch"))
-    expect(await S.sendSession(session("s-2"))).toBeNull()
+    expect(await S.sendSession(session("s-2"))).toBe("refused")
     expect(S.outboxCount()).toBe(0)
   })
 

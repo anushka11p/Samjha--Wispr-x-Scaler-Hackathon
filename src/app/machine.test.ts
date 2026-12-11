@@ -171,3 +171,31 @@ describe("how the browser should listen", () => {
     expect(listenPlan(s, true)).toMatchObject({ officer: true, lang: "ta", record: false })
   })
 })
+
+describe("what the lender's server said about her session", () => {
+  const sent = (reply: Extract<Event, { type: "synced" }>["reply"]) => {
+    const env = makeEnv()
+    let s = fresh(env)
+    s = drive(s, { type: "sending", id: s.sessionId }, env)
+    expect(s.sync).toBe("sending")
+    return drive(s, { type: "synced", id: s.sessionId, reply }, env)
+  }
+
+  it("signed: sent, with the signature and her reward code", () => {
+    const s = sent({ id: "sid-1", signed: true, signature: "sig", signedAt: 5, voucher: "RC20-AAAA-BBBB" })
+    expect(s.sync).toBe("sent")
+    expect(s.signed).toEqual({ signature: "sig", signedAt: 5, voucher: "RC20-AAAA-BBBB" })
+  })
+
+  it("no answer: kept on the phone to be sent later", () => {
+    const s = sent(null)
+    expect(s.sync).toBe("queued")
+    expect(s.signed).toBeNull()
+  })
+
+  it("refused for good: never shown as sent, nor as waiting to be sent", () => {
+    const s = sent("refused")
+    expect(s.sync).toBe("refused")
+    expect(s.signed).toBeNull()
+  })
+})
