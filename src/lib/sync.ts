@@ -1,7 +1,9 @@
 /*
   Sending each session to the lender's server. If the phone is offline (or the app is running
   without a server, as on GitHub Pages), the session waits in an outbox on the phone and is sent
-  the next time the app opens with a connection. Nothing is lost when the signal drops.
+  the next time the app opens with a connection. Nothing is lost when the signal drops. One that
+  Samjha's server refuses for good (say, a record that doesn't match its code) is set aside, so it
+  can never hold up the sessions behind it.
 */
 import { API } from "@/voice/cloud"
 import type { FactId } from "./kfs"
@@ -113,21 +115,62 @@ function writeOutbox(list: SessionPayload[]) {
   }
 }
 
-async function post(p: SessionPayload): Promise<SignedReply | null> {
+/**
+  How one send went. "refused": Samjha's server said no to this very item, with its own error (a
+  4xx such as 422 hash_mismatch; 408 and 429 only mean "later"), so sending it again can never
+  work. "later": no connection, a server error (5xx), 408 or 429, or an answer that isn't from
+  Samjha's server (a static host such as GitHub Pages, a tunnel that is down): it waits for the next try.
+*/
+type Refused = { kind: "refused"; status: number; error: string }
+type Sent = { kind: "ok"; res: Response } | Refused | { kind: "later" }
+
+async function send(path: string, body: unknown): Promise<Sent> {
   try {
-    const r = await fetch(`${API}/sessions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(p) })
-    if (!r.ok) return null
-    return (await r.json()) as SignedReply
+    const res = await fetch(`${API}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    if (res.ok) return { kind: "ok", res }
+    if (res.status < 400 || res.status >= 500 || res.status === 408 || res.status === 429) return { kind: "later" }
+    const { error } = (await res.json()) as { error?: unknown }
+    return typeof error === "string" ? { kind: "refused", status: res.status, error } : { kind: "later" }
+  } catch {
+    return { kind: "later" }
+  }
+}
+
+const REJECTED = "samjha.rejected"
+/**
+  What Samjha's server refused is set apart, where it can't hold up an outbox: the last ten, each
+  with the server's reason. Kept on this phone only, and never sent again.
+*/
+function setAside(kind: "session" | "support" | "tally", item: unknown, no: Refused) {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(REJECTED) ?? "[]")
+    localStorage.setItem(REJECTED, JSON.stringify([...(Array.isArray(list) ? list : []), { kind, status: no.status, error: no.error, item }].slice(-10)))
+  } catch {
+    /* private mode */
+  }
+}
+
+/** Send one session: the server's reply; "refused" if the server said no to it for good (it's set aside); null if it should wait for another try. */
+async function post(p: SessionPayload): Promise<SignedReply | "refused" | null> {
+  const s = await send("/sessions", p)
+  if (s.kind === "refused") {
+    setAside("session", p, s)
+    return "refused"
+  }
+  if (s.kind === "later") return null
+  try {
+    return (await s.res.json()) as SignedReply
   } catch {
     return null
   }
 }
 
-/** Send now; if that fails, keep it in the outbox for later. */
+/** Send now; if that fails, keep it in the outbox for later. One the server refuses is never kept there. */
 export async function sendSession(p: SessionPayload): Promise<SignedReply | null> {
   const reply = await post(p)
   const rest = readOutbox().filter((x) => x.id !== p.id)
-  writeOutbox(reply ? rest : [...rest, p])
+  writeOutbox(reply === null ? [...rest, p] : rest)
+  if (reply === "refused") return null
   if (reply) void flushOutbox()
   return reply
 }
@@ -138,8 +181,9 @@ export async function flushOutbox() {
   flushing = true
   try {
     for (const p of readOutbox()) {
-      const reply = await post(p)
-      if (!reply) break
+      // not sent but worth another try: stop, and keep this one and those behind it, in order
+      if ((await post(p)) === null) break
+      // sent, or refused and set aside: either way it leaves, and the next one goes
       writeOutbox(readOutbox().filter((x) => x.id !== p.id))
     }
   } finally {
@@ -182,21 +226,21 @@ function writeSupport(list: SupportAsk[]) {
 
 /**
   Her yes on a red day goes to the lender's SUPPORT queue (never collections): who, in what
-  language, and why. Never her cash, her spending or her income. Kept and sent again if offline.
+  language, and why. Never her cash, her spending or her income. Kept and sent again if offline;
+  one the server refuses is set aside, never sent again.
 */
 export async function sendSupport(ask: SupportAsk): Promise<boolean> {
   const pending = [...readSupport().filter((x) => !(x.sessionId === ask.sessionId && x.reason === ask.reason)), ask]
   const left: SupportAsk[] = []
+  let sent = false
   for (const a of pending) {
-    try {
-      const r = await fetch(`${API}/support`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(a) })
-      if (!r.ok) left.push(a)
-    } catch {
-      left.push(a)
-    }
+    const s = await send("/support", a)
+    if (s.kind === "later") left.push(a)
+    else if (s.kind === "refused") setAside("support", a, s)
+    else if (a === ask) sent = true
   }
   writeSupport(left)
-  return !left.includes(ask)
+  return sent
 }
 
 // ---------------- the lender's running totals by kind of work ----------------
@@ -205,7 +249,10 @@ const TALLY_OUTBOX = "samjha.tally"
 /** sent only once this many are waiting, shuffled, so no one count can be matched to a session by its time */
 export const TALLY_BATCH = 3
 
-/** Kept on the phone until a batch is ready; then sent with no loan, no session and no time. */
+/**
+  Kept on the phone until a batch is ready; then sent with no loan, no session and no time. Offline,
+  they wait for the next batch; a batch the server refuses is set aside, never sent again.
+*/
 export async function queueTally(item: { archetype: string; sealed: boolean }) {
   let list: Array<{ archetype: string; sealed: boolean }> = []
   try {
@@ -216,12 +263,9 @@ export async function queueTally(item: { archetype: string; sealed: boolean }) {
   list.push({ archetype: item.archetype, sealed: item.sealed })
   if (list.length >= TALLY_BATCH) {
     const items = [...list].sort(() => Math.random() - 0.5)
-    try {
-      const r = await fetch(`${API}/tally`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items }) })
-      if (r.ok) list = []
-    } catch {
-      /* offline: they wait for the next batch */
-    }
+    const s = await send("/tally", { items })
+    if (s.kind === "refused") setAside("tally", items, s)
+    if (s.kind !== "later") list = []
   }
   try {
     localStorage.setItem(TALLY_OUTBOX, JSON.stringify(list.slice(-50)))
