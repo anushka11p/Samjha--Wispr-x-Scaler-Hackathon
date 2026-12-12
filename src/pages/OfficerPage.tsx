@@ -8,7 +8,7 @@
   shows as a flag. It can't skip a question or mark anything understood: only her answers can.
 */
 import * as React from "react"
-import { Link } from "react-router-dom"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import QRCode from "qrcode"
 import { ArrowRight, Check, CircleSlash, Copy, Hourglass, MessageCircleQuestion, Phone, Users } from "lucide-react"
 import { flow, useFlow } from "@/app/flow"
@@ -47,6 +47,11 @@ export default function OfficerPage() {
   const [gone, setGone] = React.useState(false)
   const [live, setLive] = React.useState<OfficerLive | null>(null)
   const [error, setError] = React.useState("")
+  // from the app's last screen, "she'll do it by phone": start this loan at once and make her six digits
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const [byPhone, setByPhone] = React.useState(false)
+  const asked = React.useRef(false)
 
   // this device is the officer's: never a borrower's session in the middle
   React.useEffect(() => {
@@ -62,6 +67,16 @@ export default function OfficerPage() {
     setGone(false)
     setSession(c)
   }, [])
+
+  React.useEffect(() => {
+    if (asked.current || params.get("by") !== "phone") return
+    asked.current = true
+    // once: a reload, or the next borrower, starts from the form as usual
+    navigate("/officer", { replace: true })
+    if (flow.get().phase !== "officer") return
+    setByPhone(true)
+    void start()
+  }, [params, navigate, start])
 
   React.useEffect(() => {
     if (!session) return
@@ -99,7 +114,10 @@ export default function OfficerPage() {
       </header>
       <main className="mx-auto mt-3 h-[calc(100svh-72px)] max-w-[460px] overflow-hidden sm:rounded-[28px] sm:ring-1 sm:ring-line">
         {code ? (
-          <LiveConsole code={code} officerKey={session!.officerKey} gone={gone} live={live} name={firstNameOf(s.loan.borrower.name)} lang={PACKS[s.lang].native} loanId={s.loan.id} onLive={setLive} onNext={() => setSession(null)} />
+          <LiveConsole code={code} officerKey={session!.officerKey} gone={gone} live={live} name={firstNameOf(s.loan.borrower.name)} lang={PACKS[s.lang].native} loanId={s.loan.id} onLive={setLive} byPhone={byPhone} onNext={() => {
+              setByPhone(false)
+              setSession(null)
+            }} />
         ) : (
           <div className="relative flex h-full w-full flex-col bg-paper">
             {error ? <div className="mx-4 mt-3 rounded-2xl bg-haldi/30 px-4 py-2.5 text-[14px]">{error}</div> : null}
@@ -115,7 +133,7 @@ export default function OfficerPage() {
   )
 }
 
-function LiveConsole(p: { code: string; officerKey: string; gone: boolean; live: OfficerLive | null; name: string; lang: string; loanId: string; onLive: (l: OfficerLive) => void; onNext: () => void }) {
+function LiveConsole(p: { code: string; officerKey: string; gone: boolean; live: OfficerLive | null; name: string; lang: string; loanId: string; byPhone?: boolean; onLive: (l: OfficerLive) => void; onNext: () => void }) {
   const { code, live } = p
   const status = live?.status ?? "waiting"
   const [qr, setQr] = React.useState("")
@@ -140,6 +158,14 @@ function LiveConsole(p: { code: string; officerKey: string; gone: boolean; live:
     }
   }
   const makeDigits = async () => setDigits((await phoneDigits(code, p.officerKey)) ?? "failed")
+  // she's doing it by phone: the digits are made straight away, before any screen can open the code
+  const made = React.useRef(false)
+  React.useEffect(() => {
+    if (!p.byPhone || made.current) return
+    made.current = true
+    void makeDigits()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.byPhone])
   const stop = async () => {
     const l = await overrideLive(code, reason, p.officerKey)
     if (l) {

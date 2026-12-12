@@ -7,7 +7,7 @@
 import * as React from "react"
 import { aprGap } from "@/lib/checks"
 import { AnimatePresence, motion } from "motion/react"
-import { ArrowRight, ChevronDown, ChevronLeft, Keyboard, Mic, RotateCcw } from "lucide-react"
+import { ArrowRight, ChevronDown, ChevronLeft, Keyboard, Mic, Phone, RotateCcw } from "lucide-react"
 import { OrbBuddy } from "@/components/buddy/OrbBuddy"
 import { flow, useFlow } from "@/app/flow"
 import { useVoice } from "@/voice/speech"
@@ -17,7 +17,7 @@ import { firstNameOf, loanProblems, terms, type Loan } from "@/lib/kfs"
 import { LANGS, PACKS } from "@/lib/i18n"
 import type { Lang } from "@/lib/numbers"
 import { cn, rupees } from "@/lib/utils"
-import { Link } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { BarChart3, Volume2 } from "lucide-react"
 import { isNativeApp, serverAddress, setServer, useCloud } from "@/voice/cloud"
 import { voiceStatus } from "@/components/app/voice-status"
@@ -457,6 +457,7 @@ function Check({ lang }: { lang: Lang }) {
   const s = useFlow()
   const t = terms(s.loan)
   const first = firstNameOf(s.loan.borrower.name) || "her"
+  const navigate = useNavigate()
   const consoleStart = React.useContext(ConsoleStart)
   const fc = s.loan.foreclosure
   const facts: Array<[string, string]> = [
@@ -495,9 +496,19 @@ function Check({ lang }: { lang: Lang }) {
           Start on {first}'s screen <ArrowRight className="size-5" />
         </Primary>
       ) : (
-        <Primary onClick={() => void flow.beginSession()}>
-          Hand the phone to {first} <ArrowRight className="size-5" />
-        </Primary>
+        <>
+          <Primary onClick={() => void flow.beginSession()}>
+            Hand the phone to {first} <ArrowRight className="size-5" />
+          </Primary>
+          {/* she can't do it here: the same loan goes to the console, which makes six digits for her call back */}
+          <button
+            type="button"
+            onClick={() => navigate("/officer?by=phone")}
+            className="clay clay-press mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15.5px] font-semibold"
+          >
+            <Phone className="size-4" /> {first === "her" ? "She'll" : `${first} will`} do it by phone, from home
+          </button>
+        </>
       )}
       <More />
     </div>
