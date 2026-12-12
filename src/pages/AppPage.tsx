@@ -82,6 +82,9 @@ export default function AppPage() {
           <Link to="/" className="rounded-full px-3 py-2 text-forest/75 hover:text-forest">
             Website
           </Link>
+          <Link to="/demo" className="rounded-full px-3 py-2 font-medium text-teal hover:text-forest">
+            Two-screen demo
+          </Link>
           <a href="https://github.com/anushka11p/Samjha--Wispr-x-Scaler-Hackathon" target="_blank" rel="noreferrer" className="clay clay-press rounded-full px-4 py-2 font-medium">
             GitHub
           </a>
