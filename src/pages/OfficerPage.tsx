@@ -46,7 +46,6 @@ export default function OfficerPage() {
   // the code closed before her check was done: no screen opened it in time, or the server forgot it
   const [gone, setGone] = React.useState(false)
   const [live, setLive] = React.useState<OfficerLive | null>(null)
-  const [error, setError] = React.useState("")
   // from the app's last screen, "she'll do it by phone": start this loan at once and make her six digits
   const [params] = useSearchParams()
   const navigate = useNavigate()
@@ -60,13 +59,17 @@ export default function OfficerPage() {
 
   const start = React.useCallback(async () => {
     const st = flow.get()
-    setError("")
     const c = await createLive({ loan: st.loan, lang: st.lang, settings: { handsFree: st.handsFree, fastVoice: st.fastVoice, voiceEngine: st.voiceEngine, speaker: st.speaker, recordAudio: st.recordAudio } })
-    if (!c) return setError("Couldn't reach Samjha's server, so there's no code for her screen. The public website has no server; on it, hand her this phone instead.")
+    // no server (the public website has none): no code for a second screen, so the same check runs on this phone
+    if (!c) {
+      void flow.beginSession()
+      navigate("/app")
+      return
+    }
     setLive(null)
     setGone(false)
     setSession(c)
-  }, [])
+  }, [navigate])
 
   React.useEffect(() => {
     if (asked.current || params.get("by") !== "phone") return
@@ -120,22 +123,6 @@ export default function OfficerPage() {
             }} />
         ) : (
           <div className="relative flex h-full w-full flex-col bg-paper">
-            {error ? (
-              <div className="mx-4 mt-3 rounded-2xl bg-haldi/30 px-4 py-2.5 text-[14px]">
-                {error}
-                {/* no server, no second screen: the same check still runs on this phone (/app) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    void flow.beginSession()
-                    navigate("/app")
-                  }}
-                  className="mt-2 flex items-center gap-1.5 font-semibold underline decoration-forest/40 underline-offset-4"
-                >
-                  Hand her this phone instead <ArrowRight className="size-4" />
-                </button>
-              </div>
-            ) : null}
             <div className="min-h-0 flex-1">
               <ConsoleStart.Provider value={() => void start()}>
                 <OfficerSetup />
