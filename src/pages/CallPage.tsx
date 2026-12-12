@@ -14,7 +14,8 @@ import { Link } from "react-router-dom"
 import { Mic, Phone, PhoneOff, SendHorizontal } from "lucide-react"
 import { useFlow } from "@/app/flow"
 import { Logo } from "@/components/app/parts"
-import { runReminder, type CallLine } from "@/phone/adapter"
+import { runPayCall, runReminder, type CallLine } from "@/phone/adapter"
+import type { PayState } from "@/phone/pay-call"
 import { CALL_LINES, type CallEvent, type CallLang, type CallState } from "@/phone/reminder"
 import { CALLBACK_LINES } from "@/phone/callback"
 import { Turns } from "@/phone/turns"
@@ -71,6 +72,9 @@ export default function CallPage() {
   const [phase, setPhase] = React.useState<"idle" | "ringing" | "live" | "ended">("idle")
   const [lines, setLines] = React.useState<Line[]>([])
   const [step, setStep] = React.useState<CallState["step"]>("private")
+  // the fast-forward: she asks "paisa de doon?" on the call (pay-call.ts)
+  const [mode, setMode] = React.useState<"reminder" | "pay">("reminder")
+  const [pay, setPay] = React.useState<PayState | null>(null)
   const [end, setEnd] = React.useState<CallState | null>(null)
   const [sent, setSent] = React.useState(false)
   const [stopped, setStopped] = React.useState(false)
@@ -97,6 +101,7 @@ export default function CallPage() {
     setSent(false)
     setStopped(false)
     setEnd(null)
+    setPay(null)
     turns.reset()
     const line: CallLine = {
       say: async (text, l) => {
@@ -108,6 +113,17 @@ export default function CallPage() {
         hush()
         setPhase("ended")
       },
+    }
+    if (mode === "pay") {
+      const done = await runPayCall(line, { loan, lang, daysToDue: 2, weak: keptAgain ?? (weak ? ["lateFee"] : []), callId: `pay-${Date.now()}` }, {
+        onEffect: (e) => {
+          if (e.kind === "support") void sendSupport(e.request).then(() => setSent(true))
+        },
+        onState: setPay,
+      })
+      setPay(done)
+      setPhase("ended")
+      return
     }
     const final = await runReminder(line, { loan, lang, daysToDue: 2, weak: keptAgain ?? (weak ? ["lateFee"] : []), callId: `call-${Date.now()}` }, {
       onEffect: (e) => {
@@ -123,8 +139,9 @@ export default function CallPage() {
 
   const press = async (k: string) => {
     if (!(await turns.cutIn())) return
-    // a menu (1 or 2) answers at once; an amount waits for #
-    if (step !== "ask") return answer({ type: "keys", digits: k }, `presses ${k}`)
+    // a menu (1 or 2) answers at once; an amount (or days) waits for #
+    const waits = mode === "pay" ? !!pay && pay.step !== "sure" && pay.step !== "handoff" : step === "ask"
+    if (!waits) return answer({ type: "keys", digits: k }, `presses ${k}`)
     if (k === "#") {
       answer({ type: "keys", digits }, `types ${digits || "nothing"} #`)
       setDigits("")
@@ -170,7 +187,13 @@ export default function CallPage() {
                 {l.text}
               </div>
             ))}
-            {phase === "ended" && end ? (
+            {phase === "ended" && mode === "pay" && pay ? (
+              <div className="py-2 text-center text-[13px] text-cream/70">
+                {pay.light ? `Sakhi's answer: ${pay.light}` : "No answer: the call ended first"}
+                {sent ? " · support asked to call her (with her yes)" : pay.told === false ? " · nothing sent (her no)" : ""}
+              </div>
+            ) : null}
+            {phase === "ended" && mode === "reminder" && end ? (
               <div className="py-2 text-center text-[13px] text-cream/70">
                 {endNote(end)}
                 {sent ? " · support asked to call her (with her yes)" : ""}
@@ -205,7 +228,7 @@ export default function CallPage() {
                 ))}
               </div>
               <div className="flex items-center justify-between text-[13px] text-cream/60">
-                <span className="tabular">{step === "ask" && digits ? `typed ${digits}, then #` : ""}</span>
+                <span className="tabular">{digits ? `typed ${digits}, then #` : ""}</span>
                 <button type="button" onClick={() => answer({ type: "silence" }, "(says nothing)")} className="rounded-full px-3 py-1 hover:bg-cream/10">
                   Say nothing
                 </button>
@@ -242,8 +265,25 @@ export default function CallPage() {
                       <input type="checkbox" checked={weak} onChange={(e) => setWeak(e.target.checked)} /> Demo stand-in, nothing kept here: she missed the late fee
                     </label>
                   )}
-                  <button type="button" onClick={() => setPhase("ringing")} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-cream text-[15px] font-semibold text-forest">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("reminder")
+                      setPhase("ringing")
+                    }}
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-cream text-[15px] font-semibold text-forest"
+                  >
                     <Phone className="size-4" /> {phase === "ended" ? "Call her again" : "Ring her phone"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("pay")
+                      setPhase("ringing")
+                    }}
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-cream/12 text-[14.5px] font-semibold text-cream"
+                  >
+                    Fast-forward: she asks “पैसा दे दूँ?”
                   </button>
                 </>
               )}
@@ -253,6 +293,19 @@ export default function CallPage() {
 
         {/* ---------- what Samjha would do, and when ---------- */}
         <section className="space-y-4">
+          {mode === "pay" && sent ? (
+            <div className="card rounded-3xl border-2 border-teal/40 p-5">
+              <div className="text-[12.5px] font-semibold uppercase tracking-wide text-teal">On the officer's screen · support, not collections</div>
+              <h2 className="mt-1 text-[18px] font-semibold">{loan.borrower.name.split(" ")[0]} asked to talk before her date</h2>
+              <p className="mt-1 text-[14.5px] leading-relaxed">
+                Loan {loan.id} · {LANGS.find(([l]) => l === lang)?.[1]} · short before the due date (asked Sakhi on the call). Call her to help.
+              </p>
+              <p className="mt-2 text-[13.5px] text-forest/70">Sent only after her yes. Nothing she said about her money was sent: just her loan, her language and the reason. It is in the support queue on Samjha's server now.</p>
+              <Link to="/lender" className="mt-3 inline-block text-[14px] font-semibold underline decoration-forest/30 underline-offset-2">
+                Open the lender dashboard's support queue
+              </Link>
+            </div>
+          ) : null}
           <div className="card rounded-3xl p-5">
             <h2 className="text-[18px] font-semibold">When Samjha would call {loan.borrower.name.split(" ")[0]}</h2>
             <p className="mt-1 text-[14px] text-forest/70">From her loan: {loan.months} instalments, due on the {loan.dueDay ?? 13}th. Calls only from {CALL_HOURS.from} am to {CALL_HOURS.to - 12} pm.</p>
@@ -274,6 +327,7 @@ export default function CallPage() {
               <li>First it names only Samjha and asks whether she can talk alone. The lender and her instalment come only after her yes. If she can't talk, she picks a safer time and nothing about her loan is said; nothing schedules that call yet. It protects what the call says, not the number it comes from: a reminder would come from the lender's 1600xx number.</li>
               <li>Right or wrong, she hears her instalment; the late fee is said again if she kept it to explain again (her yes, read from her own phone with her key, never from the lender).</li>
               <li>"{CALL_LINES[lang].ready.split("?")[0]}?" A no, or "paisa nahi hai", asks whether to tell the officer. Only her yes sends the loan, her language and the reason to the support queue, never collections.</li>
+              <li>"पैसा दे दूँ?" on the call: Sakhi asks her numbers one at a time (cash, what must be spent, money coming and how sure), by voice or keypad, and answers with the same rule as the app. Red asks whether to tell the officer; only her yes sends a support request, with none of her numbers in it. The fast-forward button starts the call there.</li>
               <li>"फ़ोन मत करना", or 9 on a menu, stops these calls. The call says it isn't recorded.</li>
               <li>Two late payments also go to support (the lender's own repayment data).</li>
               <li>Her low months and her other instalments' days stay on her phone: the heads-up before a lean month and the warning when three instalments fall in one week would run there, never on the lender's server. Designed and tested, not yet on her phone.</li>

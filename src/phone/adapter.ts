@@ -9,6 +9,7 @@
   say (Sarvam Bulbul audio) and whether to listen. The call's state travels with each turn.
 */
 import { callStep, startCall, type CallCtx, type CallEffect, type CallEvent, type CallLang, type CallState } from "./reminder"
+import { payStep, startPayCall, type PayCtx, type PayEffect, type PayState } from "./pay-call"
 import { callbackStep, startCallback, type CallbackCtx, type CallbackEffect, type CallbackEvent, type CallbackState, type Redeem } from "./callback"
 
 /** One live call, whatever carries it: a provider's webhook, the simulator, or a test. */
@@ -46,6 +47,32 @@ export async function runReminder(line: CallLine, ctx: CallCtx, hooks: { onEffec
     if (!listen) break
     const ev = await line.listen()
     ;({ state, effects } = callStep(state, ev, ctx))
+    if (ev.type === "hangup") break
+  }
+  hooks.onState?.(state)
+  line.hangup()
+  return state
+}
+
+/** "पैसा दे दूँ?" on the reminder call (pay-call.ts), over a line. */
+export async function runPayCall(line: CallLine, ctx: PayCtx, hooks: { onEffect?: (e: PayEffect) => void; onState?: (s: PayState) => void } = {}): Promise<PayState> {
+  let { state, effects } = startPayCall(ctx)
+  for (let turn = 0; turn < 20; turn++) {
+    hooks.onState?.(state)
+    let listen = false
+    for (const e of effects) {
+      hooks.onEffect?.(e)
+      if (e.kind === "say") await line.say(e.text, e.lang)
+      else if (e.kind === "listen") listen = true
+      else if (e.kind === "hangup") {
+        hooks.onState?.(state)
+        line.hangup()
+        return state
+      }
+    }
+    if (!listen) break
+    const ev = await line.listen()
+    ;({ state, effects } = payStep(state, ev, ctx))
     if (ev.type === "hangup") break
   }
   hooks.onState?.(state)

@@ -1,6 +1,6 @@
 /* The call runs over any line: here, a scripted one. */
 import { describe, expect, it } from "vitest"
-import { runReminder, type CallLine } from "./adapter"
+import { runPayCall, runReminder, type CallLine } from "./adapter"
 import { CALL_LINES, type CallCtx, type CallEffect, type CallEvent } from "./reminder"
 import { DEMO_LOAN } from "@/lib/kfs"
 
@@ -46,6 +46,19 @@ describe("a reminder call over a line", () => {
     const end = await runReminder(line, ctx, { onEffect: (e) => seen.push(e) })
     expect(end.step).toBe("done")
     expect(seen.some((e) => e.kind === "support")).toBe(false)
+    expect(line.hungUp).toBe(1)
+  })
+})
+
+describe("'paisa de doon?' over a line", () => {
+  it("asks, answers red, sends support only with her yes, and hangs up once", async () => {
+    const line = new ScriptedLine([{ type: "keys", digits: "1000" }, { type: "keys", digits: "500" }, { type: "heard", alts: ["कुछ नहीं"] }, { type: "keys", digits: "1" }])
+    const seen: string[] = []
+    const end = await runPayCall(line, ctx, { onEffect: (e) => seen.push(e.kind) })
+    expect(end.light).toBe("red")
+    expect(end.told).toBe(true)
+    expect(seen.filter((k) => k === "support")).toHaveLength(1)
+    expect(line.said.at(-1)).toContain("वसूली के लिए नहीं")
     expect(line.hungUp).toBe(1)
   })
 })
