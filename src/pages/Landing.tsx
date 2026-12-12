@@ -212,7 +212,7 @@ export default function Landing() {
           </p>
           <dl className="mt-10 grid grid-cols-3 divide-x divide-line border-y border-line">
             {[
-              ["~6 crore", "microfinance borrowers, almost all women"],
+              ["6.4 crore", "microfinance borrowers, 95% of them women"],
               ["1", "thumbprint on a paper she can't read"],
               ["0", "proof that she understood it"],
             ].map(([n, l], i) => (
@@ -222,7 +222,7 @@ export default function Landing() {
               </div>
             ))}
           </dl>
-          <div className="mt-3 text-[14px] text-forest/60">Borrower count: MFIN Micrometer, mid-2026, as reported.</div>
+          <div className="mt-3 text-[14px] text-forest/60">Borrowers: MFIN India Microfinance Review FY26 (31 Mar 2026). Share of women: Economic Survey 2025–26.</div>
         </motion.div>
         <div>
           <FrostedFolderLookbook
@@ -481,13 +481,13 @@ export default function Landing() {
       <section id="market" className="mx-auto max-w-6xl scroll-mt-20 px-5 pb-24">
         <Eyebrow hi="किसके लिए, और कितना बड़ा" />
         <motion.h2 {...up} className="h-section mt-4 max-w-3xl">
-          7.5 crore women borrow small loans. Since October 2024, each loan must be explained.
+          6.4 crore people borrow small loans, 95% of them women. Since October 2024, each loan must be explained.
         </motion.h2>
         <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            ["7.5 crore", "microfinance borrowers in India, almost all women", "MFIN Micrometer, June 2025"],
-            ["12.5 crore", "active microfinance loans", "MFIN Micrometer, June 2025"],
-            ["1 Oct 2024", "every loan must come with a Key Facts Statement", "RBI"],
+            ["6.4 crore", "microfinance borrowers in India: 95% women, 80% in villages", "MFIN India Microfinance Review FY26; Economic Survey 2025–26"],
+            ["10.1 crore", "microfinance loan accounts", "MFIN India Microfinance Review FY26 (31 Mar 2026)"],
+            ["1 Oct 2024", "every loan must come with a Key Facts Statement, explained in plain language", "RBI KFS circular, 15 Apr 2024"],
             ["₹30–90 crore", "a year, for microfinance alone: about 6 crore new loans × ₹5–15 a session", "Our estimate, not a market study"],
           ].map(([n, d, src], i) => (
             <motion.div key={n} {...up} transition={{ ...up.transition, delay: i * 0.06 }} className="card rounded-3xl p-6">
