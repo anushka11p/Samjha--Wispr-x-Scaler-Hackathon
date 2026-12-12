@@ -295,6 +295,15 @@ class Flow {
   restart() {
     this.dispatch({ type: "restart" })
   }
+  /** The two-screen demo (call-demo.ts): the officer gave her life, so she isn't asked about her work. */
+  beginWith(profile: Profile) {
+    this.micOpening = Promise.resolve()
+    this.dispatch({ type: "begin", profile })
+  }
+  /** The two-screen demo: a press on her phone's keypad, as keyEvent() reads it. */
+  press(ev: Event) {
+    this.dispatch(ev)
+  }
   /** The officer hands over and steps back, so her answers are her own. Recorded for the lender. */
   officerStepsAway() {
     this.dispatch({ type: "officerStepsAway" })
