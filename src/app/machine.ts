@@ -189,6 +189,8 @@ export type FlowState = {
     Sarathi only; payloadOf and recordOf never read it (profile.ts).
   */
   profile: Profile | null
+  /** the two-screen demo's call: her life (from the officer) shapes the words, the check is the five questions (not situations), and nothing says to hold a button */
+  fiveOnly: boolean
   pdraft: ProfileDraft
   /** what the lender sees of a "yes" without understanding: none of it costs her a question */
   checks: Omit<ChecksPayload, "aprGap">
@@ -319,7 +321,7 @@ export type Event =
   | { type: "previewVoice" }
   | { type: "dictated"; alts: string[]; error?: string }
   /** profile: hers, if it is already known (a returning borrower): her four questions are skipped */
-  | { type: "begin"; profile?: Profile | null }
+  | { type: "begin"; profile?: Profile | null; check?: "five" }
   | { type: "micOpened"; ok: boolean }
   | { type: "restart" }
   | { type: "officerStepsAway" }
@@ -453,6 +455,7 @@ const session = (env: Pick<Env, "now" | "uuid">) => ({
   clips: {},
   lastOk: null,
   profile: null as Profile | null,
+  fiveOnly: false,
   pdraft: { step: "work", p: emptyProfile(), redo: false } as ProfileDraft,
   checks: { trap: null, notSure: 0, officerAway: false } as FlowState["checks"],
   mode: "recall" as FlowState["mode"],
@@ -660,7 +663,8 @@ class Tx {
     no) she gave right herself, never one a situation's choice only touched.
   */
   private get doneLine() {
-    const answered = new Set(FACTS.filter((f) => this.s.facts[f].status === "passed" && this.s.facts[f].attempts.some((a) => a.ok && a.value !== null)))
+    // only an amount she said herself: a yes or a no is not her saying the amount
+    const answered = new Set(FACTS.filter((f) => this.s.facts[f].status === "passed" && this.s.facts[f].attempts.some((a) => a.ok && typeof a.value === "number")))
     return echoLine(this.s.lang, this.name, this.s.t, answered) ?? this.pack.say.allDone(this.name)
   }
   private get name() {
@@ -685,7 +689,7 @@ class Tx {
   }
   /** the check will be situations: her profile is known and her language has them */
   private get scenarioMode() {
-    return this.s.profile !== null && hasScenarios(this.s.lang)
+    return this.s.profile !== null && !this.s.fiveOnly && hasScenarios(this.s.lang)
   }
   /** the situations are being asked (not the officer's retry after them) */
   private get scenarioActive() {
@@ -778,7 +782,7 @@ class Tx {
       case "dictated":
         return this.applyDictation(ev.alts, ev.error)
       case "begin":
-        return this.beginSession(ev.profile ?? null)
+        return this.beginSession(ev.profile ?? null, ev.check === "five")
       case "micOpened":
         if (!ev.ok) this.patch({ recordAudio: false })
         return
@@ -959,11 +963,11 @@ class Tx {
     this.patch({ dictation: { text: best?.text ?? "", fields }, voiceIssue: alts.length ? null : this.s.voiceIssue })
   }
 
-  private beginSession(profile: Profile | null) {
+  private beginSession(profile: Profile | null, fiveOnly = false) {
     if (loanProblems(this.s.loan).length) return
     this.newScene()
     const keys = meaningKeys(this.s.t, this.env.rnd)
-    this.patch({ ...session(this.env), started: this.env.now, order: shuffle(FACTS, this.env.rnd), phase: "handover", roundStart: {}, keys, profile })
+    this.patch({ ...session(this.env), started: this.env.now, order: shuffle(FACTS, this.env.rnd), phase: "handover", roundStart: {}, keys, profile, fiveOnly })
     if (this.s.recordAudio && !this.env.android) this.do({ kind: "openMic" })
   }
 
@@ -1345,7 +1349,8 @@ class Tx {
     const id = this.newScene()
     if (this.s.metrics.checkFrom === null) this.metric({ checkFrom: this.env.perf })
     this.patch({ phase: "teachIntro", mode: "recall" })
-    this.speak(this.pack.say.teachIntro(this.answerMode), id, { to: "ask", qIndex: 0 })
+    // on the call (the two-screen demo) there is no button to hold: Sakhi listens after each question
+    this.speak(this.pack.say.teachIntro(this.s.fiveOnly ? "hands" : this.answerMode), id, { to: "ask", qIndex: 0 })
   }
 
   // ---------------- borrower: teach-back ----------------

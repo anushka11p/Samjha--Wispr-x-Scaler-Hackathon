@@ -295,10 +295,13 @@ class Flow {
   restart() {
     this.dispatch({ type: "restart" })
   }
-  /** The two-screen demo (call-demo.ts): the officer gave her life, so she isn't asked about her work. */
+  /**
+    The two-screen demo (call-demo.ts): the officer gave her life, so she isn't asked about her work.
+    Her life shapes the explanations; the check is the app's five questions, not situations.
+  */
   beginWith(profile: Profile) {
     this.micOpening = Promise.resolve()
-    this.dispatch({ type: "begin", profile })
+    this.dispatch({ type: "begin", profile, check: "five" })
   }
   /** The two-screen demo: a press on her phone's keypad, as keyEvent() reads it. */
   press(ev: Event) {
