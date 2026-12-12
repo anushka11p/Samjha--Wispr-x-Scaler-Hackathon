@@ -18,7 +18,7 @@ import { LANGS, PACKS } from "@/lib/i18n"
 import type { Lang } from "@/lib/numbers"
 import { cn, rupees } from "@/lib/utils"
 import { Link, useNavigate } from "react-router-dom"
-import { BarChart3, Volume2 } from "lucide-react"
+import { BarChart3, MonitorSmartphone, Volume2 } from "lucide-react"
 import { isNativeApp, serverAddress, setServer, useCloud } from "@/voice/cloud"
 import { voiceStatus } from "@/components/app/voice-status"
 
@@ -508,6 +508,9 @@ function Check({ lang }: { lang: Lang }) {
           >
             <Phone className="size-4" /> {first === "her" ? "She'll" : `${first} will`} do it by phone, from home
           </button>
+          <Link to="/demo" target="_top" className="mt-3 flex items-center justify-center gap-1.5 text-[14px] font-semibold text-teal">
+            <MonitorSmartphone className="size-4" /> Two-screen demo: officer and her call side by side
+          </Link>
         </>
       )}
       <More />

@@ -113,6 +113,9 @@ export default function Landing() {
             <a href="#lenders" className="hover:text-forest">
               For lenders
             </a>
+            <Link to="/demo" className="hover:text-forest">
+              Two-screen demo
+            </Link>
             <a href={GITHUB} target="_blank" rel="noreferrer" className="hover:text-forest">
               GitHub
             </a>
@@ -149,6 +152,9 @@ export default function Landing() {
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link to="/app" className="clay-tone clay-press flex items-center gap-2 rounded-full bg-forest px-6 py-3.5 text-[15px] font-medium text-cream">
                 <Mic className="size-4" /> Try it with your voice
+              </Link>
+              <Link to="/demo" className="clay clay-press flex items-center gap-2 rounded-full px-6 py-3.5 text-[15px] font-medium">
+                <MonitorSmartphone className="size-4" /> Two-screen demo
               </Link>
               <a href="#how" className="clay clay-press rounded-full px-6 py-3.5 text-[15px] font-medium">
                 How it works
