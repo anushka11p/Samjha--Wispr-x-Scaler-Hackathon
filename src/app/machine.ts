@@ -654,9 +654,13 @@ class Tx {
   private get fx() {
     return this.pack.facts(this.s.t)
   }
-  /** At her seal: what she showed she knows, said back in her loan's numbers (echo.ts); in the other languages, the usual well done. */
+  /**
+    At her seal: what she showed she knows, said back in her loan's numbers (echo.ts); in the other
+    languages, the usual well done. "You told me yourself" only for a fact whose amount (or yes or
+    no) she gave right herself, never one a situation's choice only touched.
+  */
   private get doneLine() {
-    const answered = new Set(FACTS.filter((f) => this.s.facts[f].status === "passed" && this.s.facts[f].tries > 0))
+    const answered = new Set(FACTS.filter((f) => this.s.facts[f].status === "passed" && this.s.facts[f].attempts.some((a) => a.ok && a.value !== null)))
     return echoLine(this.s.lang, this.name, this.s.t, answered) ?? this.pack.say.allDone(this.name)
   }
   private get name() {

@@ -56,7 +56,10 @@ describe("she hears what she showed she knows", () => {
     for (let seed = 1000; seed < 1010; seed++) {
       const { outcome, s, log } = runPersona(PERSONAS[0], seed)
       expect(outcome).toBe("understood")
-      const answered = FACTS.filter((f) => s.facts[f].status === "passed" && s.facts[f].tries > 0)
+      // "you told me yourself": a fact whose amount (or yes/no) she gave right herself, never one only a situation's choice touched
+      const answered = FACTS.filter((f) => s.facts[f].status === "passed" && s.facts[f].attempts.some((x) => x.ok && x.value !== null))
+      const choiceOnly = FACTS.filter((f) => s.facts[f].tries > 0 && !answered.includes(f))
+      if (choiceOnly.includes("monthly")) expect(saidIn(log).find((x) => x.includes("आपने खुद बताया"))).not.toContain("₹2,860")
       const end = saidIn(log).find((x) => x.includes("आपने खुद बताया"))!
       expect(end, `seed ${seed}`).toBeTruthy()
       // the same line, whatever form of her name the session uses

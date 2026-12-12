@@ -178,7 +178,7 @@ export default function CallPage() {
           <div className="px-6 pt-6 text-center">
             <div className="text-[13px] text-cream/60">{phase === "idle" ? "Her phone" : phase === "ringing" ? "Incoming call" : phase === "live" ? "On the call" : "Call ended"}</div>
             <div className="mt-1 text-[21px] font-semibold">Samjha</div>
-            <div className="text-[13px] text-cream/60">reminder call · no lender or amount until she's alone</div>
+            <div className="text-[13px] text-cream/60">{mode === "pay" ? "fast-forward · two days before her date, she's alone and asks “पैसा दे दूँ?”" : "reminder call · no lender or amount until she's alone"}</div>
           </div>
 
           <div ref={feed} className="noscroll mt-4 flex-1 space-y-2 overflow-y-auto px-4">
