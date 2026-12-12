@@ -9,6 +9,7 @@ import { useFlow, clipKey } from "@/app/flow"
 import { FACTS, type FactId } from "@/lib/kfs"
 import { PACKS } from "@/lib/i18n"
 import { sealCode } from "@/lib/record"
+import { guessLine, guessOf } from "@/lib/guess"
 import { situationOf } from "@/lib/scenarios"
 import { cn, rupees } from "@/lib/utils"
 import { FACT_TONE } from "./visuals"
@@ -152,6 +153,8 @@ export function OfficerSummary({ className }: { className?: string }) {
           <span className="opacity-80">Integrity code (SHA-256)</span>
         </div>
       ) : null}
+      {/* how strong the evidence is: for the lender, never said to her */}
+      {s.record && s.phase === "sealed" ? <p className="mt-2 text-[12.5px] leading-snug text-forest/65">{guessLine(guessOf(s.record))}</p> : null}
     </div>
   )
 }

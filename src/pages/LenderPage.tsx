@@ -16,6 +16,7 @@ import { AlertTriangle, ArrowLeft, BadgeCheck, Building2, Check, Download, Gradu
 import { Logo } from "@/components/app/parts"
 import { API } from "@/voice/cloud"
 import { SITUATIONAL } from "@/lib/scenarios"
+import { guessLine, guessOf } from "@/lib/guess"
 import { cn, rupees } from "@/lib/utils"
 import type { FactId } from "@/lib/kfs"
 
@@ -772,6 +773,7 @@ export default function LenderPage() {
                             )}
                           </div>
                           {s.scenarios?.length ? <Situations list={s.scenarios} /> : null}
+                          {s.record && s.outcome === "sealed" ? <p className="mt-1.5 text-[13px] text-forest/70">{guessLine(guessOf(s.record))}</p> : null}
                           {s.record ? (
                             <ul className="mt-2 space-y-0.5">
                               {s.record.facts.map((f) => (
