@@ -535,6 +535,69 @@ export default function Landing() {
           </table>
         </div>
         <p className="mt-3 text-[13px] text-forest/60">Our comparison; we will check it with lenders and borrowers.</p>
+        <h3 className="mt-12 text-[22px] font-semibold">Who else is near this</h3>
+        <p className="mt-2 max-w-3xl text-[15.5px] leading-relaxed text-forest/75">
+          Voice AI for lenders is already a busy market. From what these companies publish, they explain, sell, remind and record. None that we found asks her to say her own loan back and leaves proof of what she understood.
+        </p>
+        <div className="mt-6 grid gap-5 md:grid-cols-2">
+          {[
+            {
+              who: "Voice agents for lenders",
+              names: "Gnani.ai, Skit.ai, Sarvam's voice agents, YuVerse",
+              does: "Sales calls for loan offers, welcome calls after the loan is paid out, and collections, in many Indian languages.",
+              gap: "Their pages describe explaining and confirming, not a check that she understood. They call after the decision; Samjha sits at the moment of signing.",
+              links: [
+                ["Gnani.ai", "https://gnani.ai/agentic-ai-for-banking"],
+                ["Skit.ai", "https://skit.ai/in/"],
+                ["Sarvam", "https://www.sarvam.ai/voice-agents/pre-approved-loan-offers"],
+                ["YuVerse", "https://www.yuverse.ai/resources/posts/how-voice-ai-runs-welcome-and-onboarding-calls-for-personal-loans"],
+              ],
+            },
+            {
+              who: "Video KYC",
+              names: "HyperVerge, Signzy, IDfy",
+              does: "Prove who she is on a recorded video call. HyperVerge also offers recording the loan terms on video.",
+              gap: "A recording shows the terms were said, not that she understood them, and it needs a video call and a smartphone.",
+              links: [
+                ["HyperVerge", "https://hyperverge.co/solutions/video-kyc"],
+                ["Signzy", "https://www.signzy.com/blogs/digital-onboarding-with-video-kyc-is-the-future"],
+              ],
+            },
+            {
+              who: "Comprehension-check agents",
+              names: "Digiqt and similar custom builds",
+              does: "Describes an agent that explains the loan in her language, asks short questions and scores the answers. The closest idea to ours.",
+              gap: "A page offering custom builds: no named customers, and its figures are marked illustrative. We found no shipped product with results.",
+              links: [["Digiqt", "https://digiqt.com/ai-agent/financial-services/borrower-communication/vernacular-loan-disclosure-ai-agent-for-borrower-communication-in-financial-services/"]],
+            },
+            {
+              who: "Financial literacy apps",
+              names: "MFIN's app for microfinance clients",
+              does: "General lessons about money and loans, with audio, in six languages (launched 2017).",
+              gap: "Teaches loans in general, not her loan's numbers, and leaves no record for her or the lender.",
+              links: [["Business Standard", "https://www.business-standard.com/article/news-ani/mfin-launches-financial-literacy-app-for-microfinance-clients-in-six-languages-117042501057_1.html"]],
+            },
+          ].map((c) => (
+            <motion.div key={c.who} {...up} className="card rounded-3xl p-6">
+              <h4 className="text-[18px] font-semibold">{c.who}</h4>
+              <p className="mt-1 text-[14px] text-forest/60">{c.names}</p>
+              <p className="mt-3 text-[15px] leading-relaxed text-forest/80">{c.does}</p>
+              <p className="mt-2 text-[15px] leading-relaxed text-forest/80">
+                <b className="text-rose-ink">The gap:</b> {c.gap}
+              </p>
+              <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] text-forest/55">
+                {c.links.map(([t, u]) => (
+                  <a key={u} href={u} target="_blank" rel="noreferrer" className="underline decoration-forest/25 underline-offset-2 hover:text-forest">
+                    {t}
+                  </a>
+                ))}
+              </p>
+            </motion.div>
+          ))}
+        </div>
+        <p className="mt-4 max-w-3xl text-[13.5px] text-forest/60">
+          From the companies' own pages, read 12 Dec 2026; their products may do more than they publish. Voice agents are also possible partners: Samjha's check could run inside their calls, and Sarvam already powers our speech.
+        </p>
         <div className="mt-8 grid gap-5 md:grid-cols-3">
           {[
             ["Why voice wins", "She may not read the paper, but she can hear it and say it back. Saying it in her own words is the proof; a thumbprint can't be."],
