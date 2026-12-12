@@ -56,6 +56,7 @@ import { answerFor, matchIntent, EXTRA, INTENTS, type Intent } from "@/lib/ask"
 import type { SessionPayload, SignedReply } from "@/lib/sync"
 import { issueFromError, type VoiceIssue } from "@/voice/support"
 import { rupees, shuffle } from "@/lib/utils"
+import { echoLine } from "@/lib/echo"
 import { MEANING } from "@/lib/meaning"
 import { SAKHI } from "@/lib/sakhi"
 import { lenderSession } from "@/lib/domains"
@@ -652,6 +653,11 @@ class Tx {
   private get fx() {
     return this.pack.facts(this.s.t)
   }
+  /** At her seal: what she showed she knows, said back in her loan's numbers (echo.ts); in the other languages, the usual well done. */
+  private get doneLine() {
+    const answered = new Set(FACTS.filter((f) => this.s.facts[f].status === "passed" && this.s.facts[f].tries > 0))
+    return echoLine(this.s.lang, this.name, this.s.t, answered) ?? this.pack.say.allDone(this.name)
+  }
   private get name() {
     return this.pack.name(herName(this.s.loan.borrower.name, this.s.lang))
   }
@@ -858,7 +864,7 @@ class Tx {
       case "replayDone": {
         if (this.s.phase !== "sealed") return
         const id = this.newScene()
-        return this.speak(this.pack.say.allDone(this.name), id)
+        return this.speak(this.doneLine, id)
       }
       case "micDown":
         return this.micDown(ev.issue)
@@ -1589,7 +1595,7 @@ class Tx {
     if (tally) this.do({ kind: "tally", item: tally })
     this.do({ kind: "keep", record, hash })
     this.post("sealed")
-    this.speak(this.pack.say.allDone(this.name) + " " + EXTRA[this.s.lang].askPrompt, scene, { to: "listen" })
+    this.speak(this.doneLine + " " + EXTRA[this.s.lang].askPrompt, scene, { to: "listen" })
   }
 
   private synced(id: string, reply: SignedReply | "refused" | null) {

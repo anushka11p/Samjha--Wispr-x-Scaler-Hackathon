@@ -81,7 +81,7 @@ export const PERSONAS: Persona[] = [
 export type Outcome = "understood" | "officer" | "stuck"
 
 /** One whole session for a persona, from the officer handing over to sealed or handed back. */
-export function runPersona(p: Persona, seed: number, profile: Profile | null = sunita): { outcome: Outcome; s: FlowState } {
+export function runPersona(p: Persona, seed: number, profile: Profile | null = sunita): { outcome: Outcome; s: FlowState; log: Effect[] } {
   const env: Env = makeEnv({ rnd: seeded(seed), canListen: true })
   const log: Effect[] = []
   let s = fresh(env)
@@ -100,8 +100,8 @@ export function runPersona(p: Persona, seed: number, profile: Profile | null = s
   for (let n = 0; n < 80; n++) {
     const c: Ctx = { s, log, rnd, turn }
     const before = s.phase
-    if (s.phase === "sealed") return { outcome: "understood", s }
-    if (s.phase === "handback") return { outcome: "officer", s }
+    if (s.phase === "sealed") return { outcome: "understood", s, log }
+    if (s.phase === "handback") return { outcome: "officer", s, log }
     if (s.phase === "explain") go({ type: "nextCard" })
     else if (s.phase === "choose") {
       const tries = s.scen.results.length
@@ -120,7 +120,7 @@ export function runPersona(p: Persona, seed: number, profile: Profile | null = s
     } else break
     if (s.phase === before && n > 75) break
   }
-  return { outcome: s.phase === "sealed" ? "understood" : s.phase === "handback" ? "officer" : "stuck", s }
+  return { outcome: s.phase === "sealed" ? "understood" : s.phase === "handback" ? "officer" : "stuck", s, log }
 }
 
 const N = 300
