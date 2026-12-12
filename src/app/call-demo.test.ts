@@ -12,7 +12,7 @@ import { drive, fresh, makeEnv, seeded } from "./harness"
 import type { Effect, Event, FlowState } from "./machine"
 import { autoStep, keyEvent, stageOf } from "./call-demo"
 
-const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 8000, other: { kinds: [], monthly: 0 }, lowMonths: [] }
+const mohana: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 8000, other: { kinds: [], monthly: 0 }, lowMonths: [] }
 const quiet = { speaking: false, listening: false }
 
 /** the right keys for whatever she is asked now: yes or no, or an amount then # */
@@ -35,7 +35,7 @@ function call(seed: number, keysFor: (s: FlowState) => string = rightKeys, lang:
   go({ type: "setLang", lang })
   // as the demo page does: no microphone opens on its own; the presenter answers as her
   go({ type: "setHandsFree", on: false })
-  go({ type: "begin", profile: sunita, check: "five" })
+  go({ type: "begin", profile: mohana, check: "five" })
   go({ type: "officerStepsAway" })
   go({ type: "borrowerStart" })
   const seen: string[] = []
@@ -149,7 +149,7 @@ describe("the two-screen demo, day 1: the app's own check on a call", () => {
     const env = makeEnv({ rnd: seeded(1), canListen: true })
     let s = fresh(env)
     s = drive(s, { type: "setLoan", loan: DEMO_LOAN }, env)
-    s = drive(s, { type: "begin", profile: sunita }, env)
+    s = drive(s, { type: "begin", profile: mohana }, env)
     s = drive(s, { type: "borrowerStart" }, env)
     for (let n = 0; n < 30 && s.phase !== "choose" && s.phase !== "ask"; n++) {
       const ev = autoStep(s, quiet) ?? keyEvent(s, "1")

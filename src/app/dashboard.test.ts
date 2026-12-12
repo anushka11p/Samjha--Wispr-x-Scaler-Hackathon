@@ -85,12 +85,12 @@ describe("by kind of work: running totals only", () => {
     expect(stats([], true, { tally: t }).byArchetype).toEqual([{ archetype: "dairy", sessions: 5, sealedRate: 0.8 }])
   })
 
-  const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: [], monthly: null }, lowMonths: [] }
+  const mohana: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: [], monthly: null }, lowMonths: [] }
   it("the phone counts a session once it ends: her kind of work and whether it sealed, nothing more", () => {
     const env = makeEnv()
     let s = fresh(env)
     s = drive(s, { type: "setLoan", loan: { ...DEMO_LOAN, graceDays: 5 } }, env)
-    s = drive(s, { type: "begin", profile: sunita }, env)
+    s = drive(s, { type: "begin", profile: mohana }, env)
     expect(tallyOf({ ...s, phase: "sealed", mode: "scenario" })).toEqual({ archetype: "dairy", sealed: true })
     expect(tallyOf({ ...s, phase: "handback", mode: "scenario" })).toEqual({ archetype: "dairy", sealed: false })
     // the five questions, no profile, or a session that didn't end: not counted
@@ -101,13 +101,13 @@ describe("by kind of work: running totals only", () => {
 })
 
 describe("the phone sends its count once per session", () => {
-  const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: [], monthly: null }, lowMonths: [] }
+  const mohana: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: [], monthly: null }, lowMonths: [] }
   function toChoose(log: Effect[]) {
     const env = makeEnv({ canListen: false })
     let s = fresh(env)
     const go = (ev: Event) => (s = drive(s, ev, env, log))
     go({ type: "setLoan", loan: { ...DEMO_LOAN, graceDays: 5 } })
-    go({ type: "begin", profile: sunita })
+    go({ type: "begin", profile: mohana })
     go({ type: "officerStepsAway" })
     go({ type: "borrowerStart" })
     go({ type: "consent", yes: false })

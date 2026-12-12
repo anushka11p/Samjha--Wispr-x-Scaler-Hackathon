@@ -141,7 +141,7 @@ Fixed rules only: no AI model decides anything below. All of it is built and tes
 **Needs native review:** every new Marathi, Tamil and Kannada sentence (situations, Sarathi, profile, "क्या आप अकेली हैं?", the recording question, the reminder call, the call back and "what to explain again") is machine-drafted ([`NATIVE_REVIEW_SCENARIOS`](src/lib/scenario-lines.ts), [`NATIVE_REVIEW_NEEDS`](src/lib/needs-lines.ts), [`NATIVE_REVIEW_CALLBACK`](src/phone/callback.ts)). The newest Hindi lines (Sarathi's careful answers, "what to explain again", the call back and the reminder call's opening) were drafted by us and need a native speaker's check too.
 
 #### The dairy demo, one path (synthetic data)
-The sample lender and loan, and Sunita, a dairy borrower, are made up for the demo; nothing in it is a pilot result. [`dairy-demo.test.ts`](src/app/dairy-demo.test.ts) walks it in order, against the real server:
+The sample lender and loan, and Mohana, a dairy borrower, are made up for the demo; nothing in it is a pilot result. [`dairy-demo.test.ts`](src/app/dairy-demo.test.ts) walks it in order, against the real server:
 
 1. Her missed call. The call back names only Samjha, asks whether she can talk alone, asks her yes, and takes the six digits her officer made (simulated at `/#/callback`).
 2. Her screen opens her session with the call's key, with the grace days (5) and the due day (the 10th) the officer entered.
@@ -158,7 +158,7 @@ No phone call is placed, and no telephony provider (Exotel, Ozonetel or a Twilio
   - The call back names only Samjha: *"नमस्ते, मैं सखी हूँ, समझा सेवा से…"* Until her session is linked, the call holds no lender, loan or amount, so it has none to say.
   - *"क्या आप अभी अकेले में पाँच मिनट बात कर सकती हैं?"* If not, she picks a safer time (in an hour, this evening or tomorrow morning) and nothing about a loan is said. The time is offered, but nothing schedules the call yet.
   - Alone, she's asked to go on and told her voice is heard only to understand her answers, and nothing is recorded. A no ends the call.
-  - The officer makes them on the console, or from the app's last screen: **"Sunita will do it by phone, from home"** sends the same loan to the console, which starts her session and makes the six digits at once.
+  - The officer makes them on the console, or from the app's last screen: **"Mohana will do it by phone, from home"** sends the same loan to the console, which starts her session and makes the six digits at once.
   - Then she presses the six digits her officer made on the console. Spoken digits are refused, so no one nearby hears them.
   - **The six digits are a short-lived credential, not proof of who she is.** The console makes them only before any screen has opened the session. They work once, for 10 minutes, on one call, and the call that uses them becomes the session's one screen: a screen at the branch is then refused, and if a screen opened the code first, the call is told the digits are used. A call gets three tries, and 20 misses from one address in 10 minutes stop it trying. They link her call to her officer's session; they don't prove who she is.
   - Then the same machine runs. On a real call it would go on by voice; in the simulator her screen takes over with the call's key and asks its own first questions again, consent included.

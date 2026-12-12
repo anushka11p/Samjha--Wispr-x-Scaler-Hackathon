@@ -66,7 +66,7 @@ describe("what a reminder explains again, and her changes", () => {
   it("cleanNeeds keeps only the five facts with one of the three words, or refuses the lot", () => {
     const ok = { inHand: "shown", monthly: "again", total: "notYet", lateFee: "again", earlyPayoff: "shown" }
     expect(cleanNeeds(ok)).toEqual(ok)
-    expect(cleanNeeds({ ...ok, name: "Sunita" })).toBeNull()
+    expect(cleanNeeds({ ...ok, name: "Mohana" })).toBeNull()
     expect(cleanNeeds({ ...ok, lateFee: 3 })).toBeNull()
     expect(cleanNeeds({ ...ok, lateFee: "risky" })).toBeNull()
     expect(cleanNeeds({ monthly: "again" })).toBeNull()
@@ -77,7 +77,7 @@ describe("what a reminder explains again, and her changes", () => {
 
 describe("from a whole session through the machine", () => {
   // with her profile, the check is situations (a choice, then a number); without, the five pictures
-  const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
+  const mohana: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
   function sealed(wrongFirst: boolean) {
     const env: Env = makeEnv({ canListen: true })
     const log: Effect[] = []
@@ -85,7 +85,7 @@ describe("from a whole session through the machine", () => {
     const go = (ev: Event) => (s = drive(s, ev, env, log))
     go({ type: "setLoan", loan: { ...DEMO_LOAN, graceDays: 5 } })
     go({ type: "setLang", lang: "hi" })
-    go({ type: "begin", profile: sunita })
+    go({ type: "begin", profile: mohana })
     go({ type: "officerStepsAway" })
     go({ type: "borrowerStart" })
     go({ type: "consent", yes: true })

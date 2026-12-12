@@ -10,7 +10,7 @@ import { drive, fresh, makeEnv, seeded } from "@/app/harness"
 import type { Event } from "@/app/machine"
 import { FIVE_QUESTIONS_FLOOR, LIFE_TAP, SITUATIONS_FLOOR, guessOf } from "./guess"
 
-const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
+const mohana: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
 
 /** random tappers through the real check: pictures only (she said no to listening) */
 function tapperRate(profile: Profile | null, n: number) {
@@ -45,7 +45,7 @@ describe("the chance of passing by guessing", () => {
     expect(LIFE_TAP).toBe(0.75)
     expect(Math.round(1 / (SITUATIONS_FLOOR * LIFE_TAP))).toBe(39)
     // the demo loan has a fee, so the choice is asked
-    expect(Math.abs(tapperRate(sunita, 3000) - SITUATIONS_FLOOR * LIFE_TAP)).toBeLessThan(0.008)
+    expect(Math.abs(tapperRate(mohana, 3000) - SITUATIONS_FLOOR * LIFE_TAP)).toBeLessThan(0.008)
   })
 
   it("the five quick questions: about 1 in 10 (two are yes or no, and each gets a second try), and the simulation agrees", () => {

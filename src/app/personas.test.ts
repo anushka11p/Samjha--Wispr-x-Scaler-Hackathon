@@ -30,7 +30,7 @@ import type { Effect, Env, Event, FlowState } from "./machine"
 import { drive, fresh, heard, makeEnv, saidIn, seeded } from "./harness"
 
 const GRACE: Loan = { ...DEMO_LOAN, graceDays: 5 }
-const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
+const mohana: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
 const SL = SCENARIO_LINES.hi
 
 type Ctx = { s: FlowState; log: Effect[]; rnd: () => number; turn: number }
@@ -81,7 +81,7 @@ export const PERSONAS: Persona[] = [
 export type Outcome = "understood" | "officer" | "stuck"
 
 /** One whole session for a persona, from the officer handing over to sealed or handed back. */
-export function runPersona(p: Persona, seed: number, profile: Profile | null = sunita, loan: Loan = GRACE): { outcome: Outcome; s: FlowState; log: Effect[] } {
+export function runPersona(p: Persona, seed: number, profile: Profile | null = mohana, loan: Loan = GRACE): { outcome: Outcome; s: FlowState; log: Effect[] } {
   const env: Env = makeEnv({ rnd: seeded(seed), canListen: true })
   const log: Effect[] = []
   let s = fresh(env)
@@ -124,7 +124,7 @@ export function runPersona(p: Persona, seed: number, profile: Profile | null = s
 }
 
 const N = 300
-function rates(p: Persona, profile: Profile | null = sunita) {
+function rates(p: Persona, profile: Profile | null = mohana) {
   const out = { understood: 0, officer: 0, stuck: 0 }
   for (let i = 0; i < N; i++) out[runPersona(p, 1000 + i, profile).outcome]++
   return out

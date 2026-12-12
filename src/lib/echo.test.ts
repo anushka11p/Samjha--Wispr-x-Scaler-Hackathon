@@ -15,15 +15,15 @@ const all = new Set<FactId>(FACTS)
 
 describe("she hears what she showed she knows", () => {
   it("in Hindi: her name, each fact she got right in her loan's numbers, and that it's hers now", () => {
-    const line = echoLine("hi", "सुनीता", t, all)!
-    expect(line).toContain("सुनीता")
+    const line = echoLine("hi", "मोहना", t, all)!
+    expect(line).toContain("मोहना")
     expect(line).toContain("आपने खुद बताया")
     for (const amount of ["₹29,400", "₹2,860", "₹34,320", "₹250", "₹2", "₹100"]) expect(line).toContain(amount)
     expect(line).toContain("आपको याद है")
   })
 
   it("only the facts she answered right: a missed or unasked fact is never said as hers", () => {
-    const line = echoLine("hi", "सुनीता", t, new Set<FactId>(["monthly", "lateFee"]))!
+    const line = echoLine("hi", "मोहना", t, new Set<FactId>(["monthly", "lateFee"]))!
     expect(line).toContain("₹2,860")
     expect(line).toContain("₹250")
     expect(line).not.toContain("₹29,400")
@@ -31,13 +31,13 @@ describe("she hears what she showed she knows", () => {
   })
 
   it("nothing she answered herself: no read-back, the usual well done instead", () => {
-    expect(echoLine("hi", "सुनीता", t, new Set())).toBeNull()
+    expect(echoLine("hi", "मोहना", t, new Set())).toBeNull()
   })
 
   it("in five languages, and never a percentage or 'APR' in any", () => {
     expect(ECHO_LANGS).toEqual(["hi", "mr", "ta", "kn", "en"])
     for (const lang of ECHO_LANGS) {
-      const line = echoLine(lang, "Sunita", t, all)!
+      const line = echoLine(lang, "Mohana", t, all)!
       expect(line, lang).toContain("₹2,860")
       expect(line, lang).not.toMatch(/%|APR|percent|प्रतिशत/i)
     }
@@ -45,11 +45,11 @@ describe("she hears what she showed she knows", () => {
 
   it("no payoff charge, no fee: said as nothing to pay, never as ₹0", () => {
     const free = terms({ ...DEMO_LOAN, processingFee: 0, foreclosure: { pct: 0, withinMonths: 0 } })
-    for (const lang of ECHO_LANGS) expect(echoLine(lang, "Sunita", free, all), lang).not.toContain("₹0")
+    for (const lang of ECHO_LANGS) expect(echoLine(lang, "Mohana", free, all), lang).not.toContain("₹0")
   })
 
   it("the other six languages keep today's well done", () => {
-    for (const lang of LANGS.filter((l) => !(ECHO_LANGS as Lang[]).includes(l))) expect(echoLine(lang, "Sunita", t, all), lang).toBeNull()
+    for (const lang of LANGS.filter((l) => !(ECHO_LANGS as Lang[]).includes(l))) expect(echoLine(lang, "Mohana", t, all), lang).toBeNull()
   })
 
   it("in a whole session: sealed, she hears her own facts back, and only the ones she answered", () => {

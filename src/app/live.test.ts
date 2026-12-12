@@ -16,7 +16,7 @@ import type { Lang } from "@/lib/numbers"
 import type { Profile } from "@/lib/profile"
 
 const GRACE: Loan = { ...DEMO_LOAN, graceDays: 5 }
-const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
+const mohana: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
 const FIVE = ["hi", "mr", "ta", "kn", "en"] as const
 
 /** One borrower's session, driven event by event: s is always the latest state. */
@@ -37,7 +37,7 @@ function run(o: { lang?: Lang; profile?: Profile | null; canListen?: boolean; lo
 }
 const toConsent = (o: Parameters<typeof run>[0] = {}) =>
   run(o)
-    .go({ type: "begin", profile: o.profile === undefined ? sunita : o.profile })
+    .go({ type: "begin", profile: o.profile === undefined ? mohana : o.profile })
     .go({ type: "officerStepsAway" })
     .go({ type: "borrowerStart" })
 
@@ -129,7 +129,7 @@ describe("the kiosk's status: where she is, never what she said", () => {
   it("waiting, in progress, needs you (which facts), passed", () => {
     const r = run()
     expect(liveStatusOf(r.s)).toEqual({ status: "waiting", facts: [], recap: [] })
-    r.go({ type: "begin", profile: sunita }).go({ type: "officerStepsAway" })
+    r.go({ type: "begin", profile: mohana }).go({ type: "officerStepsAway" })
     expect(liveStatusOf(r.s).status).toBe("waiting")
     r.go({ type: "borrowerStart" })
     expect(liveStatusOf(r.s)).toEqual({ status: "inProgress", facts: [], recap: [] })

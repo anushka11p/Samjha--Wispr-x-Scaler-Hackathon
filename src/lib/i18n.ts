@@ -834,8 +834,10 @@ const en: Pack = {
 export const PACKS: Record<Lang, Pack> = { hi, mr, ta, kn, bn, te, gu, pa, ml, or, en }
 export const LANGS: Lang[] = ["hi", "mr", "ta", "kn", "bn", "te", "gu", "pa", "ml", "or", "en"]
 
-/** The demo borrower's name in each script; any other name is said as the officer typed it. */
+/** The demo borrower's name in each script (Mohana; Sunita before 12 Dec 2026); any other name is said as the officer typed it. */
 const NATIVE_NAMES: Record<string, Record<Lang, string>> = {
+  mohana: { hi: "मोहना", mr: "मोहना", ta: "மோகனா", kn: "ಮೋಹನಾ", bn: "মোহনা", te: "మోహన", gu: "મોહના", pa: "ਮੋਹਨਾ", ml: "മോഹന", or: "ମୋହନା", en: "Mohana" },
+  // the earlier demo borrower: copies and saved loans made before the rename still say her name right
   sunita: { hi: "सुनीता", mr: "सुनीता", ta: "சுனிதா", kn: "ಸುನೀತಾ", bn: "সুনীতা", te: "సునీత", gu: "સુનીતા", pa: "ਸੁਨੀਤਾ", ml: "സുനിത", or: "ସୁନୀତା", en: "Sunita" },
 }
 export function herName(fullName: string, lang: Lang) {

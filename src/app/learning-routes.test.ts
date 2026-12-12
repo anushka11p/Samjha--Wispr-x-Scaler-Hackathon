@@ -75,10 +75,10 @@ describe("her record: her key reads, changes and deletes it", () => {
 
 describe("only what is needed, and nothing the lender can reach", () => {
   it("keeps her language and the five words only: a name, a loan or a phone sent along is dropped", async () => {
-    const { id, key } = await keep({ lang: "mr", needs, name: "Sunita Devi", loanId: "LN-2041", phone: "9876543210" })
+    const { id, key } = await keep({ lang: "mr", needs, name: "Mohana Devi", loanId: "LN-2041", phone: "9876543210" })
     const file = fs.readFileSync(path.join(process.env.DATA_DIR!, "learning.json"), "utf8")
     expect(file).toContain(id)
-    for (const s of ["Sunita", "LN-2041", "9876543210", key]) expect(file).not.toContain(s)
+    for (const s of ["Mohana", "LN-2041", "9876543210", key]) expect(file).not.toContain(s)
     expect(Object.keys(await (await send("GET", `/me/${id}`, undefined, key)).json()).sort()).toEqual(["at", "lang", "needs", "updated"])
   })
 

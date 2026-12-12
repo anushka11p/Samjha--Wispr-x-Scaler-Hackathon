@@ -1,6 +1,6 @@
 // Sample sessions so the lender dashboard isn't empty on day one. Every one is marked
 // sample: true, shown as "sample" in the dashboard, and can be cleared with one click.
-const NAMES = ["Sunita", "Rekha", "Kamala", "Lakshmi", "Meena", "Savita", "Anjali", "Pushpa", "Radha", "Geeta", "Usha", "Shanti"]
+const NAMES = ["Sarita", "Rekha", "Kamala", "Lakshmi", "Meena", "Savita", "Anjali", "Pushpa", "Radha", "Geeta", "Usha", "Shanti"]
 const OFFICERS = [
   ["R. Yadav", "Barhaj"],
   ["S. Patil", "Baramati"],

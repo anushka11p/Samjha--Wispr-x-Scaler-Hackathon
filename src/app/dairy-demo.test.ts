@@ -1,6 +1,6 @@
 /*
   The dairy demo, one path, in order. Synthetic throughout: the sample lender and loan
-  (DHR-2026-0417) and Sunita, a dairy borrower made up for the demo. Nothing here is a pilot result.
+  (DHR-2026-0417) and Mohana, a dairy borrower made up for the demo. Nothing here is a pilot result.
   The real modules and the real server on a spare port; no mocks.
 
     her missed call: the call back names only Samjha, asks if she can talk alone, gets her yes,
@@ -50,7 +50,7 @@ const SL = SCENARIO_LINES.hi
 /** her loan paper states five grace days and the 10th as the due day; the demo's "today" is 6 Dec 2025 (harness) */
 const LOAN: Loan = { ...DEMO_LOAN, graceDays: 5, dueDay: 10 }
 const settings = { handsFree: true, fastVoice: false, voiceEngine: "natural" as const, speaker: "", recordAudio: false }
-/** Sunita, by voice: milk, every day, less in summer, ₹15,000 and ₹9,000, a chit fund of ₹1,000. */
+/** Mohana, by voice: milk, every day, less in summer, ₹15,000 and ₹9,000, a chit fund of ₹1,000. */
 const SUNITA = [heard("मैं दूध बेचती हूँ"), heard("रोज़ आता है, गर्मी में कम"), heard("अच्छे महीने में पंद्रह हज़ार, मुश्किल महीने में नौ हज़ार"), heard("चिट फंड में हर महीने एक हज़ार")]
 
 /** Her screen, from the loan the session holds: her yes again, alone, her four questions by voice, then her paper's first card. */

@@ -35,7 +35,7 @@ export const DEMO_LOAN: Loan = {
   // a fixed-rate shop loan: RBI bars prepayment penalties on microfinance and floating-rate loans,
   // so a loan that carries an early-payoff charge can't honestly be labelled one
   product: "Small business loan · fixed rate",
-  borrower: { name: "Sunita Devi", place: "Barhaj, Deoria, Uttar Pradesh" },
+  borrower: { name: "Mohana Devi", place: "Barhaj, Deoria, Uttar Pradesh" },
   officer: "R. Yadav",
   amount: 30000,
   processingFee: 600,
@@ -101,7 +101,7 @@ export function loanProblems(l: Loan): string[] {
   return p
 }
 
-/** "Sunita Devi" → "Sunita". Her copy and the voice use the first name only. */
+/** "Mohana Devi" → "Mohana". Her copy and the voice use the first name only. */
 export const firstNameOf = (name: string) => name.trim().split(/\s+/)[0] ?? ""
 
 export type FactKind = "number" | "yesno"

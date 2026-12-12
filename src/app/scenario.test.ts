@@ -19,7 +19,7 @@ import { drive, fresh, heard, makeEnv, saidIn, seeded } from "./harness"
 const SL = SCENARIO_LINES
 /** the demo loan with five grace days, so all three answers can be right */
 const GRACE: Loan = { ...DEMO_LOAN, graceDays: 5 }
-const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
+const mohana: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
 
 type Opts = { lang?: Lang; profile?: Profile | null; tap?: boolean; seed?: number; loan?: Loan }
 
@@ -30,7 +30,7 @@ function toCheck(o: Opts = {}, log: Effect[] = []): { s: FlowState; env: Env } {
   const go = (ev: Event) => (s = drive(s, ev, env, log))
   go({ type: "setLoan", loan: o.loan ?? GRACE })
   go({ type: "setLang", lang: o.lang ?? "hi" })
-  go({ type: "begin", profile: o.profile === undefined ? sunita : o.profile })
+  go({ type: "begin", profile: o.profile === undefined ? mohana : o.profile })
   go({ type: "officerStepsAway" })
   go({ type: "borrowerStart" })
   go({ type: "consent", yes: !o.tap })

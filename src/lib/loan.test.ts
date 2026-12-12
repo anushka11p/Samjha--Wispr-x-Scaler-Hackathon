@@ -139,7 +139,7 @@ describe("the record and her copy", () => {
 
   it("keeps only her first name, the loan's numbers and her consent", () => {
     const r = buildRecord("hi", 1, facts, DEMO_LOAN, { voice: true, keepAudio: false }, META, 2)
-    expect(r.borrower).toBe("Sunita")
+    expect(r.borrower).toBe("Mohana")
     expect(r.loan.emi).toBe(2860)
     expect(r.consent).toEqual({ voice: 1, keepAudio: 0, at: 5 })
     expect(loanFromRecord(r).foreclosure).toEqual(DEMO_LOAN.foreclosure)
@@ -170,7 +170,7 @@ describe("the record and her copy", () => {
     const v2 = {
       v: 2 as const,
       loan: snapshot(DEMO_LOAN),
-      borrower: "Sunita",
+      borrower: "Mohana",
       lang: "hi" as const,
       consent: { voice: 1 as const, keepAudio: 0 as const },
       started: 1,

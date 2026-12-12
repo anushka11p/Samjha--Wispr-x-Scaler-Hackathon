@@ -45,9 +45,9 @@ function untilCard(s: FlowState, f: (typeof FACTS)[number], log: Effect[] = []) 
   throw new Error(`the ${f} card never came`)
 }
 
-/** Sunita, by voice in Hindi: milk, every day, less in summer, ₹15,000 and ₹9,000, a chit fund of ₹1,000. */
+/** Mohana, by voice in Hindi: milk, every day, less in summer, ₹15,000 and ₹9,000, a chit fund of ₹1,000. */
 const SUNITA = [heard("मैं दूध बेचती हूँ"), heard("रोज़ आता है, गर्मी में कम"), heard("अच्छे महीने में पंद्रह हज़ार, मुश्किल महीने में नौ हज़ार"), heard("चिट फंड में हर महीने एक हज़ार")]
-const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
+const mohana: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
 
 describe("her four questions, by voice", () => {
   it("asks them in order, reads them back, and keeps nothing until she says yes", () => {
@@ -57,15 +57,15 @@ describe("her four questions, by voice", () => {
     expect(last(log)).toBe(P.hi.workAsk)
     s = run(s, SUNITA, log)
     expect(s.pdraft.step).toBe("readback")
-    expect(s.pdraft.p).toEqual(sunita)
-    expect(last(log)).toBe(readBack(sunita, "hi"))
+    expect(s.pdraft.p).toEqual(mohana)
+    expect(last(log)).toBe(readBack(mohana, "hi"))
     expect(s.profile).toBeNull()
     expect(log.some((e) => e.kind === "keepProfile")).toBe(false)
 
     const after: Effect[] = []
     s = run(s, [heard("हाँ")], after)
-    expect(s.profile).toEqual(sunita)
-    expect(after.find((e) => e.kind === "keepProfile")).toEqual({ kind: "keepProfile", key: borrowerKey(DEMO_LOAN.borrower), profile: sunita })
+    expect(s.profile).toEqual(mohana)
+    expect(after.find((e) => e.kind === "keepProfile")).toEqual({ kind: "keepProfile", key: borrowerKey(DEMO_LOAN.borrower), profile: mohana })
     expect(said(after)[0]).toBe(P.hi.thanks)
     expect(s.phase).toBe("explain")
     // the check starts: the first situation's card, told just before it
@@ -76,7 +76,7 @@ describe("her four questions, by voice", () => {
   it("'it's right' is a yes too", () => {
     for (const yes of ["सही है", "ठीक है"]) {
       const s = run(toLife("hi"), [...SUNITA, heard(yes)])
-      expect(s.profile).toEqual(sunita)
+      expect(s.profile).toEqual(mohana)
     }
   })
 
@@ -84,7 +84,7 @@ describe("her four questions, by voice", () => {
     const log: Effect[] = []
     let s = run(toLife("hi"), [...SUNITA, heard("हाँ")], log)
     s = untilCard(s, "monthly", log)
-    expect(last(log)).toContain(unitLine(s.t, sunita, "hi"))
+    expect(last(log)).toContain(unitLine(s.t, mohana, "hi"))
     expect(last(log)).toContain("एक किश्त यानी लगभग 10 दिन की दूध की कमाई")
     // one picture, not two: with her units, the day's-money line isn't said as well; her income never is
     expect(last(log)).not.toContain("रोज़ लगभग")
@@ -149,7 +149,7 @@ describe("her four questions, by voice", () => {
     ]
     for (const [lang, answers] of cases) {
       const s = run(toLife(lang), answers.map((a) => heard(a)))
-      expect(s.profile, lang).toEqual({ ...sunita, lowMonths: [] })
+      expect(s.profile, lang).toEqual({ ...mohana, lowMonths: [] })
     }
   })
 })
@@ -168,7 +168,7 @@ describe("by pictures", () => {
     s = run(s, [{ type: "profileAmount", value: 9000 }, { type: "profileOther", value: 1000 }])
     expect(s.pdraft.step).toBe("readback")
     s = run(s, [{ type: "profileConfirm", yes: true }])
-    expect(s.profile).toEqual({ ...sunita, other: { kinds: [], monthly: 1000 } })
+    expect(s.profile).toEqual({ ...mohana, other: { kinds: [], monthly: 1000 } })
   })
 
   it("a second tap on yes while she says thanks changes nothing: the thanks isn't started again", () => {
@@ -210,8 +210,8 @@ describe("a read-back that's wrong", () => {
     expect(s.pdraft.p.archetype).toBe("other")
     s = run(s, [heard("सिलाई")], log)
     expect(s.pdraft.step).toBe("readback")
-    expect(s.pdraft.p).toEqual({ ...sunita, archetype: "tailoring" })
-    expect(last(log)).toBe(readBack({ ...sunita, archetype: "tailoring" }, "hi"))
+    expect(s.pdraft.p).toEqual({ ...mohana, archetype: "tailoring" })
+    expect(last(log)).toBe(readBack({ ...mohana, archetype: "tailoring" }, "hi"))
   })
 
   it("'no' alone asks which part; tapping 'how much' asks both amounts again", () => {
@@ -222,7 +222,7 @@ describe("a read-back that's wrong", () => {
     expect(s.pdraft.p).toMatchObject({ good: null, bad: null })
     s = run(s, [heard("बारह हज़ार और सात हज़ार")])
     expect(s.pdraft.step).toBe("readback")
-    expect(s.pdraft.p).toEqual({ ...sunita, good: 12000, bad: 7000 })
+    expect(s.pdraft.p).toEqual({ ...mohana, good: 12000, bad: 7000 })
   })
 
   it("if she can't say which part, all four are asked again", () => {
@@ -249,11 +249,11 @@ describe("she can always decline", () => {
 describe("asked once", () => {
   it("a returning borrower isn't asked again: straight to the loan, in her units", () => {
     const log: Effect[] = []
-    let s = toLife("hi", log, sunita)
+    let s = toLife("hi", log, mohana)
     expect(s.phase).toBe("explain")
     expect(said(log)).not.toContain(P.hi.workAsk)
     s = untilCard(s, "monthly", log)
-    expect(last(log)).toContain(unitLine(s.t, sunita, "hi"))
+    expect(last(log)).toContain(unitLine(s.t, mohana, "hi"))
   })
 
   it("the six other languages ask nothing about her money: straight to the loan", () => {
@@ -282,7 +282,7 @@ describe("asked once", () => {
 })
 
 describe("the firewall: the lender never gets her profile", () => {
-  /** Sunita's whole session: profile by voice, then situations from her life (scenarios.ts), every answer right. */
+  /** Mohana's whole session: profile by voice, then situations from her life (scenarios.ts), every answer right. */
   function sealed() {
     let s = run(toLife("hi"), [...SUNITA, heard("हाँ")])
     expect(s.mode).toBe("scenario")

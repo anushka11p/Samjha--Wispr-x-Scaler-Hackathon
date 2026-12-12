@@ -13,8 +13,8 @@ import type { SessionPayload } from "./sync"
 const env = makeEnv()
 const run = (s: FlowState, events: Event[]) => events.reduce((x, ev) => drive(x, ev, env, []), s)
 
-/** Sunita in Hindi: her four answers by voice, her yes, every situation right, then Sarathi's five questions. */
-function sunitaAfterSarathi() {
+/** Mohana in Hindi: her four answers by voice, her yes, every situation right, then Sarathi's five questions. */
+function mohanaAfterSarathi() {
   let s = run(fresh(env), [{ type: "setLang", lang: "hi" }, { type: "begin" }, { type: "officerStepsAway" }, { type: "borrowerStart" }, { type: "consent", yes: true }, { type: "alone", yes: true }])
   s = run(s, [heard("मैं दूध बेचती हूँ"), heard("रोज़ आता है, गर्मी में कम"), heard("अच्छे महीने में पंद्रह हज़ार, मुश्किल महीने में नौ हज़ार"), heard("चिट फंड में हर महीने एक हज़ार"), heard("हाँ")])
   // each card comes just before the situation that needs it, and those left at the end
@@ -44,32 +44,32 @@ describe("the three domains", () => {
 
 describe("what the lender is sent", () => {
   it("has no field of hers, at any depth, after her profile and Sarathi", () => {
-    const s = sunitaAfterSarathi()
+    const s = mohanaAfterSarathi()
     const p = payloadOf(s, "sealed", "kfs0", env.now, "browser")
     expect([...keysIn(p)].filter((k) => (SUPPORT_FIELDS as readonly string[]).includes(k))).toEqual([])
     expect(HERS.filter((re) => re.test(JSON.stringify(p)))).toEqual([])
   })
 
   it("has no affordability: no level, no share of her income, not whether she has other loans", () => {
-    const p = payloadOf(sunitaAfterSarathi(), "sealed", "kfs0", env.now, "browser")
+    const p = payloadOf(mohanaAfterSarathi(), "sealed", "kfs0", env.now, "browser")
     expect(Object.keys(p.checks ?? {}).sort()).toEqual([...LENDER_CHECKS_FIELDS].sort())
     expect(JSON.stringify(p)).not.toMatch(/afford|share|otherLoans|income/)
   })
 
   it("does not carry what she asked Sakhi: her questions are hers", () => {
-    const p = payloadOf(sunitaAfterSarathi(), "sealed", "kfs0", env.now, "browser") as Record<string, unknown>
+    const p = payloadOf(mohanaAfterSarathi(), "sealed", "kfs0", env.now, "browser") as Record<string, unknown>
     expect(p.asked).toBeUndefined()
   })
 
   it("the sealed record has none of it either", () => {
-    const r = recordOf(sunitaAfterSarathi(), "kfs0", env.now)
+    const r = recordOf(mohanaAfterSarathi(), "kfs0", env.now)
     expect([...keysIn(r)].filter((k) => (SUPPORT_FIELDS as readonly string[]).includes(k))).toEqual([])
     expect(HERS.filter((re) => re.test(JSON.stringify(r)))).toEqual([])
   })
 })
 
 describe("lenderSession: the allowlist on the phone", () => {
-  const base = () => payloadOf(sunitaAfterSarathi(), "sealed", "kfs0", env.now, "browser")
+  const base = () => payloadOf(mohanaAfterSarathi(), "sealed", "kfs0", env.now, "browser")
 
   it("drops anything not on the list, at every level", () => {
     const p = base()
@@ -95,7 +95,7 @@ describe("lenderSession: the allowlist on the phone", () => {
 
 describe("the lender's server, a second allowlist", () => {
   it("drops her fields if they arrive anyway, and keeps no affordability", () => {
-    const p = payloadOf(sunitaAfterSarathi(), "sealed", "kfs0", env.now, "browser")
+    const p = payloadOf(mohanaAfterSarathi(), "sealed", "kfs0", env.now, "browser")
     const wrong = { ...p, profile: { archetype: "dairy", good: 15000 }, asked: ["missPayment"], checks: { ...p.checks, afford: { level: "over", share: 0.6, otherLoans: true } } }
     const e = normalizeSession(wrong)
     expect(e.asked).toBeUndefined()
@@ -104,7 +104,7 @@ describe("the lender's server, a second allowlist", () => {
   })
 
   it("never flags a session for what she earns", () => {
-    const p = payloadOf(sunitaAfterSarathi(), "sealed", "kfs0", env.now, "browser")
+    const p = payloadOf(mohanaAfterSarathi(), "sealed", "kfs0", env.now, "browser")
     const e = normalizeSession({ ...p, checks: { ...p.checks, afford: { level: "over", share: 0.9, otherLoans: true } } })
     expect(e.flags ?? []).not.toContain("over-half-income")
     expect(JSON.stringify(stats([e]))).not.toMatch(/afford/)

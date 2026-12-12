@@ -24,13 +24,13 @@ const session = (id: string, o: Record<string, unknown> = {}) =>
 
 describe("time and effort, measured apart", () => {
   it("the phone sends how long her profile and the check took, explanations said again and microphone failures: four numbers", () => {
-    const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: [], monthly: null }, lowMonths: [] }
+    const mohana: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: [], monthly: null }, lowMonths: [] }
     const env = makeEnv({ canListen: true })
     const log: Effect[] = []
     let s: FlowState = fresh(env)
     const go = (ev: Event) => (s = drive(s, ev, env, log))
     go({ type: "setLoan", loan: { ...DEMO_LOAN, graceDays: 5 } })
-    go({ type: "begin", profile: sunita })
+    go({ type: "begin", profile: mohana })
     go({ type: "officerStepsAway" })
     go({ type: "borrowerStart" })
     go({ type: "consent", yes: true })

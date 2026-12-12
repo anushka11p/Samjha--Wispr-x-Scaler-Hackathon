@@ -9,7 +9,7 @@ import { SCENARIO_LINES, sarathiLine, otherLine } from "./scenario-lines"
 import type { ScenarioLang } from "./scenarios"
 import { rupees } from "./utils"
 
-/** Sunita's loan: ₹2,860 a month, ₹250 if late; with 7 days of grace unless a test says otherwise */
+/** Mohana's loan: ₹2,860 a month, ₹250 if late; with 7 days of grace unless a test says otherwise */
 const t = terms({ ...DEMO_LOAN, graceDays: 7 })
 const noGrace = terms(DEMO_LOAN)
 /** stated as none on her paper, not left out */
