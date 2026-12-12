@@ -10,7 +10,7 @@ import { borrowerKey, emptyProfile, type Profile } from "@/lib/profile"
 import { PROFILE_LINES, readBack, unitLine } from "@/lib/profile-lines"
 import type { SessionPayload } from "@/lib/sync"
 import { normalizeSession } from "../../server/index.mjs"
-import { listenPlan, payloadOf, recordOf, type Effect, type Event, type FlowState } from "./machine"
+import { listenPlan, payloadOf, recordOf, step, type Effect, type Event, type FlowState } from "./machine"
 import { drive, fresh, heard, makeEnv, quiet, saidIn } from "./harness"
 
 const env = makeEnv()
@@ -169,6 +169,24 @@ describe("by pictures", () => {
     expect(s.pdraft.step).toBe("readback")
     s = run(s, [{ type: "profileConfirm", yes: true }])
     expect(s.profile).toEqual({ ...sunita, other: { kinds: [], monthly: 1000 } })
+  })
+
+  it("a second tap on yes while she says thanks changes nothing: the thanks isn't started again", () => {
+    let s = toLife("hi")
+    s = run(s, [{ type: "profileWork", archetype: "dairy" }, { type: "profileTiming", rhythm: "daily" }, { type: "profileAmount", value: 15000 }, { type: "profileAmount", value: 9000 }, { type: "profileOther", value: 1000 }])
+    expect(s.pdraft.step).toBe("readback")
+    const first = step(s, { type: "profileConfirm", yes: true }, env)
+    const thanks = first.effects.find((e): e is Extract<Effect, { kind: "say" }> => e.kind === "say")
+    if (!thanks?.next) throw new Error("the thanks should be said, then move on")
+    // an impatient second tap, a tap on "no" or "skip", while the thanks is still being said
+    for (const ev of [{ type: "profileConfirm", yes: true }, { type: "profileConfirm", yes: false }, { type: "profileSkip" }] as Event[]) {
+      const again = step(first.state, ev, env)
+      expect(again.effects).toEqual([])
+      expect(again.state).toEqual(first.state)
+    }
+    // the first thanks finishing still moves her on to the check
+    const on = drive(first.state, { type: "spoke", scene: thanks.scene, next: thanks.next }, env)
+    expect(on.phase).not.toBe("profile")
   })
 
   it("a skipped picture is left out, never guessed", () => {

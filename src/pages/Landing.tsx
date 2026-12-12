@@ -385,6 +385,58 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* ---------------- built beyond the APIs: what runs on our code, and every fallback ---------------- */}
+      <section id="depth" className="mx-auto max-w-6xl scroll-mt-20 px-5 pb-24">
+        <Eyebrow hi="API के आगे जो हमने बनाया" />
+        <motion.h2 {...up} className="h-section mt-4 max-w-3xl">
+          Speech is the only thing we rent. Everything that decides is our code.
+        </motion.h2>
+        <div className="mt-10 grid gap-5 lg:grid-cols-2">
+          <motion.div {...up} className="card rounded-3xl p-6 sm:p-8">
+            <h3 className="text-[20px] font-semibold">What we built</h3>
+            <ul className="mt-4 space-y-3 text-[15.5px] leading-relaxed text-forest/80">
+              {[
+                ["Number grammar", "Spoken Indian numbers in eleven languages, lakhs and crores, English words inside Hindi, Tamil fused forms, turned into rupees."],
+                ["Fixed rules", "Every answer is checked against her own Key Facts Statement: right, close, wrong or not heard. No model decides."],
+                ["Her life in rupees", "Four questions about her work turn the instalment into days of her own earnings. Her income stays on her phone."],
+                ["Situations, not quizzes", "A choice of three from her life plus one number; the check ends only when every fact of her loan has been shown."],
+                ["Sarathi", "\u201cCan I pay this?\u201d gets a green, amber or red from her own numbers, careful when she isn't sure."],
+                ["A record both sides trust", "SHA-256 integrity code, the lender's signature, and her own copy in a QR that replays in her language."],
+              ].map(([t, d]) => (
+                <li key={t} className="flex gap-3">
+                  <span className="mt-1 grid size-5 shrink-0 place-items-center rounded-full bg-moss/25">
+                    <Check className="size-3 text-forest" strokeWidth={3} />
+                  </span>
+                  <span>
+                    <b className="text-forest">{t}.</b> {d}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </motion.div>
+          <motion.div {...up} className="card rounded-3xl p-6 sm:p-8">
+            <h3 className="text-[20px] font-semibold">When something fails</h3>
+            <div className="mt-4 divide-y divide-line text-[15px]">
+              {[
+                ["Sarvam out of credits or down", "Chrome's own speech and the phone's voice take over; the officer's panel says so."],
+                ["No speech in this browser", "Firefox or Brave: she answers with pictures and the keypad."],
+                ["Mic blocked, or she'd rather not speak", "Pictures. A mic that didn't hear her never counts as her not understanding."],
+                ["A number misheard", "It's read back to her before it counts."],
+                ["No signal at the branch", "The session waits on the phone and is sent later, in order. One the server refuses is set aside so it can't block the rest."],
+                ["Someone is with her on a call", "Nothing about her loan is said. She picks a safer time."],
+                ["The officer coaches her", "The officer steps away, questions change every session, and instant perfect answers are flagged."],
+              ].map(([k, v]) => (
+                <div key={k} className="grid gap-1 py-3 sm:grid-cols-[0.9fr_1.1fr] sm:gap-4">
+                  <span className="font-semibold text-rose-ink">{k}</span>
+                  <span className="text-forest/80">{v}</span>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        </div>
+        <p className="mt-5 text-[14px] text-forest/65">About 930 automated tests run on every change. Built and tested on a demo loan; not yet used with real borrowers.</p>
+      </section>
+
       {/* ---------------- on a phone call: the simulators ---------------- */}
       <section id="calls" className="mx-auto max-w-6xl scroll-mt-20 px-5 pb-24">
         <Eyebrow hi="फ़ोन पर भी" />
@@ -417,6 +469,84 @@ export default function Landing() {
           ))}
         </div>
         <p className="mt-5 text-[14px] text-forest/65">Simulated: no phone call is placed yet, and no telephony provider is connected. The call rules are the same tested code a provider would run.</p>
+      </section>
+
+      {/* ---------------- who it's for, and how big ---------------- */}
+      <section id="market" className="mx-auto max-w-6xl scroll-mt-20 px-5 pb-24">
+        <Eyebrow hi="किसके लिए, और कितना बड़ा" />
+        <motion.h2 {...up} className="h-section mt-4 max-w-3xl">
+          7.5 crore women borrow small loans. Since October 2024, each loan must be explained.
+        </motion.h2>
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ["7.5 crore", "microfinance borrowers in India, almost all women", "MFIN Micrometer, June 2025"],
+            ["12.5 crore", "active microfinance loans", "MFIN Micrometer, June 2025"],
+            ["1 Oct 2024", "every loan must come with a Key Facts Statement", "RBI"],
+            ["₹30–90 crore", "a year, for microfinance alone: about 6 crore new loans × ₹5–15 a session", "Our estimate, not a market study"],
+          ].map(([n, d, src], i) => (
+            <motion.div key={n} {...up} transition={{ ...up.transition, delay: i * 0.06 }} className="card rounded-3xl p-6">
+              <div className="display tabular text-[clamp(30px,3vw,42px)] font-semibold leading-none tracking-tight text-teal">{n}</div>
+              <p className="mt-3 text-[15.5px] leading-snug text-forest/80">{d}</p>
+              <p className="mt-3 text-[12.5px] text-forest/55">{src}</p>
+            </motion.div>
+          ))}
+        </div>
+        <p className="mt-5 max-w-3xl text-[15.5px] leading-relaxed text-forest/75">
+          <b className="text-forest">Who first:</b> the loan officer at a microfinance lender, and the woman across the table who signs with a thumbprint. <b className="text-forest">Then:</b> small finance banks, gold and two-wheeler loans, and insurance, wherever a Key Facts Statement is handed to someone who can't easily read it.
+        </p>
+      </section>
+
+      {/* ---------------- competitive edge ---------------- */}
+      <section id="edge" className="mx-auto max-w-6xl scroll-mt-20 px-5 pb-24">
+        <Eyebrow hi="आवाज़ क्यों, और हम क्यों" />
+        <motion.h2 {...up} className="h-section mt-4 max-w-3xl">
+          Today, nothing checks that she understood.
+        </motion.h2>
+        <div className="card mt-10 overflow-x-auto rounded-3xl">
+          <table className="w-full min-w-[640px] text-left text-[15px]">
+            <thead>
+              <tr className="border-b border-line text-[13.5px] text-forest/65">
+                <th className="px-5 py-4 font-medium" />
+                {["Paper KFS", "Officer explains", "Video recording", "Samjha"].map((h) => (
+                  <th key={h} className={cn("px-4 py-4 font-semibold", h === "Samjha" && "text-teal")}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {[
+                ["In her language", "Often not", "Sometimes", "Sometimes", "Eleven languages"],
+                ["Works if she can't read", "No", "Yes", "Yes", "Voice and pictures"],
+                ["Checks that she understood", "No", "No", "No", "She says all five facts back"],
+                ["Proof both sides can replay", "Paper only", "No", "Who she is, not what she understood", "Her own answers, signed"],
+                ["Hard to coach", "–", "No", "No", "Questions change every session"],
+              ].map(([row, ...cells]) => (
+                <tr key={row}>
+                  <td className="px-5 py-3.5 font-semibold">{row}</td>
+                  {cells.map((c, i) => (
+                    <td key={i} className={cn("px-4 py-3.5 text-forest/75", i === 3 && "font-semibold text-teal")}>
+                      {c}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-[13px] text-forest/60">Our comparison; we will check it with lenders and borrowers.</p>
+        <div className="mt-8 grid gap-5 md:grid-cols-3">
+          {[
+            ["Why voice wins", "She may not read the paper, but she can hear it and say it back. Saying it in her own words is the proof; a thumbprint can't be."],
+            ["What's hard to copy", "The number grammar across eleven languages, situations from her own work, and fixed rules tested on every change. A chatbot can explain; it can't prove she understood, the same way every time."],
+            ["Why lenders adopt", "It fits the moment of signing on the officer's own phone, in about five minutes, and leaves a signed record for every dispute about fees."],
+          ].map(([t, d]) => (
+            <motion.div key={t} {...up} className="rounded-3xl bg-forest/[0.045] p-6">
+              <h3 className="text-[19px] font-semibold">{t}</h3>
+              <p className="mt-2 text-[15.5px] leading-relaxed text-forest/75">{d}</p>
+            </motion.div>
+          ))}
+        </div>
       </section>
 
       {/* ---------------- for lenders ---------------- */}
@@ -507,6 +637,32 @@ export default function Landing() {
               </motion.div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* ---------------- risks, and how we'd handle them ---------------- */}
+      <section id="risks" className="mx-auto max-w-6xl scroll-mt-20 px-5 pb-24">
+        <Eyebrow hi="क्या गलत हो सकता है" />
+        <motion.h2 {...up} className="h-section mt-4 max-w-3xl">
+          What could go wrong, and what we do about it.
+        </motion.h2>
+        <div className="mt-10 grid gap-5 md:grid-cols-2">
+          {[
+            ["Speech gets her wrong", "Accents, noise, a busy branch.", "A misheard answer is read back first; a mic that fails is never her failing. Pictures and the keypad always work."],
+            ["Speech costs rise or the service stops", "Sarvam is a paid API; free browser speech has no guarantee.", "Chrome's own speech already takes over. Sarvam lists speech-to-text at ₹30 an hour of audio, about ₹1.5 for a session where she talks two to three minutes."],
+            ["Officers game it", "Coaching her, or answering for her.", "The officer steps away; questions change every session; the lender's dashboard flags sessions where all five answers came right in under 1.5 seconds each."],
+            ["Her data is misused", "Her income, her voice, a call overheard at home.", "Her income never leaves her phone; recording is off unless she says yes; a call says nothing about her loan until she's alone. DPDP consent duties apply from about May 2027, and we build to them now."],
+            ["Branches won't spend the time", "Five minutes is a lot on a busy day.", "A returning borrower skips her profile; the pilot target is under five minutes, measured apart from her thinking time."],
+            ["It doesn't work for real borrowers yet", "Tested on a demo loan, not in a branch.", "A 500-borrower pilot against comparable branches, with recall checked a month later. Lines in languages other than Hindi and English were machine-drafted and need native review first."],
+          ].map(([t, why, fix], i) => (
+            <motion.div key={t} {...up} transition={{ ...up.transition, delay: i * 0.05 }} className="card rounded-3xl p-6">
+              <h3 className="text-[19px] font-semibold">{t}</h3>
+              <p className="mt-1 text-[14.5px] text-forest/60">{why}</p>
+              <p className="mt-3 text-[15.5px] leading-relaxed text-forest/80">
+                <b className="text-teal">What we do:</b> {fix}
+              </p>
+            </motion.div>
+          ))}
         </div>
       </section>
 

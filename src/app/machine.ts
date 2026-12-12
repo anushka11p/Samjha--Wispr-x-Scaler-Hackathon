@@ -117,7 +117,13 @@ export type AnswerMode = "hands" | "hold" | "tap"
 /** Jeevan Chitra's steps: four questions (the amounts can take two turns), the read-back, and which part to change. */
 export type ProfileStep = "work" | "timing" | "amounts" | "bad" | "other" | "readback" | "fix"
 /** The profile being asked, until she says it's right. redo: one part is being asked again, then the read-back. */
-export type ProfileDraft = { step: ProfileStep; p: Profile; redo: boolean }
+export type ProfileDraft = {
+  step: ProfileStep
+  p: Profile
+  redo: boolean
+  /** her yes to the read-back: the thanks is being said, and further taps on yes or no change nothing */
+  done?: boolean
+}
 
 export type FlowState = {
   phase: Phase
@@ -798,10 +804,11 @@ class Tx {
         if (this.atStep("other")) this.setDraft({ other: { kinds: ev.value ? this.s.pdraft.p.other.kinds : [], monthly: ev.value } }, "other")
         return
       case "profileConfirm":
-        if (!this.atStep("readback")) return
+        // an impatient second tap while she says thanks would start the thanks again
+        if (!this.atStep("readback") || this.s.pdraft.done) return
         return ev.yes ? this.profileDone() : this.runProfile("fix")
       case "profileFix":
-        if (this.atStep("readback") || this.atStep("fix")) this.profileFix(ev.part)
+        if ((this.atStep("readback") || this.atStep("fix")) && !this.s.pdraft.done) this.profileFix(ev.part)
         return
       case "profileSkip":
         return this.profileSkip()
@@ -1044,7 +1051,7 @@ class Tx {
     if (!hasProfile(this.s.lang)) return this.showCard(0)
     if (this.s.metrics.profileFrom === null) this.metric({ profileFrom: this.env.perf })
     const id = this.newScene()
-    this.patch({ silences: 0, phase: "profile", pdraft: { ...this.s.pdraft, ...draft, step } })
+    this.patch({ silences: 0, phase: "profile", pdraft: { ...this.s.pdraft, ...draft, step, done: undefined } })
     this.speak(this.profileLine(step), id, { to: "listen" })
   }
 
@@ -1118,7 +1125,7 @@ class Tx {
   private profileDone() {
     const p = this.s.pdraft.p
     const id = this.newScene()
-    this.patch({ profile: p })
+    this.patch({ profile: p, pdraft: { ...this.s.pdraft, done: true } })
     this.do({ kind: "keepProfile", key: borrowerKey(this.s.loan.borrower), profile: p })
     this.metric({ profileMs: this.since(this.s.metrics.profileFrom) })
     this.speak(this.P.thanks, id, { to: "check" })
@@ -1126,7 +1133,7 @@ class Tx {
 
   /** She'd rather not say: nothing is kept, and the loan is explained without her units. */
   private profileSkip() {
-    if (this.s.phase !== "profile") return
+    if (this.s.phase !== "profile" || this.s.pdraft.done) return
     const id = this.newScene()
     this.patch({ pdraft: { step: "work", p: emptyProfile(), redo: false } })
     this.metric({ profileMs: this.since(this.s.metrics.profileFrom) })
