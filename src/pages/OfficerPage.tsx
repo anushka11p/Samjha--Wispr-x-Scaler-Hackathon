@@ -62,7 +62,7 @@ export default function OfficerPage() {
     const st = flow.get()
     setError("")
     const c = await createLive({ loan: st.loan, lang: st.lang, settings: { handsFree: st.handsFree, fastVoice: st.fastVoice, voiceEngine: st.voiceEngine, speaker: st.speaker, recordAudio: st.recordAudio } })
-    if (!c) return setError("Couldn't reach Samjha's server. Check the connection and try again.")
+    if (!c) return setError("Couldn't reach Samjha's server, so there's no code for her screen. The public website has no server; on it, hand her this phone instead.")
     setLive(null)
     setGone(false)
     setSession(c)
@@ -120,7 +120,22 @@ export default function OfficerPage() {
             }} />
         ) : (
           <div className="relative flex h-full w-full flex-col bg-paper">
-            {error ? <div className="mx-4 mt-3 rounded-2xl bg-haldi/30 px-4 py-2.5 text-[14px]">{error}</div> : null}
+            {error ? (
+              <div className="mx-4 mt-3 rounded-2xl bg-haldi/30 px-4 py-2.5 text-[14px]">
+                {error}
+                {/* no server, no second screen: the same check still runs on this phone (/app) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    void flow.beginSession()
+                    navigate("/app")
+                  }}
+                  className="mt-2 flex items-center gap-1.5 font-semibold underline decoration-forest/40 underline-offset-4"
+                >
+                  Hand her this phone instead <ArrowRight className="size-4" />
+                </button>
+              </div>
+            ) : null}
             <div className="min-h-0 flex-1">
               <ConsoleStart.Provider value={() => void start()}>
                 <OfficerSetup />

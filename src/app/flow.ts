@@ -52,8 +52,12 @@ function loadSaved(): Partial<Saved> {
     const o = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "null")
     if (!o || typeof o !== "object") return {}
     const out: Partial<Saved> = {}
-    if (o.loan && typeof o.loan.amount === "number")
-      out.loan = { ...DEMO_LOAN, ...o.loan, borrower: { ...DEMO_LOAN.borrower, ...o.loan.borrower }, foreclosure: { ...DEMO_LOAN.foreclosure, ...o.loan.foreclosure } }
+    if (o.loan && typeof o.loan.amount === "number") {
+      const loan = { ...DEMO_LOAN, ...o.loan, borrower: { ...DEMO_LOAN.borrower, ...o.loan.borrower }, foreclosure: { ...DEMO_LOAN.foreclosure, ...o.loan.foreclosure } }
+      // the demo loan saved before its borrower was renamed: same place, old name. A real borrower keeps hers.
+      if (loan.borrower.name === "Sunita Devi" && loan.borrower.place === DEMO_LOAN.borrower.place) loan.borrower = { ...DEMO_LOAN.borrower }
+      out.loan = loan
+    }
     if (LANGS.includes(o.officerLang)) out.officerLang = o.officerLang
     if (LANGS.includes(o.lang)) out.lang = o.lang
     if (typeof o.handsFree === "boolean") out.handsFree = o.handsFree
