@@ -204,6 +204,8 @@ export async function say(text: string, lang: Lang): Promise<boolean> {
       if (parts[i + 1]) prefetchCloud(speakable(parts[i + 1], lang), lang, prefs.speaker, pace)
       const ok = await speakCloud(speakable(part, lang), lang, prefs.speaker, pace, () => my === gen)
       if (ok) continue
+      // stopped while it loaded (she cut in, or the officer did): not a failure, and nothing more is said
+      if (my !== gen) return false
       markCloudFailed() // the natural voice failed: finish on the phone's voice, and stay there
     }
     await speakOne(part, lang, my)

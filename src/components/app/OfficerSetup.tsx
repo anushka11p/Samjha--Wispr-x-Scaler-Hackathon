@@ -484,6 +484,12 @@ function Check({ lang }: { lang: Lang }) {
           ))}
         </ol>
       </section>
+      {consoleStart ? null : (
+        // in sight, not behind More: off unless the officer turns it on, and she is still asked first
+        <div className="card mt-3 rounded-2xl">
+          <Toggle label="Keep her voice answers" sub="Off by default. She is asked first; if she says no, nothing is kept. Playable in the record (desktop)." checked={s.recordAudio} onChange={(b) => flow.setRecordAudio(b)} />
+        </div>
+      )}
       {consoleStart ? (
         <Primary onClick={consoleStart}>
           Start on {first}'s screen <ArrowRight className="size-5" />
@@ -531,7 +537,6 @@ function More() {
             </div>
             <div className="card mt-3 divide-y divide-line rounded-2xl">
               <Toggle label="Hands-free" sub="Listens after each question. Pressing the mic still works." checked={s.handsFree} onChange={(b) => flow.setHandsFree(b)} />
-              <Toggle label="Keep her voice answers" sub="Only if she agrees. Playable in the record (desktop)." checked={s.recordAudio} onChange={(b) => flow.setRecordAudio(b)} />
               <Toggle label="Faster voice" sub="For demos and confident listeners." checked={s.fastVoice} onChange={(b) => flow.setFastVoice(b)} />
             </div>
             <VoicePanel />

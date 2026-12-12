@@ -2,7 +2,7 @@ import * as React from "react"
 import { Link } from "react-router-dom"
 import { motion } from "motion/react"
 import QRCode from "qrcode"
-import { ArrowRight, Check, Mic } from "lucide-react"
+import { ArrowRight, Check, Mic, MonitorSmartphone, Phone, PhoneIncoming } from "lucide-react"
 import ConfusedCrowdFooter from "@/components/ui/confused-crowd-footer"
 import { FrostedFolderLookbook } from "@/components/ui/frosted-folder-lookbook"
 import { Logo } from "@/components/app/parts"
@@ -106,6 +106,9 @@ export default function Landing() {
             </a>
             <a href="#how" className="hover:text-forest">
               How it works
+            </a>
+            <a href="#calls" className="hover:text-forest">
+              On a call
             </a>
             <a href="#lenders" className="hover:text-forest">
               For lenders
@@ -380,6 +383,40 @@ export default function Landing() {
             ))}
           </div>
         </div>
+      </section>
+
+      {/* ---------------- on a phone call: the simulators ---------------- */}
+      <section id="calls" className="mx-auto max-w-6xl scroll-mt-20 px-5 pb-24">
+        <Eyebrow hi="फ़ोन पर भी" />
+        <motion.h2 {...up} className="h-section mt-4 max-w-3xl">
+          No smartphone? A missed call, and Sakhi calls back.
+        </motion.h2>
+        <p className="mt-5 max-w-3xl text-[17px] leading-relaxed text-forest/75">
+          The same rules run over an ordinary phone call. Before saying anything about a loan, Sakhi asks whether she can talk alone. Try both calls by voice, typing or the keypad.
+        </p>
+        <div className="mt-10 grid gap-5 md:grid-cols-3">
+          {(
+            [
+              [PhoneIncoming, "/callback", "Her missed call, the call back", "It names only Samjha and asks if she's alone. Six digits from her officer link the call to her session: they work once, for ten minutes."],
+              [Phone, "/call", "The reminder, two days before", "One question: how much is the instalment? Not alone? She picks a safer time and hears nothing about her loan."],
+              [MonitorSmartphone, "/officer", "The officer's console", "The officer sets up the loan; her screen or her call opens it with a code. The console sees where she is, never what she says."],
+            ] as const
+          ).map(([Icon, to, t, d], i) => (
+            <motion.div key={to} {...up} transition={{ ...up.transition, delay: i * 0.08 }}>
+              <Link to={to} className="card clay-press flex h-full flex-col rounded-3xl p-6 hover:bg-cream">
+                <span className="grid size-11 place-items-center rounded-full bg-forest text-cream">
+                  <Icon className="size-5" />
+                </span>
+                <h3 className="mt-4 text-[20px] font-semibold tracking-[-0.01em]">{t}</h3>
+                <p className="mt-2 flex-1 text-[15.5px] leading-relaxed text-forest/75">{d}</p>
+                <span className="mt-4 flex items-center gap-1.5 text-[15px] font-semibold text-teal">
+                  Try it <ArrowRight className="size-4" />
+                </span>
+              </Link>
+            </motion.div>
+          ))}
+        </div>
+        <p className="mt-5 text-[14px] text-forest/65">Simulated: no phone call is placed yet, and no telephony provider is connected. The call rules are the same tested code a provider would run.</p>
       </section>
 
       {/* ---------------- for lenders ---------------- */}

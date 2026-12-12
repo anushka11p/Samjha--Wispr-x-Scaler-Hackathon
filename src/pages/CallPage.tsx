@@ -17,6 +17,7 @@ import { Logo } from "@/components/app/parts"
 import { runReminder, type CallLine } from "@/phone/adapter"
 import { CALL_LINES, type CallEvent, type CallLang, type CallState } from "@/phone/reminder"
 import { CALLBACK_LINES } from "@/phone/callback"
+import { Turns } from "@/phone/turns"
 import { CALL_HOURS, callsFor } from "@/phone/schedule"
 import { sendSupport } from "@/lib/sync"
 import { keyOnPhone, readKept } from "@/lib/kept"
@@ -76,19 +77,18 @@ export default function CallPage() {
   const [typed, setTyped] = React.useState("")
   const [digits, setDigits] = React.useState("")
   const [hearing, setHearing] = React.useState(false)
-  const pending = React.useRef<((e: CallEvent) => void) | null>(null)
+  // her turn: a tap while Samjha talks stops the voice and skips to her turn, as on a real phone
+  const [turns] = React.useState(() => new Turns<CallEvent>(hush))
   const feed = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
     feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" })
   }, [lines])
   React.useEffect(() => () => hush(), [])
 
-  const answer = (e: CallEvent, shown: string) => {
-    const r = pending.current
-    if (!r) return
-    pending.current = null
+  const answer = async (e: CallEvent, shown: string) => {
+    if (!(await turns.cutIn())) return
     setLines((x) => [...x, { who: "her", text: shown }])
-    r(e)
+    turns.answer(e)
   }
 
   const pickUp = async () => {
@@ -97,12 +97,13 @@ export default function CallPage() {
     setSent(false)
     setStopped(false)
     setEnd(null)
+    turns.reset()
     const line: CallLine = {
       say: async (text, l) => {
         setLines((x) => [...x, { who: "samjha", text }])
-        await say(text, l)
+        await turns.say(() => say(text, l))
       },
-      listen: () => new Promise<CallEvent>((res) => (pending.current = res)),
+      listen: () => turns.listen(),
       hangup: () => {
         hush()
         setPhase("ended")
@@ -120,8 +121,8 @@ export default function CallPage() {
     setPhase("ended")
   }
 
-  const press = (k: string) => {
-    if (!pending.current) return
+  const press = async (k: string) => {
+    if (!(await turns.cutIn())) return
     // a menu (1 or 2) answers at once; an amount waits for #
     if (step !== "ask") return answer({ type: "keys", digits: k }, `presses ${k}`)
     if (k === "#") {
@@ -131,7 +132,7 @@ export default function CallPage() {
   }
 
   const speak = async () => {
-    if (!pending.current || hearing) return
+    if (hearing || !(await turns.cutIn())) return
     setHearing(true)
     const h = await listen(lang)
     setHearing(false)
