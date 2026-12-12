@@ -4,18 +4,19 @@
   this device, and production would run the same machine behind a telephony webhook (adapter.ts).
 
   These rules are pure so the page and the tests share them:
-  - stageOf: what the officer's screen says. Where the call is, never what she said: no amount,
-    no choice, no right or wrong while it runs. At the end, sealed, or the facts to explain in
+  - stageOf: what the officer's screen says. Where the call is (her loan explained, five of five;
+    then asked back, question by question), never what she said: no amount, no right or wrong
+    while it runs. At the end, sealed, or the facts to explain in
     person.
-  - keyEvent: what a press on her phone's keypad means. 1 yes, 2 no; a situation's 1, 2 or 3;
-    the money in hand, 1 or 2 in the order Sakhi said them; an amount typed and ended with #.
+  - keyEvent: what a press on her phone's keypad means. 1 yes, 2 no (her consent, and a
+    yes-or-no question); an amount typed and ended with #.
   - autoStep: on a call there is no screen to tap "next": her loan is told card after card on its
     own, but never over Samjha's voice or while she is answering.
 */
 import type { FactId } from "@/lib/kfs"
 import type { Event, FlowState } from "./machine"
 
-export type DemoStage = "ready" | "calling" | "consent" | "story" | "situation" | "life" | "sealed" | "officer"
+export type DemoStage = "ready" | "calling" | "consent" | "story" | "questions" | "sealed" | "officer"
 export type Stage = { stage: DemoStage; label: string }
 
 const FACT_EN: Record<FactId, string> = {
@@ -44,10 +45,12 @@ export function stageOf(s: FlowState): Stage {
       return { stage: "officer", label: `Explain in person: ${weak.length ? weak.map((f) => FACT_EN[f]).join(", ") : "her loan"}` }
     }
   }
-  if (s.q?.life) return { stage: "life", label: "Money in hand, as a choice" }
-  if (s.mode === "scenario" && (s.phase === "choose" || s.q?.scenario)) return { stage: "situation", label: `Situation ${Math.max(1, s.scen.list.length)} from her life` }
-  if (s.mode === "scenario" && ["correct", "reexplain", "confirm", "pictures", "ask"].includes(s.phase) && s.scen.list.length) return { stage: "situation", label: `Situation ${s.scen.list.length} from her life` }
-  return { stage: "story", label: `Telling her loan in her own money · ${s.disclosed.length} of 5 told` }
+  if (["ask", "confirm", "pictures", "correct", "reexplain"].includes(s.phase)) {
+    const n = Math.min(5, s.qIndex + 1)
+    return { stage: "questions", label: `Asking it back in her words · question ${n} of 5` }
+  }
+  if (s.phase === "teachIntro") return { stage: "questions", label: "Asking it back in her words · question 1 of 5" }
+  return { stage: "story", label: `Explaining her loan · ${s.disclosed.length} of 5 explained` }
 }
 
 /** What a keypad press means now; null if it means nothing here (an amount without # yet). */
@@ -62,21 +65,11 @@ export function keyEvent(s: FlowState, keys: string): Event | null {
       return yes === null ? null : { type: "keep", yes }
     case "confirm":
       return yes === null ? null : { type: "confirmTap", yes }
-    case "choose": {
-      const n = Number(keys)
-      return n >= 1 && n <= 3 && /^\d$/.test(keys) ? { type: "choose", option: n - 1 } : null
-    }
     case "ask":
     case "pictures":
     case "reexplain": {
-      // the money in hand: 1 is the answer Sakhi said first, 2 the one she said second (variant 0: the full amount first)
-      if (s.q?.life) {
-        if (yes === null) return null
-        const full = s.t.amount
-        const less = s.t.inHand
-        const said = s.q.variant === 0 ? [full, less] : [less, full]
-        return { type: "heard", alts: [String(said[yes ? 0 : 1])], via: "typed", clip: null, auto: false }
-      }
+      // a yes-or-no question: 1 yes, 2 no (the words every language's reader takes)
+      if (s.q?.kind === "yesno") return yes === null ? null : { type: "heard", alts: [yes ? "yes" : "no"], via: "typed", clip: null, auto: false }
       if (!keys.endsWith("#")) return null
       const digits = keys.slice(0, -1)
       return /^\d+$/.test(digits) ? { type: "heard", alts: [digits], via: "typed", clip: null, auto: false } : null

@@ -5,9 +5,9 @@
   judges' captions can be turned on beside it. The presenter answers as her under the phone, by
   voice, typing or the keypad.
 
-  Day 1 runs the real session (machine.ts, through the app's own store): her yes, her loan told
-  in her own money, situations from her life, the money-in-hand question, sealed or back to the
-  officer. Day 20 runs "पैसा दे दूँ?" (phone/pay-call.ts): a red day with her yes lands in the
+  Day 1 runs the real session (machine.ts, through the app's own store) with the app's own check:
+  her yes, all five facts explained (her life from the officer shapes the words), then all five
+  asked back in her words; sealed, or back to the officer with what to explain. Day 20 runs "पैसा दे दूँ?" (phone/pay-call.ts): a red day with her yes lands in the
   officer's support inbox, never collections. Production would run the same machines behind a
   telephony webhook (phone/adapter.ts).
 */
@@ -35,9 +35,8 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"]
 const STEPS: Array<[DemoStage, string]> = [
   ["calling", "Ringing"],
   ["consent", "Alone, and her yes"],
-  ["story", "Her loan, in her money"],
-  ["situation", "Situations from her life"],
-  ["life", "Money in hand"],
+  ["story", "All five facts explained, in her money"],
+  ["questions", "Asked back in her words, five questions"],
   ["sealed", "Understood"],
 ]
 const loan = DEMO_LOAN
@@ -210,7 +209,7 @@ export default function DemoPage() {
       return setDigits((d) => (d + k).slice(0, 8))
     }
     const st = flow.get()
-    const amount = (st.phase === "ask" || st.phase === "pictures" || st.phase === "reexplain") && !st.q?.life
+    const amount = (st.phase === "ask" || st.phase === "pictures" || st.phase === "reexplain") && st.q?.kind !== "yesno"
     const keys = amount ? (k === "#" ? `${digits}#` : null) : k
     if (amount && k !== "#") return setDigits((d) => (d + k).slice(0, 8))
     const ev = keys ? keyEvent(st, keys) : null
@@ -470,7 +469,7 @@ export default function DemoPage() {
                   </button>
                 ))}
               </div>
-              <div className="mt-1.5 text-[12.5px] text-forest/55">{digits ? `typed ${digits}, then #` : s.q?.life ? "1 or 2: the answer she heard first, or second" : "1 yes · 2 no · a situation: 1, 2 or 3 · an amount, then #"}</div>
+              <div className="mt-1.5 text-[12.5px] text-forest/55">{digits ? `typed ${digits}, then #` : "1 yes · 2 no · an amount, then #"}</div>
             </div>
           ) : null}
         </section>
