@@ -399,7 +399,7 @@ npm run build
 
 None of the three ever got an amount right by voice. They pass only on pictures, at the guessing floor, and the bounds in the test fail if a change lets more through.
 
-**How strong the evidence is** ([`guess.ts`](src/lib/guess.ts)): every sealed record tells the lender how many people tapping at random would pass that check. That's about 1 in 29 for the situations alone, 1 in 39 with the "full ₹30,000 or a little less?" question after them, and about 1 in 10 for the five quick questions. Each figure is checked against 3,000 random tappers run through the real machine. The record also says how many of her right answers she said in her own words. She never hears this; it is for the lender.
+**How strong the evidence is** ([`guess.ts`](src/lib/guess.ts)): every sealed record tells the lender how many people tapping at random would pass that check. That's about 1 in 29 for the situations alone, 1 in 39 with the "full ₹30,000 or a little less?" question after them, and about 1 in 10 for the five quick questions. The 1 in 39 and the 1 in 10 are each checked against 3,000 random tappers run through the real machine; the 1 in 29 is the same formula without the last question (a loan with no fee). The record also says how many of her right answers she said in her own words. She never hears this; it is for the lender.
 
 **The limit:** these are clean typed words, not village speech, accents or a noisy branch, and not real borrowers. Coaching can't be caught by the check itself; the dashboard flags sessions where every answer came instantly. Whether a sealed check predicts repayment is a pilot question.
 
