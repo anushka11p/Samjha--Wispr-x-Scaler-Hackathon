@@ -18,6 +18,13 @@ vi.mock("./cloud", () => ({
 
 import { hush, say } from "./speech"
 
+/** until the natural voice has started loading: a fixed wait can be too short on a busy machine */
+async function loading(ms = 3000) {
+  const end = Date.now() + ms
+  while (!cloud.resolve && Date.now() < end) await new Promise((r) => setTimeout(r, 5))
+  expect(cloud.resolve).not.toBeNull()
+}
+
 describe("stopping Samjha while her natural voice loads", () => {
   beforeEach(() => {
     cloud.resolve = null
@@ -25,9 +32,9 @@ describe("stopping Samjha while her natural voice loads", () => {
   })
 
   it("isn't a failure of the voice, and the line isn't said in the phone's voice instead", async () => {
-    const t0 = Date.now()
     const done = say("नमस्ते।", "hi")
-    await new Promise((r) => setTimeout(r, 10))
+    await loading()
+    const t0 = Date.now()
     hush()
     expect(await done).toBe(false)
     expect(cloud.failed).toBe(0)
@@ -36,7 +43,7 @@ describe("stopping Samjha while her natural voice loads", () => {
 
   it("a real failure still falls back to the phone's voice", async () => {
     const done = say("नमस्ते।", "hi")
-    await new Promise((r) => setTimeout(r, 10))
+    await loading()
     cloud.resolve?.(false)
     expect(await done).toBe(true)
     expect(cloud.failed).toBe(1)

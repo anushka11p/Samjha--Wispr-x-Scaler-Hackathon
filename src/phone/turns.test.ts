@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest"
 import { Turns } from "./turns"
 
 const tick = () => new Promise((r) => setTimeout(r, 0))
+/** waits until it's true, not a fixed time: a busy machine can run timers late */
+async function until(ok: () => boolean, ms = 3000) {
+  const end = Date.now() + ms
+  while (!ok() && Date.now() < end) await new Promise((r) => setTimeout(r, 5))
+}
 
 /** A call that says its lines one by one, then waits for her, like runReminder over a line. */
 function fakeCall(t: Turns<string>, lines: string[]) {
@@ -23,7 +28,7 @@ describe("her turn on a simulated call", () => {
     const t = new Turns<string>(() => {})
     expect(t.answer("हाँ")).toBe(false)
     const c = fakeCall(t, ["नमस्ते"]) // not awaited: it waits for her
-    await new Promise((r) => setTimeout(r, 60))
+    await until(() => t.open)
     expect(t.open).toBe(true)
     expect(t.answer("हाँ")).toBe(true)
     await c.run
