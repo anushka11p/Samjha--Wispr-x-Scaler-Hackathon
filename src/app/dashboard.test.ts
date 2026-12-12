@@ -122,6 +122,8 @@ describe("the phone sends its count once per session", () => {
     if (now.q) now = go({ type: "picture", choice: now.q.expected })
     // the next situation's cards, or those left before the seal
     while (now.phase === "explain") now = go({ type: "nextCard" })
+    // and the money in hand, as the choice from her life
+    if (now.q?.life) now = go({ type: "picture", choice: now.q.expected })
     return now
   }
   const tallies = (log: Effect[]) => log.flatMap((e) => (e.kind === "tally" ? [e.item] : []))

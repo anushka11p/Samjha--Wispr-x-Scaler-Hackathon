@@ -61,6 +61,9 @@ const wrongOf = (sc: Scenario) => (sc.answer + 1) % 3
 /** Cards come just before the situation that needs them, and the ones no situation needed at the end: she goes on through each. */
 function onward(s: FlowState, env: Env, log: Effect[] = []) {
   while (s.phase === "explain") s = drive(s, { type: "nextCard" }, env, log)
+  // before her seal, the money in hand as a choice from her life (life.ts): answered right
+  if (s.q?.life && s.phase === "ask") s = onward(drive(s, sayNumber(s.lang as ScenarioLang, s.q.expected as number), env, log), env, log)
+  else if (s.q?.life && s.phase === "pictures") s = onward(drive(s, { type: "picture", choice: s.q.expected }, env, log), env, log)
   return s
 }
 
@@ -137,10 +140,11 @@ describe("two right in a row seal it; three at most", () => {
 
     const r = s.record!
     expect(r.sc).toEqual(s.scen.list.map((x) => ({ l: x.light, f: x.fact, c: 1, n: 1, ok: 1 })))
-    // never asked: explained, not failed (a choice is kept on the card it is about, a number on its own)
-    const asked = new Set<string>([...s.scen.list.map((x) => CARD_OF[x.tests.choice[0]]), ...s.scen.list.map((x) => x.fact)])
+    // never asked: explained, not failed (a choice is kept on the card it is about, a number on its own);
+    // the money in hand is asked once, as the choice from her life before the seal (life.ts)
+    const asked = new Set<string>([...s.scen.list.map((x) => CARD_OF[x.tests.choice[0]]), ...s.scen.list.map((x) => x.fact), "inHand"])
     for (const f of r.facts) expect(f.n > 0).toBe(asked.has(f.f))
-    expect(r.facts.find((f) => f.f === "inHand")).toMatchObject({ ok: 0, n: 0 })
+    expect(r.facts.find((f) => f.f === "inHand")).toMatchObject({ ok: 1, n: 1 })
 
     const p = payloadOf(s, "sealed", "kfs0", env.now, "browser")
     expect(p.mode).toBe("scenario")
@@ -429,7 +433,9 @@ describe("the lender's server", () => {
   it("counts on the dashboard only the facts she was asked", () => {
     const e = normalizeSession(sealedPayload())
     const st = stats([e])
-    expect(st.perFact.find((x: { fact: string }) => x.fact === "inHand").asked).toBe(0)
+    const unasked = e.facts.find((f: { tries: number }) => f.tries === 0)
+    expect(unasked).toBeDefined()
+    expect(st.perFact.find((x: { fact: string }) => x.fact === unasked.f).asked).toBe(0)
     // a fact that was only explained is never "open", never a gap the officer must coach
     const asked = e.facts.filter((f: { tries: number }) => f.tries > 0).length
     expect(st.recent[0]).toMatchObject({ open: 0, needsReview: false })

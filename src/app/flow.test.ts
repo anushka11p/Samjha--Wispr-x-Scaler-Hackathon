@@ -116,7 +116,8 @@ describe("her session costs her no more than it must", () => {
       // the lender sees that she agreed when the answer was no
       expect(s.checks.trap).toEqual({ fact: noFact, agreed: true })
     }
-  })
+    // eight whole sessions through the real store: about 5 s on a quiet machine, so the default limit failed it when busy
+  }, 20_000)
 
   it("a second miss goes to the officer at once: the same explanation is not told a third time", async () => {
     heard.lines.length = 0

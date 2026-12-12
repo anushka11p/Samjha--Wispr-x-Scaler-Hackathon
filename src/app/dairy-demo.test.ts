@@ -121,6 +121,10 @@ describe("the dairy demo, synthetic data, one path", () => {
       go(heard(SL.ordinal[cur(s).answer]))
       go(heard(String(s.q!.expected)))
     }
+    // the money in hand, as a choice from her life: "full ₹30,000, or a little less?"
+    while (s.phase === "explain") go({ type: "nextCard" })
+    expect(s.q?.life).toBe(true)
+    go(heard("थोड़े कम"))
     expect(s.phase).toBe("sealed")
     // her units: the instalment in days of her milk money, said on her monthly card; her income never is
     const monthly = saidIn(log).find((l) => l.includes("एक किश्त यानी लगभग 10 दिन की दूध की कमाई"))

@@ -57,6 +57,7 @@ import type { SessionPayload, SignedReply } from "@/lib/sync"
 import { issueFromError, type VoiceIssue } from "@/voice/support"
 import { rupees, shuffle } from "@/lib/utils"
 import { echoLine } from "@/lib/echo"
+import { isLifeLang, lifeAsk, lifeQuestion, lifeRight, lifeWord } from "@/lib/life"
 import { MEANING } from "@/lib/meaning"
 import { SAKHI } from "@/lib/sakhi"
 import { lenderSession } from "@/lib/domains"
@@ -718,6 +719,7 @@ class Tx {
   }
   private questionText(q: Question) {
     if (q.scenario) return numberAsk(q, this.s.t, this.s.lang as ScenarioLang)
+    if (q.life && isLifeLang(this.s.lang)) return lifeAsk(this.s.lang, this.s.t, q.variant)
     if (q.fact === "total") {
       const m = MEANING[this.s.lang]
       return (q.variant === 0 ? m.totalMore(this.s.t.amount) : m.totalOnly(this.s.t.amount)) + " " + this.pack.say.yesNoOnly
@@ -1349,6 +1351,8 @@ class Tx {
   }
 
   private ask(qIndex: number, prev?: Question, preface?: string) {
+    // the money-in-hand choice again, the other way round
+    if (prev?.life) return this.askLife(prev, preface)
     const f = this.s.order[qIndex]
     // a yes-or-no question is first asked with this session's chosen answer; a retry keeps it
     const want = prev ? undefined : f === "total" || f === "earlyPayoff" ? this.s.keys[f] : undefined
@@ -1358,6 +1362,20 @@ class Tx {
     if (!prev && this.s.revisit.includes(q.fact)) preface = [preface, exampleOf(this.s, q.fact)].filter(Boolean).join(" ")
     this.patch({ qIndex, qSeq })
     this.askQ(q, preface)
+  }
+
+  /**
+    With situations, once they are done and before her seal: the money in hand, asked as a choice
+    from her life (life.ts). Only when the loan has a fee, and once.
+  */
+  private get lifeDue() {
+    const f = this.s.facts.inHand
+    return this.scenarioActive && isLifeLang(this.s.lang) && this.s.t.processingFee > 0 && f.tries === 0 && !f.unsure && f.status !== "help"
+  }
+  private askLife(prev?: Question, preface?: string) {
+    const qSeq = this.s.qSeq + 1
+    this.patch({ qSeq })
+    this.askQ(lifeQuestion(this.s.t, this.env.rnd, prev, `inHand-${qSeq}`), preface)
   }
 
   private askQ(q: Question, preface?: string) {
@@ -1469,7 +1487,12 @@ class Tx {
     const p = this.pack
     if (ok) {
       // close counts as understood, but she always hears the exact amount
-      const line = grade === "approx" && typeof value === "number" ? SAKHI[s.lang].approx(value, q.expected as number) : p.say.correct[Math.floor(this.env.rnd() * p.say.correct.length)]
+      const line =
+        q.life && isLifeLang(s.lang)
+          ? lifeRight(s.lang, s.t)
+          : grade === "approx" && typeof value === "number"
+            ? SAKHI[s.lang].approx(value, q.expected as number)
+            : p.say.correct[Math.floor(this.env.rnd() * p.say.correct.length)]
       this.speak(line, id, { to: "nextQuestion" })
     } else if (rec.status === "help") {
       // a second miss: the same idea told a third time won't help her, so the officer explains it in person
@@ -1569,6 +1592,7 @@ class Tx {
       this.patch({ scen: { ...this.s.scen, cards: { list: rest.slice(1), then: "finish" } } })
       return this.showCard(FACTS.indexOf(rest[0]), this.SL.rest)
     }
+    if (all && this.lifeDue) return this.askLife()
     if (this.s.metrics.checkMs === null && this.s.metrics.checkFrom !== null) this.metric({ checkMs: this.since(this.s.metrics.checkFrom) })
     const id = this.newScene()
     if (!all) {
@@ -2100,6 +2124,7 @@ class Tx {
     if (c?.cmd === "example") return this.example()
     // "I didn't understand" is the same as "not sure": a simpler way once, then the officer
     if (c?.cmd === "notUnderstood") return this.notSure()
+    if (q.life && isLifeLang(this.s.lang)) return this.answerLife(q, alts, via, clip)
     if (q.kind === "number") {
       let hit = pickFromAlternatives(alts, this.s.lang, q.exclude)
       // "nothing extra" is an amount here: no fee inside the grace days, no charge after the window
@@ -2118,6 +2143,26 @@ class Tx {
       if (yn !== null) return this.evaluate(yn, a, via, clip)
     }
     return this.notHeard(this.pack.say.yesNoOnly)
+  }
+
+  /**
+    Full or a little less: her words, or an amount. Both at once (the end of the question said
+    back) is asked again, never taken as her answer.
+  */
+  private answerLife(q: Question, alts: string[], via: Via, clip: string | null) {
+    const t = this.s.t
+    const lang = this.s.lang as Parameters<typeof lifeWord>[0]
+    const hit = pickFromAlternatives(alts, lang, q.exclude)
+    for (const a of alts) {
+      const w = lifeWord(lang, a)
+      if (!w) continue
+      const clash = w === "both" || (hit && (w === "less") === (hit.value === t.amount))
+      if (clash) return this.notHeard(this.pack.say.louder)
+      return this.evaluate(w === "less" ? t.inHand : t.amount, a, via, clip)
+    }
+    if (!hit) return this.notHeard(this.pack.say.louder)
+    if (understood(this.gradeOf(q, hit.value)) || via === "typed") return this.evaluate(hit.value, hit.text, via, clip)
+    return this.confirm(hit.value, hit.text, via, clip)
   }
 
   private confirmBySpeech(alts: string[], via: Via, clip: string | null) {

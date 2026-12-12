@@ -34,6 +34,7 @@ import { groupSum } from "@/lib/numeracy"
 import { CHECK_LINES } from "@/lib/checks-lines"
 import { unitMath } from "@/lib/profile"
 import { PROFILE_LINES, hasProfile } from "@/lib/profile-lines"
+import { isLifeLang, lifeTile } from "@/lib/life"
 
 const BUDDY_H: Record<FlowState["phase"], number> = {
   officer: 0,
@@ -392,12 +393,14 @@ function ConfirmCard({ value, pack }: { value: number; pack: Pack }) {
   )
 }
 
-function PicturesCard({ q, pack, lang }: { q: Question; pack: Pack; lang: FlowState["lang"] }) {
+function PicturesCard({ q, pack, lang, t }: { q: Question; pack: Pack; lang: FlowState["lang"]; t: FlowState["t"] }) {
   const L = CHECK_LINES[lang]
+  // the money in hand as a choice from her life: the tiles say it in words (life.ts)
+  const life = q.life && isLifeLang(lang) ? lang : null
   return (
     <div className="w-full">
       <div className="mb-3 text-center text-[17px] font-semibold">{pack.ui.pictures}</div>
-      <div className={cn("grid gap-2.5", q.kind === "yesno" ? "grid-cols-2" : "grid-cols-3")}>
+      <div className={cn("grid gap-2.5", q.kind === "yesno" || life ? "grid-cols-2" : "grid-cols-3")}>
         {q.choices.map((c, i) => (
           <motion.button
             key={String(c)}
@@ -407,10 +410,15 @@ function PicturesCard({ q, pack, lang }: { q: Question; pack: Pack; lang: FlowSt
             transition={{ delay: i * 0.06 }}
             whileTap={{ scale: 0.96 }}
             onClick={() => flow.pickPicture(c)}
-            aria-label={typeof c === "number" ? rupees(c) : c ? pack.ui.yes : pack.ui.no}
+            aria-label={life && typeof c === "number" ? lifeTile(life, t, c) : typeof c === "number" ? rupees(c) : c ? pack.ui.yes : pack.ui.no}
             className="clay clay-press flex h-32 flex-col items-center justify-center gap-2 rounded-3xl"
           >
-            {typeof c === "number" ? (
+            {life && typeof c === "number" ? (
+              <>
+                <span className="grid size-10 place-items-center rounded-full bg-rose/45 text-[17px] font-semibold">₹</span>
+                <span className="display px-2 text-center text-[19px] font-semibold leading-tight">{lifeTile(life, t, c)}</span>
+              </>
+            ) : typeof c === "number" ? (
               <>
                 <span className="grid size-10 place-items-center rounded-full bg-rose/45 text-[17px] font-semibold">₹</span>
                 <span className="display tabular text-[19px] font-semibold">{rupees(c)}</span>
@@ -489,7 +497,7 @@ function TeachScreen({ s, pack }: { s: FlowState; pack: Pack }) {
           <motion.div key={s.phase} initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.2 }}>
             {s.phase === "ask" ? <FactSwatch fact={q.fact} pack={pack} t={s.t} n={q.n} month={q.month} reveal={false} question askKind={q.kind} /> : null}
             {s.phase === "confirm" && s.heardValue !== null ? <ConfirmCard value={s.heardValue} pack={pack} /> : null}
-            {s.phase === "pictures" ? <PicturesCard q={q} pack={pack} lang={s.lang} /> : null}
+            {s.phase === "pictures" ? <PicturesCard q={q} pack={pack} lang={s.lang} t={s.t} /> : null}
             {s.phase === "correct" ? <CorrectCard s={s} pack={pack} /> : null}
             {s.phase === "reexplain" && q.scenario ? <ScenarioAnswer s={s} pack={pack} /> : null}
             {s.phase === "reexplain" && !q.scenario ? <FactSwatch fact={q.fact} pack={pack} t={s.t} n={q.n} month={q.month} reveal /> : null}

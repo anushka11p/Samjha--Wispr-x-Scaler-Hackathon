@@ -8,7 +8,7 @@ import { DEMO_LOAN } from "@/lib/kfs"
 import type { Profile } from "@/lib/profile"
 import { drive, fresh, makeEnv, seeded } from "@/app/harness"
 import type { Event } from "@/app/machine"
-import { FIVE_QUESTIONS_FLOOR, SITUATIONS_FLOOR, guessOf } from "./guess"
+import { FIVE_QUESTIONS_FLOOR, LIFE_TAP, SITUATIONS_FLOOR, guessOf } from "./guess"
 
 const sunita: Profile = { v: 1, archetype: "dairy", rhythm: "daily", good: 15000, bad: 9000, other: { kinds: ["chit"], monthly: 1000 }, lowMonths: [4, 5, 6] }
 
@@ -40,9 +40,12 @@ function tapperRate(profile: Profile | null, n: number) {
 }
 
 describe("the chance of passing by guessing", () => {
-  it("situations: about 1 in 29 (25 in 729), and random tappers through the real check agree", () => {
+  it("situations: about 1 in 29 (25 in 729); with the money-in-hand choice after them (3 in 4 by tapping, two tries), about 1 in 39, and random tappers through the real check agree", () => {
     expect(Math.round(1 / SITUATIONS_FLOOR)).toBe(29)
-    expect(Math.abs(tapperRate(sunita, 3000) - SITUATIONS_FLOOR)).toBeLessThan(0.01)
+    expect(LIFE_TAP).toBe(0.75)
+    expect(Math.round(1 / (SITUATIONS_FLOOR * LIFE_TAP))).toBe(39)
+    // the demo loan has a fee, so the choice is asked
+    expect(Math.abs(tapperRate(sunita, 3000) - SITUATIONS_FLOOR * LIFE_TAP)).toBeLessThan(0.008)
   })
 
   it("the five quick questions: about 1 in 10 (two are yes or no, and each gets a second try), and the simulation agrees", () => {
@@ -59,6 +62,10 @@ describe("the chance of passing by guessing", () => {
       { f: "earlyPayoff", ok: 1, via: "typed" },
     ] as const
     expect(guessOf({ facts: [...facts] })).toEqual({ check: "five", oneIn: 10, spoken: 2, right: 4 })
-    expect(guessOf({ facts: [...facts], sc: [{ ok: 1 }, { ok: 1 }] })).toEqual({ check: "situations", oneIn: 29, spoken: 2, right: 4 })
+    // n: tries; the money in hand asked (n > 0) after situations is the choice from her life
+    const asked = facts.map((x) => ({ ...x, n: x.f === "inHand" ? 1 : 0 }))
+    expect(guessOf({ facts: asked, sc: [{ ok: 1 }, { ok: 1 }] })).toEqual({ check: "situations", oneIn: 39, spoken: 2, right: 4 })
+    const notAsked = facts.map((x) => ({ ...x, n: 0 }))
+    expect(guessOf({ facts: notAsked, sc: [{ ok: 1 }, { ok: 1 }] }).oneIn).toBe(29)
   })
 })

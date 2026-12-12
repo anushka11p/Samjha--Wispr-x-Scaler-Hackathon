@@ -81,12 +81,12 @@ export const PERSONAS: Persona[] = [
 export type Outcome = "understood" | "officer" | "stuck"
 
 /** One whole session for a persona, from the officer handing over to sealed or handed back. */
-export function runPersona(p: Persona, seed: number, profile: Profile | null = sunita): { outcome: Outcome; s: FlowState; log: Effect[] } {
+export function runPersona(p: Persona, seed: number, profile: Profile | null = sunita, loan: Loan = GRACE): { outcome: Outcome; s: FlowState; log: Effect[] } {
   const env: Env = makeEnv({ rnd: seeded(seed), canListen: true })
   const log: Effect[] = []
   let s = fresh(env)
   const go = (ev: Event) => (s = drive(s, ev, env, log))
-  go({ type: "setLoan", loan: GRACE })
+  go({ type: "setLoan", loan })
   go({ type: "setLang", lang: "hi" })
   go({ type: "begin", profile })
   go({ type: "officerStepsAway" })

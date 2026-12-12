@@ -25,6 +25,8 @@ export type Question = {
   choices: Array<number | boolean>
   /** the number part of a scenario (scenarios.ts): asked in its own words; late is the days late it asks about */
   scenario?: { late?: number }
+  /** the money in hand asked as a choice from her life: the full loan, or a little less (life.ts) */
+  life?: true
 }
 
 let seq = 0
