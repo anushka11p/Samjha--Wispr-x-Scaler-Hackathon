@@ -5,8 +5,8 @@
   What it never does: decide whether she understood. Grading stays with the fixed rules
   (grade.ts), so the same words always get the same verdict. The agent only talks.
 
-  Model: Claude Haiku 5.5 when ANTHROPIC_API_KEY is set (small and quick, fine for voice);
-  otherwise Sarvam's chat model with the Sarvam key the server already has. Plain fetch on
+  Model: Claude Haiku 5.5 when ANTHROPIC_API_KEY is set; else Groq (GROQ_API_KEY, a small fast
+  open model, GROQ_MODEL to change it); otherwise Sarvam's chat model with the Sarvam key the server already has. Plain fetch on
   purpose: the server runs with no node_modules in its Docker image.
 
   Real phone calls (Twilio): POST /api/call/start rings her number; Twilio then asks
@@ -19,7 +19,8 @@ const LANG_NAME = { hi: "Hindi", mr: "Marathi", ta: "Tamil", kn: "Kannada", bn: 
 const LANG_CODE = { hi: "hi-IN", mr: "mr-IN", ta: "ta-IN", kn: "kn-IN", bn: "bn-IN", te: "te-IN", gu: "gu-IN", pa: "pa-IN", ml: "ml-IN", or: "od-IN", en: "en-IN" }
 const rs = (n) => "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN")
 
-export const agentProvider = () => (process.env.ANTHROPIC_API_KEY ? "claude-haiku-5-5" : process.env.SARVAM_API_KEY ? "sarvam-105b" : null)
+const GROQ_MODEL = () => process.env.GROQ_MODEL || "llama-3.1-8b-instant"
+export const agentProvider = () => (process.env.ANTHROPIC_API_KEY ? "claude-haiku-5-5" : process.env.GROQ_API_KEY ? "groq:" + GROQ_MODEL() : process.env.SARVAM_API_KEY ? "sarvam-105b" : null)
 
 /** Only known number fields cross into the prompt: no free text from the request reaches the system prompt. */
 export function cleanLoan(l = {}) {
@@ -62,6 +63,17 @@ async function viaClaude(system, messages) {
   return (body.content || []).filter((b) => b.type === "text").map((b) => b.text).join(" ").trim()
 }
 
+async function viaGroq(system, messages) {
+  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { authorization: "Bearer " + process.env.GROQ_API_KEY, "content-type": "application/json" },
+    body: JSON.stringify({ model: GROQ_MODEL(), max_tokens: 400, temperature: 0.3, messages: [{ role: "system", content: system }, ...messages] }),
+  })
+  if (!r.ok) throw new Error("groq " + r.status + " " + (await r.text()).slice(0, 200))
+  const body = await r.json()
+  return String(body.choices?.[0]?.message?.content || "").trim()
+}
+
 async function viaSarvam(system, messages) {
   const r = await fetch(`${SARVAM}/v1/chat/completions`, {
     method: "POST",
@@ -96,7 +108,7 @@ export async function askAgent({ question, lang = "hi", loan, history = [] }) {
   while (past.length && past[0].role !== "user") past.shift()
   const messages = [...past, { role: "user", content: q }]
   const system = systemPrompt(loan, LANG_NAME[lang] ? lang : "hi")
-  const raw = provider.startsWith("claude") ? await viaClaude(system, messages) : await viaSarvam(system, messages)
+  const raw = provider.startsWith("claude") ? await viaClaude(system, messages) : provider.startsWith("groq") ? await viaGroq(system, messages) : await viaSarvam(system, messages)
   const answer = speakableReply(raw)
   return answer ? { ok: true, answer, model: provider } : { ok: false, error: "no_answer" }
 }
