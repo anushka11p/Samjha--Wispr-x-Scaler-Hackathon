@@ -19,7 +19,7 @@ const LANG_NAME = { hi: "Hindi", mr: "Marathi", ta: "Tamil", kn: "Kannada", bn: 
 const LANG_CODE = { hi: "hi-IN", mr: "mr-IN", ta: "ta-IN", kn: "kn-IN", bn: "bn-IN", te: "te-IN", gu: "gu-IN", pa: "pa-IN", ml: "ml-IN", or: "od-IN", en: "en-IN" }
 const rs = (n) => "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN")
 
-const GROQ_MODEL = () => process.env.GROQ_MODEL || "llama-3.1-8b-instant"
+const GROQ_MODEL = () => process.env.GROQ_MODEL || "qwen/qwen3.8-27b"
 export const agentProvider = () => (process.env.ANTHROPIC_API_KEY ? "claude-haiku-5-5" : process.env.GROQ_API_KEY ? "groq:" + GROQ_MODEL() : process.env.SARVAM_API_KEY ? "sarvam-105b" : null)
 
 /** Only known number fields cross into the prompt: no free text from the request reaches the system prompt. */
@@ -42,11 +42,16 @@ Her loan (these are the only facts you know about it):
 - Late fee: ${rs(L.lateFee)} on each late instalment${L.graceDays ? `, after ${L.graceDays} days of grace` : ""}.
 - Paying off early: ₹${per100} on every ₹100 still owed in the first ${L.foreclosureMonths} months, nothing after that.
 
+Sums already worked out (use these, don't redo them):
+- One instalment paid late: ${rs(L.emi)} + ${rs(L.lateFee)} late fee = ${rs(L.emi + L.lateFee)} that month. Two late: ${rs(2 * L.lateFee)} extra in all, so the whole loan costs ${rs(L.total + 2 * L.lateFee)}.
+- The late fee is per late instalment, not per day.
+
 How to answer:
 - Reply in ${LANG_NAME[lang] || "Hindi"}, in its own script, the simple way people speak at home. Mixing in common English money words is fine.
 - One to three short sentences. No lists, no markdown, no emoji: this is read aloud.
 - Money in rupees, never percentages or "APR". Do the sums for her and say the result.
 - Use only the facts above. If something is not in them (insurance, other loans, the lender's rules), say you don't know and that she should ask her loan officer.
+- You are a woman: in Hindi and similar languages use feminine verb forms for yourself (मैं बता सकती हूँ, not सकता).
 - Be warm and patient. Never pressure her to borrow more, never give investment advice, never say whether she "passed" or "understood".
 - If she is worried she cannot pay, tell her to speak to her loan officer before the due date.`
 }
@@ -67,7 +72,7 @@ async function viaGroq(system, messages) {
   const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { authorization: "Bearer " + process.env.GROQ_API_KEY, "content-type": "application/json" },
-    body: JSON.stringify({ model: GROQ_MODEL(), max_tokens: 400, temperature: 0.3, messages: [{ role: "system", content: system }, ...messages] }),
+    body: JSON.stringify({ model: GROQ_MODEL(), max_tokens: 1500, temperature: 0.2, ...(GROQ_MODEL().includes("qwen") ? { reasoning_effort: "none" } : GROQ_MODEL().includes("gpt-oss") ? { reasoning_effort: "low" } : {}), messages: [{ role: "system", content: system }, ...messages] }),
   })
   if (!r.ok) throw new Error("groq " + r.status + " " + (await r.text()).slice(0, 200))
   const body = await r.json()
