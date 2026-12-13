@@ -14,7 +14,7 @@
 import { useSyncExternalStore } from "react"
 import type { Lang } from "@/lib/numbers"
 
-export type CloudState = { checked: boolean; server: boolean; voice: boolean; voices: string[]; failed: boolean; creditsOut: boolean }
+export type CloudState = { checked: boolean; server: boolean; voice: boolean; voices: string[]; failed: boolean; creditsOut: boolean; agent?: string | null }
 
 let state: CloudState = { checked: false, server: false, voice: false, voices: ["priya", "kavya", "neha", "ritu"], failed: false, creditsOut: false }
 const subs = new Set<() => void>()
@@ -78,7 +78,7 @@ export async function checkCloud(): Promise<CloudState> {
     const r = await fetch(`${API}/health`, { cache: "no-store", signal: ctl.signal })
     clearTimeout(t)
     const j = r.ok ? await r.json() : null
-    set({ checked: true, server: !!j?.ok, voice: !!j?.voice, voices: j?.voices?.length ? j.voices : state.voices })
+    set({ checked: true, server: !!j?.ok, voice: !!j?.voice, voices: j?.voices?.length ? j.voices : state.voices, agent: j?.agent ?? null })
   } catch {
     set({ checked: true, server: false, voice: false })
   }

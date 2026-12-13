@@ -148,7 +148,10 @@ export type FlowState = {
   sync: "idle" | "sending" | "sent" | "queued" | "refused"
   /** "Ask Samjha": what she asked, and the last answer */
   asked: Intent[]
-  answer: { intent: Intent | null; text: string } | null
+  answer: { intent: Intent | null; text: string; pending?: boolean; model?: string } | null
+  /** her free questions to Sakhi's agent, and its answers (last few turns), for follow-ups */
+  agentChat: { role: "user" | "assistant"; content: string }[]
+  agentSeq: number
   /** Sarathi, "paisa de doon?", after the seal: her numbers stay on this phone, in this state only */
   sarathi: SarathiState | null
   consent: Consent | null
@@ -239,6 +242,8 @@ export type Env = {
   rnd: () => number
   /** a new session id */
   uuid: () => string
+  /** Sakhi's agent can answer free questions here (a Samjha server with a model key) */
+  agent?: boolean
   /** the microphone can hear her here */
   canListen: boolean
   /** a recording microphone is open (her voice can be kept, with her yes) */
@@ -376,6 +381,7 @@ export type Event =
   | { type: "sealed"; scene: number; record: SealedRecord; hash: string }
   | { type: "sending"; id: string }
   | { type: "synced"; id: string; reply: SignedReply | "refused" | null }
+  | { type: "agentReply"; seq: number; q: string; text: string | null; model?: string }
 
 export type Effect =
   /** stop whatever is being said, and any listening Samjha started on its own */
@@ -408,6 +414,8 @@ export type Effect =
   | { kind: "keepProfile"; key: string; profile: Profile }
   /** her yes on a red day: ask the lender's support queue (never collections) for a person to call her */
   | { kind: "support"; request: SupportRequest }
+  /** her own question to Sakhi's agent (a small language model, answering from her loan only); send { type: "agentReply", seq, q, text, model } */
+  | { kind: "agent"; seq: number; question: string; lang: Lang; loan: Loan; history: { role: "user" | "assistant"; content: string }[] }
   /** count this session in the lender's running totals by kind of work: no loan, no session, no time */
   | { kind: "tally"; item: TallyItem }
 
@@ -437,6 +445,8 @@ const session = (env: Pick<Env, "now" | "uuid">) => ({
   sync: "idle" as const,
   asked: [] as Intent[],
   answer: null,
+  agentChat: [] as { role: "user" | "assistant"; content: string }[],
+  agentSeq: 0,
   sarathi: null,
   explainIndex: 0,
   disclosed: [] as FactId[],
@@ -890,6 +900,8 @@ class Tx {
         return
       case "synced":
         return this.synced(ev.id, ev.reply)
+      case "agentReply":
+        return this.agentReply(ev.seq, ev.q, ev.text, ev.model)
     }
   }
 
@@ -1642,12 +1654,31 @@ class Tx {
   private askSamjha(textOrIntent: string | Intent) {
     const chip = (INTENTS as string[]).includes(textOrIntent)
     if (!chip && this.sarathiOn && asksToPay(textOrIntent)) return this.sarathiStart()
+    if (!chip && this.env.agent && String(textOrIntent).trim()) {
+      // her own words: Sakhi's agent answers from her loan's numbers; the fixed answer is the fallback
+      const seq = this.s.agentSeq + 1
+      this.patch({ sarathi: null, agentSeq: seq, answer: { intent: null, text: "…", pending: true } })
+      this.newScene()
+      this.do({ kind: "agent", seq, question: String(textOrIntent), lang: this.s.lang, loan: this.s.loan, history: this.s.agentChat.slice(-6) })
+      return
+    }
     const intent = chip ? (textOrIntent as Intent) : matchIntent(textOrIntent)
     const text = answerFor(intent, this.s.lang, this.s.t)
     this.patch({ sarathi: null, answer: { intent, text }, asked: intent && !this.s.asked.includes(intent) ? [...this.s.asked, intent] : this.s.asked })
     const id = this.newScene()
     this.speak(text, id)
     if (intent && this.s.phase === "sealed") this.post("sealed")
+  }
+
+  /** the agent answered (or failed: then the fixed answer for what she asked) */
+  private agentReply(seq: number, q: string, reply: string | null, model?: string) {
+    if (seq !== this.s.agentSeq) return
+    const intent = reply ? null : matchIntent(q)
+    const text = reply ?? answerFor(intent, this.s.lang, this.s.t)
+    const agentChat = reply ? [...this.s.agentChat, { role: "user" as const, content: q }, { role: "assistant" as const, content: reply }].slice(-8) : this.s.agentChat
+    this.patch({ answer: { intent, text, model: reply ? model : undefined }, agentChat, asked: intent && !this.s.asked.includes(intent) ? [...this.s.asked, intent] : this.s.asked })
+    const id = this.newScene()
+    this.speak(text, id)
   }
 
   // ---------------- Sarathi: "paisa de doon?" ----------------

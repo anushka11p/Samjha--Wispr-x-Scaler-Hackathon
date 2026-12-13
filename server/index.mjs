@@ -11,6 +11,7 @@
   No SARVAM_API_KEY? Everything still starts; the app says "key not set" and uses the phone's
   own voice and Chrome's speech recognition instead.
 */
+import { askAgent, agentProvider, startCall, callRoute, callStatus } from "./agent.mjs"
 import http from "node:http"
 import fs from "node:fs"
 import path from "node:path"
@@ -186,6 +187,27 @@ async function tts(req, res) {
   fs.writeFileSync(file, audio)
   res.writeHead(200, { "content-type": "audio/mpeg", "x-samjha-cache": "miss", "cache-control": "public, max-age=31536000, immutable" })
   res.end(audio)
+}
+
+/** Sarvam's voice as an mp3 Buffer, from the same cache as /api/tts: for real phone calls. */
+async function synth(text, lang = "hi") {
+  if (!KEY) return null
+  const clean = String(text).slice(0, 2400)
+  const voice = VOICES[0], p = 1
+  const id = sha256(JSON.stringify([TTS_MODEL, voice, lang, p, clean]))
+  const file = path.join(DATA, "tts-cache", id + ".mp3")
+  if (fs.existsSync(file)) return fs.readFileSync(file)
+  const r = await fetch(`${SARVAM}/text-to-speech`, {
+    method: "POST",
+    headers: { "api-subscription-key": KEY, "content-type": "application/json" },
+    body: JSON.stringify({ text: clean, language_code: LANG_CODE[lang] || "hi-IN", model: TTS_MODEL, speaker: voice, pace: p, output_audio_codec: "mp3", speech_sample_rate: 24000, enable_preprocessing: true }),
+  })
+  if (!r.ok) return null
+  const body = await r.json()
+  const audio = Buffer.concat((body.audios || []).map((a) => Buffer.from(a, "base64")))
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, audio)
+  return audio
 }
 
 // ---------------------------------------------------------------- Sarvam: speech-to-text
@@ -900,6 +922,24 @@ const server = http.createServer(async (req, res) => {
       // the officer's console and her kiosk: /api/live, /api/live/CODE, /api/live/CODE/claim|status|explained|override|phone
       const lv = url.pathname.match(/^\/api\/live(?:\/([A-Z0-9]{6}))?(?:\/(claim|status|explained|override|phone))?$/)
       if (lv) return await liveRoute(req, res, lv[1], lv[2])
+      // Sakhi's agent: her own questions, answered by a small language model from her loan's numbers
+      if (route === "POST /api/agent") {
+        try {
+          const b = await readJson(req)
+          const r = await askAgent({ question: b.question, lang: b.lang, loan: b.loan, history: b.history })
+          return json(res, r.ok ? 200 : r.error === "no_model_key" ? 503 : 422, r)
+        } catch (e) {
+          console.error("[agent]", e.message)
+          return json(res, 502, { ok: false, error: "agent_failed" })
+        }
+      }
+      // real phone calls: start one, and Twilio's webhooks for what Sakhi says on it
+      if (route === "GET /api/call/status") return json(res, 200, callStatus())
+      if (route === "POST /api/call/start") {
+        const r = await startCall(await readJson(req))
+        return json(res, r.status, r.body)
+      }
+      if (url.pathname.startsWith("/api/call/")) return await callRoute(req, res, url, synth)
       // a callback after her missed call types the six digits her officer gave her
       if (url.pathname === "/api/phone/redeem") return await phoneRoute(req, res)
       // her store of what to explain again: /api/me, /api/me/ID
@@ -907,7 +947,7 @@ const server = http.createServer(async (req, res) => {
       if (me) return await learningRoute(req, res, me[1])
       switch (route) {
         case "GET /api/health":
-          return json(res, 200, { ok: true, voice: !!KEY, tts: KEY ? TTS_MODEL : null, stt: KEY ? STT_MODEL : null, voices: VOICES, signing: true, sessions: sessions.length })
+          return json(res, 200, { ok: true, voice: !!KEY, tts: KEY ? TTS_MODEL : null, stt: KEY ? STT_MODEL : null, voices: VOICES, signing: true, sessions: sessions.length, agent: agentProvider(), call: callStatus().twilio })
         case "POST /api/tts":
           return await tts(req, res)
         case "POST /api/stt":

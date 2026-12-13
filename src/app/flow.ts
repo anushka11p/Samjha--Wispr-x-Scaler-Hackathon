@@ -14,7 +14,7 @@ import { DEMO_LOAN, type FactId, type Loan } from "@/lib/kfs"
 import { LANGS } from "@/lib/i18n"
 import { canonical, kfsFingerprint, sha256, snapshot } from "@/lib/record"
 import { abortListening, canListen, DEFAULT_SPEAKER, hush, listen, mic, say, setVoicePrefs, setVoiceRate, stopListening, usingNaturalVoice, voiceIssue, voiceStore } from "@/voice/speech"
-import { checkCloud, recheckCloud } from "@/voice/cloud"
+import { API, checkCloud, recheckCloud, cloudStore } from "@/voice/cloud"
 import type { Intent } from "@/lib/ask"
 import type { Lang } from "@/lib/numbers"
 import { flushOutbox, queueTally, sendSession, sendSupport } from "@/lib/sync"
@@ -73,6 +73,27 @@ function loadSaved(): Partial<Saved> {
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `s-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
 
 /** The clock, the dice and what this browser can do, as the machine sees them right now. */
+/** a Samjha server answered /api/health with a model for the agent */
+function agentAvailable(): boolean {
+  const c = cloudStore.get()
+  return !!(c.server && c.agent)
+}
+
+/** her question to Sakhi's agent on the Samjha server; null if it can't answer in time */
+async function askAgent(e: { question: string; lang: string; loan: unknown; history: unknown }): Promise<{ answer: string; model?: string } | null> {
+  try {
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(), 15000)
+    const r = await fetch(API + "/agent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: e.question, lang: e.lang, loan: e.loan, history: e.history }), signal: ctl.signal })
+    clearTimeout(timer)
+    if (!r.ok) return null
+    const j = (await r.json()) as { ok?: boolean; answer?: string; model?: string }
+    return j.ok && j.answer ? { answer: j.answer, model: j.model } : null
+  } catch {
+    return null
+  }
+}
+
 function browserEnv(): Env {
   return {
     now: Date.now(),
@@ -82,6 +103,7 @@ function browserEnv(): Env {
     canListen: canListen(),
     micOpen: mic.stream !== null,
     android: isAndroid(),
+    agent: agentAvailable(),
   }
 }
 
@@ -189,6 +211,9 @@ class Flow {
         return
       case "support":
         void sendSupport(e.request)
+        return
+      case "agent":
+        void askAgent(e).then((r) => this.dispatch({ type: "agentReply", seq: e.seq, q: e.question, text: r?.answer ?? null, model: r?.model }))
         return
       case "tally":
         void queueTally(e.item)

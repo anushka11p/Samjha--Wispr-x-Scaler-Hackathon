@@ -38,6 +38,8 @@ vi.mock("@/voice/speech", () => ({
 }))
 vi.mock("@/voice/cloud", () => ({
   checkCloud: async () => {},
+  API: "/api",
+  cloudStore: { get: () => ({ server: false, agent: null }), subscribe: () => () => {} },
   recheckCloud: async () => {
     heard.lines.push({ text: "(server checked again)", phase: "" })
   },

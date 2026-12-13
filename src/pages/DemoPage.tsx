@@ -471,9 +471,55 @@ export default function DemoPage() {
           ) : null}
         </section>
       </div>
+      <RealCall />
       <p className="mx-auto mt-6 max-w-[1180px] px-5 text-[14px] leading-relaxed text-forest/75">
-        <b className="text-forest">Designed, not production.</b> The call is simulated: no phone call is placed, and her side is played on this laptop. Production runs the same flow behind a telephony webhook. The presenter answers as {first} under her phone.
+        <b className="text-forest">Two ways to try it.</b> The two screens above play both ends of the call on this laptop. The card above places a real call through Twilio, and Sakhi answers her own questions with a language model, from her loan's numbers only.
       </p>
     </div>
+  )
+}
+
+/** A real phone call: Twilio rings the number, Sakhi answers her questions with the agent (server/agent.mjs). */
+function RealCall() {
+  const [to, setTo] = React.useState("+91")
+  const [lang, setLang] = React.useState<"hi" | "en">("hi")
+  const [state, setState] = React.useState<{ kind: "idle" | "calling" | "ok" | "error"; text?: string }>({ kind: "idle" })
+  const [ready, setReady] = React.useState<{ twilio: boolean; publicUrl: boolean; agent: string | null } | null>(null)
+  React.useEffect(() => {
+    fetch("/api/call/status").then((r) => (r.ok ? r.json() : null)).then(setReady).catch(() => setReady(null))
+  }, [])
+  async function call() {
+    setState({ kind: "calling" })
+    try {
+      const r = await fetch("/api/call/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to: to.replace(/\s+/g, ""), lang, loan: DEMO_LOAN }) })
+      const j = await r.json().catch(() => ({}))
+      if (r.ok) setState({ kind: "ok", text: "Ringing now. Pick up and ask Sakhi anything about the loan." })
+      else setState({ kind: "error", text: j.message || j.error || `Server said ${r.status}` })
+    } catch {
+      setState({ kind: "error", text: "No Samjha server here." })
+    }
+  }
+  const missing = ready ? [!ready.twilio && "Twilio keys", !ready.publicUrl && "a public address (PUBLIC_URL)", !ready.agent && "a model key"].filter(Boolean) : ["a Samjha server"]
+  return (
+    <section className="card mx-auto mt-6 max-w-[1180px] rounded-3xl p-5 mx-5 lg:mx-auto">
+      <div className="flex flex-wrap items-center gap-2 text-[18px] font-semibold">
+        <Phone className="size-5 text-teal" /> Call my phone, for real
+        {ready?.agent ? <span className="rounded-full bg-forest/10 px-2.5 py-0.5 text-[12.5px] font-medium">Agent: {ready.agent}</span> : null}
+      </div>
+      <p className="mt-1 text-[14.5px] text-forest/75">Sakhi calls this number, then answers any question about the sample loan by voice: “if I pay two instalments ten days late, how much in all?”</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <input value={to} onChange={(e) => setTo(e.target.value)} inputMode="tel" aria-label="Phone number with country code" className="clay w-[220px] rounded-full px-4 py-2 text-[16px] outline-none" />
+        {(["hi", "en"] as const).map((l) => (
+          <button key={l} type="button" onClick={() => setLang(l)} className={cn("clay-press rounded-full px-3 py-2 text-[14px] font-medium", lang === l ? "clay-tone bg-forest text-cream" : "clay")}>
+            {l === "hi" ? "हिंदी" : "English"}
+          </button>
+        ))}
+        <button type="button" disabled={state.kind === "calling"} onClick={call} className="clay-tone clay-press flex items-center gap-2 rounded-full bg-forest px-5 py-2 text-[15px] font-semibold text-cream disabled:opacity-60">
+          <Phone className="size-4" /> {state.kind === "calling" ? "Calling…" : "Call me"}
+        </button>
+      </div>
+      {state.text ? <p className={cn("mt-2 text-[14.5px]", state.kind === "error" ? "text-[#9a4f43]" : "text-forest")}>{state.text}</p> : null}
+      {missing.length ? <p className="mt-2 text-[13px] text-forest/60">Not ready on this server: needs {missing.join(", ")}.</p> : null}
+    </section>
   )
 }

@@ -77,7 +77,8 @@ export function AskCard({ s }: { s: FlowState }) {
       </div>
       {s.answer ? (
         <motion.div key={s.answer.text} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-3 rounded-2xl bg-forest/[0.06] p-3 text-[15px] leading-snug">
-          {s.answer.text}
+          {s.answer.pending ? <span className="animate-pulse">…</span> : s.answer.text}
+          {s.answer.model ? <div className="mt-1.5 text-[12px] text-forest/55">Sakhi's agent, from your loan's numbers only</div> : null}
         </motion.div>
       ) : null}
     </motion.div>
