@@ -122,7 +122,14 @@ export async function askAgent({ question, lang = "hi", loan, history = [] }) {
 
 const calls = new Map() // call id → { lang, loan, history, turns, started }
 const clips = new Map() // clip id → mp3 buffer, for Twilio to <Play>
-const twilioReady = () => !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM)
+/** an env value without stray quotes or spaces from copy-paste */
+const env = (k) => String(process.env[k] || "").trim().replace(/^["']|["']$/g, "").trim()
+/** Twilio accepts the account's Auth Token, or an API key (SK…) with its secret */
+const twilioAuth = () => {
+  const key = env("TWILIO_API_KEY")
+  return key.startsWith("SK") && env("TWILIO_API_SECRET") ? `${key}:${env("TWILIO_API_SECRET")}` : `${env("TWILIO_ACCOUNT_SID")}:${env("TWILIO_AUTH_TOKEN")}`
+}
+const twilioReady = () => !!(env("TWILIO_ACCOUNT_SID") && (env("TWILIO_AUTH_TOKEN") || (env("TWILIO_API_KEY") && env("TWILIO_API_SECRET"))) && env("TWILIO_FROM"))
 export const publicUrl = () => (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "")
 export const callStatus = () => ({ twilio: twilioReady(), publicUrl: !!publicUrl(), agent: agentProvider() })
 
@@ -179,17 +186,17 @@ export async function startCall(body) {
   if (!publicUrl()) return { status: 503, body: { error: "no_public_url", message: "Set PUBLIC_URL to an https address Twilio can reach" } }
   const to = String(body.to || "").replace(/[^\d+]/g, "")
   if (!/^\+\d{10,15}$/.test(to)) return { status: 400, body: { error: "bad_number", message: "Use the full number with country code, e.g. +919876543210" } }
-  const allowed = (process.env.CALL_ALLOWED_TO || "").split(",").map((s) => s.trim()).filter(Boolean)
+  const allowed = env("CALL_ALLOWED_TO").split(",").map((s) => s.trim()).filter(Boolean)
   if (allowed.length && !allowed.includes(to)) return { status: 403, body: { error: "number_not_allowed" } }
   const lang = OPENING[body.lang] ? body.lang : "hi"
   const id = crypto.randomBytes(12).toString("hex")
   calls.set(id, { lang, loan: cleanLoan(body.loan), history: [], turns: 0, started: Date.now() })
   setTimeout(() => calls.delete(id), 30 * 60 * 1000).unref?.()
-  const sid = process.env.TWILIO_ACCOUNT_SID
+  const sid = env("TWILIO_ACCOUNT_SID")
   const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
     method: "POST",
-    headers: { authorization: "Basic " + Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString("base64"), "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ To: to, From: process.env.TWILIO_FROM, Url: `${publicUrl()}/api/call/voice?c=${id}`, Method: "POST" }),
+    headers: { authorization: "Basic " + Buffer.from(twilioAuth()).toString("base64"), "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ To: to, From: env("TWILIO_FROM").replace(/[^\d+]/g, ""), Url: `${publicUrl()}/api/call/voice?c=${id}`, Method: "POST" }),
   })
   const reply = await r.json().catch(() => ({}))
   if (!r.ok) {
