@@ -5,6 +5,7 @@ import { SamjhaApp } from "@/components/app/SamjhaApp"
 import { OfficerSummary } from "@/components/app/OfficerSummary"
 import { Logo } from "@/components/app/parts"
 import { prefersLite } from "@/lib/device"
+import { flow, useFlow } from "@/app/flow"
 
 function useIsPhone() {
   const q = "(max-width: 640px)"
@@ -116,9 +117,12 @@ export default function AppPage() {
           </p>
         </aside>
 
-        <PhoneFrame reserve={96}>
-          <SamjhaApp lite={lite} />
-        </PhoneFrame>
+        <div className="flex flex-col items-center gap-3">
+          <PhoneFrame reserve={96}>
+            <SamjhaApp lite={lite} />
+          </PhoneFrame>
+          <DemoSkip />
+        </div>
 
         <aside className="hidden w-[380px] shrink-0 lg:block">
           <div className="flex items-center justify-between">
@@ -140,5 +144,21 @@ export default function AppPage() {
         </aside>
       </main>
     </div>
+  )
+}
+
+/** For a short live demo: one press moves her story one step on, with the right answer. Graded like any answer. */
+function DemoSkip() {
+  const s = useFlow()
+  const skippable = ["consent", "alone", "keep", "profile", "intro", "explain", "teachIntro", "choose", "confirm", "ask", "pictures", "reexplain"].includes(s.phase)
+  if (!skippable) return null
+  return (
+    <button
+      type="button"
+      onClick={() => flow.press({ type: "demoSkip" })}
+      className="rounded-full border border-forest/20 bg-cream px-5 py-2 text-[15px] font-semibold text-forest shadow-sm hover:bg-forest hover:text-cream"
+    >
+      Skip ahead ▸ <span className="font-normal opacity-70">demo only</span>
+    </button>
   )
 }

@@ -382,6 +382,8 @@ export type Event =
   | { type: "sending"; id: string }
   | { type: "synced"; id: string; reply: SignedReply | "refused" | null }
   | { type: "agentReply"; seq: number; q: string; text: string | null; model?: string }
+  /** presenter: move the story one step on with the right answer (a short live demo); graded like any answer */
+  | { type: "demoSkip" }
 
 export type Effect =
   /** stop whatever is being said, and any listening Samjha started on its own */
@@ -838,6 +840,8 @@ class Tx {
         return
       case "profileSkip":
         return this.profileSkip()
+      case "demoSkip":
+        return this.demoSkip()
       case "showCard":
         return this.showCard(ev.i)
       case "nextCard":
@@ -1003,6 +1007,39 @@ class Tx {
     this.patch({ silences: 0, phase: "consent" })
     // keeping her voice is never part of this question: it is asked on its own (keep.ts)
     this.speak(this.pack.say.consent(false), id, { to: "listen" })
+  }
+
+  /** presenter's skip: each press is one step of her story, answered the right way, so a two-minute demo reaches the seal */
+  private demoSkip() {
+    const s = this.s
+    switch (s.phase) {
+      case "consent":
+        return this.consentAnswer(true)
+      case "alone":
+        return this.aloneAnswer(true)
+      case "keep":
+        return this.keepAnswer(false)
+      case "profile":
+        return this.profileSkip()
+      case "intro":
+      case "explain":
+      case "teachIntro":
+        return this.nextCard()
+      case "choose": {
+        const sc = this.current
+        return sc ? this.choose(sc.answer, null, "typed", null) : undefined
+      }
+      case "confirm":
+        return this.confirmTap(true)
+      case "ask":
+      case "pictures":
+      case "reexplain": {
+        const q = s.q
+        if (!q || (s.phase === "reexplain" && this.scenarioActive)) return
+        this.newScene()
+        return this.evaluate(q.expected, typeof q.expected === "number" ? String(q.expected) : q.expected ? this.pack.ui.yes : this.pack.ui.no, "typed", null)
+      }
+    }
   }
 
   private consentAnswer(yes: boolean) {

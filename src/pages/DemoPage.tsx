@@ -15,7 +15,7 @@ import * as React from "react"
 import { Link } from "react-router-dom"
 import { Mic, Phone, PhoneOff, SendHorizontal } from "lucide-react"
 import { flow, useFlow } from "@/app/flow"
-import { autoStep, keyEvent, stageOf, type DemoStage } from "@/app/call-demo"
+import { autoStep, stageOf, type DemoStage } from "@/app/call-demo"
 import { Logo } from "@/components/app/parts"
 import { DEMO_LOAN, terms } from "@/lib/kfs"
 import type { Archetype, Profile, Rhythm } from "@/lib/profile"
@@ -31,7 +31,6 @@ const WORK: Array<[Archetype, string]> = [["dairy", "Dairy"], ["vendor", "Vendor
 const RHYTHM: Array<[Rhythm, string]> = [["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["seasonal", "At harvest"]]
 const GOOD = [8000, 15000, 20000, 30000]
 const BAD = [3000, 5000, 8000, 10000]
-const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"]
 const STEPS: Array<[DemoStage, string]> = [
   ["calling", "Ringing"],
   ["consent", "Alone, and her yes"],
@@ -73,7 +72,6 @@ export default function DemoPage() {
   const [startedAt, setStartedAt] = React.useState<number | null>(null)
   const [now, setNow] = React.useState(Date.now())
   const [said, setSaid] = React.useState("")
-  const [digits, setDigits] = React.useState("")
   const [typed, setTyped] = React.useState("")
   const [hearing, setHearing] = React.useState(false)
   const [pay, setPay] = React.useState<PayState | null>(null)
@@ -128,7 +126,6 @@ export default function DemoPage() {
     setPhone("idle")
     setStartedAt(null)
     setSaid("")
-    setDigits("")
     setPay(null)
   }
 
@@ -194,30 +191,6 @@ export default function DemoPage() {
     hush()
     setSaid(shown)
     w(e)
-  }
-
-  const press = (k: string) => {
-    if (phone !== "live") return
-    if (day === 20) {
-      // a menu (1 or 2) answers at once; an amount waits for #
-      const menu = pay?.step === "sure" || pay?.step === "handoff"
-      if (menu) return toCall({ type: "keys", digits: k }, `presses ${k}`)
-      if (k === "#") {
-        toCall({ type: "keys", digits }, digits ? `types ${digits} #` : "presses #")
-        return setDigits("")
-      }
-      return setDigits((d) => (d + k).slice(0, 8))
-    }
-    const st = flow.get()
-    const amount = (st.phase === "ask" || st.phase === "pictures" || st.phase === "reexplain") && st.q?.kind !== "yesno"
-    const keys = amount ? (k === "#" ? `${digits}#` : null) : k
-    if (amount && k !== "#") return setDigits((d) => (d + k).slice(0, 8))
-    const ev = keys ? keyEvent(st, keys) : null
-    setDigits("")
-    if (!ev) return
-    hush()
-    setSaid(amount ? `types ${digits} #` : `presses ${k}`)
-    flow.press(ev)
   }
 
   const send = (text: string) => {
@@ -459,14 +432,6 @@ export default function DemoPage() {
                   <SendHorizontal className="size-4" />
                 </button>
               </form>
-              <div className="mt-2 grid grid-cols-6 gap-1.5">
-                {KEYS.map((k) => (
-                  <button key={k} type="button" onClick={() => press(k)} className="h-9 rounded-full bg-forest/[0.07] text-[16px] font-semibold hover:bg-forest/15">
-                    {k}
-                  </button>
-                ))}
-              </div>
-              <div className="mt-1.5 text-[12.5px] text-forest/55">{digits ? `typed ${digits}, then #` : "1 yes · 2 no · an amount, then #"}</div>
             </div>
           ) : null}
         </section>
