@@ -167,7 +167,7 @@ async function speakTwiml(text, lang, synth) {
         const id = crypto.randomBytes(12).toString("hex")
         clips.set(id, audio)
         setTimeout(() => clips.delete(id), 10 * 60 * 1000).unref?.()
-        return `<Play>${esc(base)}/api/call/clip/${id}.mp3</Play>`
+        return `<Play>${esc(base)}/api/call/clip/${id}.wav</Play>`
       }
     } catch (e) {
       console.error("[call tts]", e.message)
@@ -233,11 +233,11 @@ export async function startCall(body) {
 
 /** Twilio's webhooks. synth(text, lang) → mp3 Buffer (Sarvam), or null to use Twilio's voice. */
 export async function callRoute(req, res, url, synth) {
-  const clip = url.pathname.match(/^\/api\/call\/clip\/([0-9a-f]{24})\.mp3$/)
+  const clip = url.pathname.match(/^\/api\/call\/clip\/([0-9a-f]{24})\.wav$/)
   if (clip) {
     const audio = clips.get(clip[1])
     if (!audio) return res.writeHead(404).end()
-    res.writeHead(200, { "content-type": "audio/mpeg", "content-length": audio.length })
+    res.writeHead(200, { "content-type": "audio/wav", "content-length": audio.length })
     return res.end(audio)
   }
   const id = url.searchParams.get("c") || ""

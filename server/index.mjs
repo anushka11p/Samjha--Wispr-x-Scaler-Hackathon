@@ -189,18 +189,18 @@ async function tts(req, res) {
   res.end(audio)
 }
 
-/** Sarvam's voice as an mp3 Buffer, from the same cache as /api/tts: for real phone calls. */
+/** Sarvam's voice for a real phone call: 8 kHz WAV, the phone line's own rate (24 kHz MP3 plays as silence on calls). */
 async function synth(text, lang = "hi") {
   if (!KEY) return null
   const clean = String(text).slice(0, 2400)
   const voice = VOICES[0], p = 1
-  const id = sha256(JSON.stringify([TTS_MODEL, voice, lang, p, clean]))
-  const file = path.join(DATA, "tts-cache", id + ".mp3")
+  const id = sha256(JSON.stringify([TTS_MODEL, voice, lang, p, "call-wav-8k", clean]))
+  const file = path.join(DATA, "tts-cache", id + ".wav")
   if (fs.existsSync(file)) return fs.readFileSync(file)
   const r = await fetch(`${SARVAM}/text-to-speech`, {
     method: "POST",
     headers: { "api-subscription-key": KEY, "content-type": "application/json" },
-    body: JSON.stringify({ text: clean, language_code: LANG_CODE[lang] || "hi-IN", model: TTS_MODEL, speaker: voice, pace: p, output_audio_codec: "mp3", speech_sample_rate: 24000, enable_preprocessing: true }),
+    body: JSON.stringify({ text: clean, language_code: LANG_CODE[lang] || "hi-IN", model: TTS_MODEL, speaker: voice, pace: p, output_audio_codec: "wav", speech_sample_rate: 8000, enable_preprocessing: true }),
   })
   if (!r.ok) return null
   const body = await r.json()
