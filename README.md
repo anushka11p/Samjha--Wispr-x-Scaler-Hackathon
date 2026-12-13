@@ -11,10 +11,25 @@ RBI mandates that the KFS be provided in a language understood by the borrower. 
 
 > **Try it:** put your Sarvam AI key in `.env` ([Run it](#run-it)), run `docker compose up`, then open **http://localhost:8080** in **Chrome** and allow the microphone. The officer screen takes any loan: type its numbers or hold the mic and read it out (*“तीस हज़ार का लोन, छह सौ फीस, बारह महीने…”*). Then answer the way people actually talk: *“ढाई सौ”*, *“two fifty”*, *“दोनशे पन्नास”*, *“இருநூற்று ஐம்பது”* all become ₹250.
 
+### Sakhi's AI: three models, one rule
+Sakhi runs on three AI services. Only the verdict, whether she understood, is fixed rules.
+
+| Part | AI | What it does |
+|---|---|---|
+| Sakhi's voice | Sarvam **Bulbul v3** | Speaks every line in her language (11 languages) |
+| Listening | Sarvam **Saaras v4** | Turns her speech into text, mixed Hindi-English too |
+| Sakhi's brain | **Qwen 3.8 (27B) on Groq** | Answers her own questions live, from her loan's numbers ([`server/agent.mjs`](server/agent.mjs)) |
+
+- **She can ask at any point.** While Sakhi explains or asks, a question from her ("अगर मैं दो किश्त देर से दूँ तो कुल कितना?") goes to the agent, which answers in her language in under a second (₹34,820 for that one), then the check carries on. Question words in 11 languages tell a question from an answer; **a question is never graded.**
+- **The agent's limits:** rupees only, never a percentage; only her loan's facts, otherwise "ask your loan officer"; never says whether she passed; no pressure. Sums it needs are worked out by code and given to it.
+- **If it's down:** the fixed answers ("Ask Sakhi" chips) take over. If Sarvam is down, the phone's own voice.
+- **Why the verdict stays fixed rules:** the record is signed proof for the lender and the RBI. A model can give two verdicts for the same answer; fixed rules can't.
+- Keys: `GROQ_API_KEY` (or `ANTHROPIC_API_KEY`, or Sarvam's own model as the last fallback). `GROQ_MODEL` defaults to `qwen/qwen3.8-27b`.
+
 ### Sakhi: the competition-ready update
 Samjha is the product. **Sakhi** (सखी, "a trusted friend") is the voice the borrower hears. The concept is unchanged; this update makes it fairer and more honest. Our principle: **we assess financial understanding, not mathematical ability or memory.**
 
-What is implemented and tested (`npm test`, 994 tests):
+What is implemented and tested (`npm test`, 1,000 tests):
 - **Four answer grades**, decided by fixed rules per field, never one tolerance for everything ([`src/lib/grade.ts`](src/lib/grade.ts)):
   - *exact*: what the KFS says (within half a rupee);
   - *approximate*: close enough to show understanding. For example, ₹1,500 for a ₹1,508 fee is approximate, but ₹1,200 is not. Sakhi always says the exact amount back, and approximate is stored as approximate, never as exact;
@@ -151,8 +166,19 @@ The sample lender and loan, and Mohana, a dairy borrower, are made up for the de
 6. Sarathi, *"पैसा दे दूँ?"*: ₹2,000 in hand, ₹500 she must spend, ₹3,000 she's sure of in 6 days. The due date is 4 days away, so she'd be short then; the money comes 2 days after it, inside the 5 grace days her paper states. Amber: pay when it comes, no late fee.
 7. With her yes she keeps what to explain again: the late fee. The reminder call before her instalment asks first whether she can talk alone; after her yes it says the late-fee rule again. With nothing kept, it doesn't.
 
-#### Phone mode: designed, not production
-No phone call is placed, and no telephony provider (Exotel, Ozonetel or a Twilio-type service) is connected. What exists is the call's rules, tested, and a simulator that plays both ends of the call.
+#### A real phone call (Twilio)
+For a woman without a smartphone, Sakhi calls her. On the demo page (`/#/demo`, "Call my phone, for real") a number gets a real call through **Twilio** ([`server/agent.mjs`](server/agent.mjs), [`server/callstory.mjs`](server/callstory.mjs)):
+1. Sakhi explains the loan's five facts in rupees, in Sarvam's voice (8 kHz WAV, the phone line's own rate).
+2. She asks each one back. Her spoken answer is read by the app's own number reader (built from [`src/lib/numbers.ts`](src/lib/numbers.ts) into `server/numbers.mjs`), and the same fixed rules grade it: months exact, rupees within 2%. A wrong answer is explained once more.
+3. Her own questions go to the agent, then the same question again.
+4. Then the result, and free questions until she says "बस".
+
+The call's state travels in Twilio's links, so a server restart doesn't lose it, and a server error gives her a sorry and the question again, never Twilio's error message. Set `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY` + `TWILIO_API_SECRET` (or `TWILIO_AUTH_TOKEN`), `TWILIO_FROM`, and `PUBLIC_URL` (Render sets its own); `CALL_ALLOWED_TO` limits which numbers can be called.
+
+**Honest status:** tested on our own phones on a **Twilio trial account** (a US number; the trial plays its own message first). The opening and explanation work reliably; on some calls the answer turn still fails on Twilio's side, and we haven't found why yet. An Indian number and that fix come before any pilot.
+
+#### Phone mode: the full rules, simulated
+Beyond the call above, the rest of the phone design (missed call and call back, the six-digit link, the reminder call) is rules and a simulator that plays both ends of the call, not connected to a telephony provider.
 
 - **Her missed call, and Samjha's call back** ([`callback.ts`](src/phone/callback.ts), [`phone-line.mjs`](server/phone-line.mjs); simulator at `/#/callback`). A missed call asks for a call back. It isn't her yes to talk about a loan, or to be recorded.
   - The call back names only Samjha: *"नमस्ते, मैं सखी हूँ, समझा सेवा से…"* Until her session is linked, the call holds no lender, loan or amount, so it has none to say.
@@ -220,7 +246,7 @@ On the loan officer's phone, at the moment of signing:
 - She hears money, never a percentage or "APR".
 - No question beyond the five facts.
 - Questions are drawn fresh every session (which yes/no question has "no" for its answer, the early-payoff month, the wording), so nobody can coach her to recite answers.
-- No model decides whether she understood. The same words always give the same verdict.
+- No model decides whether she understood: AI speaks, listens and answers her questions, but the verdict is fixed rules. The same words always give the same verdict.
 - Close is understood, but the exact KFS figure is always what she hears and sees. An approximate answer never replaces a contractual number.
 - A session with an unresolved fact is never marked completed.
 
@@ -379,7 +405,7 @@ npm run dev
 npm test
 ```
 
-989 tests cover whole sessions end to end (one ends after the five facts; a borrower who says yes to everything is caught inside them; "not sure" twice goes to the officer; a second miss isn't explained a third time; no percentage or "APR" is heard in any of the eleven languages), percentages said as rupees (₹2 on every ₹100, ₹25 on every ₹1,000) in every language, the natural voice switching off when Sarvam has no credits (the officer's panel says so, and "Check again" asks Sarvam with a spoken line), the affordability levels, the printed-APR check, the server keeping no income, crores and lakhs in all eleven languages, English number words inside Indian-language answers, spoken Tamil forms (எண்ணூத்தி, அம்பது), officer dictation in all eleven languages (including Punjabi, Malayalam and Odia, and English loan words written in each script), the meaning check for the total (asked either way; a retry keeps its answer), the fee line in all eleven languages, recall and meaning reported apart, unresolved facts by language, data retention, the masked loan number, the four answer grades (₹1,500 for a ₹1,508 fee is close, ₹1,200 is not; lakhs, decimals and APR), the numeracy breakdowns, Tamil, Telugu and Kannada amounts, speech-recognition and API failures, interrupted and duplicate sessions, escalation to the officer, consent, language switching, the v3 record (no transcript, old copies still verify), the dashboard's separate counts, "Ask Sakhi" in five languages, what Sarvam's recogniser actually writes (from the 72-answer voice test), the server's record check matching the app's, the dashboard's coaching flag, and the number grammar (round-tripping 0–99 and loan amounts in Hindi and Marathi, colloquial forms, Tamil and Kannada fused numbers, what Sarvam writes for Kannada, English), the intents, browser voice support, officer dictation in all five languages (words and the digits Chrome writes), the APR and loan checks, questions built from a custom loan, and the record's QR round trip and tamper check. Newer ones cover situations from her life (two right in a row, three at most, a right choice with a wrong number showing nothing, a random tapper sealing under 5%), the coverage engine and the officer's recap, stale terms, Sarathi's lights (no amber without grace days on her paper, never paying out of essentials), what to explain again and its separate store, the lender's allowlists and the five-session floor, the live codes and their limits, the dashboard's time measured apart and never by officer, the call back and its six digits (expiry, single use, call binding, wrong codes, mic failure and withdrawal), the reminder call's privacy question (nothing of her loan before her yes, in five languages), recording off by default, outboxes that set aside what the server refuses for good while no signal still waits, cutting in on a simulated call, stopping Samjha while her natural voice loads (not counted as Sarvam failing, and the line isn't said anyway), and the dairy demo end to end.
+1,000 tests cover whole sessions end to end (one ends after the five facts; a borrower who says yes to everything is caught inside them; "not sure" twice goes to the officer; a second miss isn't explained a third time; no percentage or "APR" is heard in any of the eleven languages), percentages said as rupees (₹2 on every ₹100, ₹25 on every ₹1,000) in every language, the natural voice switching off when Sarvam has no credits (the officer's panel says so, and "Check again" asks Sarvam with a spoken line), the affordability levels, the printed-APR check, the server keeping no income, crores and lakhs in all eleven languages, English number words inside Indian-language answers, spoken Tamil forms (எண்ணூத்தி, அம்பது), officer dictation in all eleven languages (including Punjabi, Malayalam and Odia, and English loan words written in each script), the meaning check for the total (asked either way; a retry keeps its answer), the fee line in all eleven languages, recall and meaning reported apart, unresolved facts by language, data retention, the masked loan number, the four answer grades (₹1,500 for a ₹1,508 fee is close, ₹1,200 is not; lakhs, decimals and APR), the numeracy breakdowns, Tamil, Telugu and Kannada amounts, speech-recognition and API failures, interrupted and duplicate sessions, escalation to the officer, consent, language switching, the v3 record (no transcript, old copies still verify), the dashboard's separate counts, "Ask Sakhi" in five languages, what Sarvam's recogniser actually writes (from the 72-answer voice test), the server's record check matching the app's, the dashboard's coaching flag, and the number grammar (round-tripping 0–99 and loan amounts in Hindi and Marathi, colloquial forms, Tamil and Kannada fused numbers, what Sarvam writes for Kannada, English), the intents, browser voice support, officer dictation in all five languages (words and the digits Chrome writes), the APR and loan checks, questions built from a custom loan, and the record's QR round trip and tamper check. Newer ones cover situations from her life (two right in a row, three at most, a right choice with a wrong number showing nothing, a random tapper sealing under 5%), the coverage engine and the officer's recap, stale terms, Sarathi's lights (no amber without grace days on her paper, never paying out of essentials), what to explain again and its separate store, the lender's allowlists and the five-session floor, the live codes and their limits, the dashboard's time measured apart and never by officer, the call back and its six digits (expiry, single use, call binding, wrong codes, mic failure and withdrawal), the reminder call's privacy question (nothing of her loan before her yes, in five languages), recording off by default, outboxes that set aside what the server refuses for good while no signal still waits, cutting in on a simulated call, the AI agent's prompt, reply cleaning and limits, telling her question from her answer in several languages, stopping Samjha while her natural voice loads (not counted as Sarvam failing, and the line isn't said anyway), and the dairy demo end to end.
 
 ```bash
 npm run build
