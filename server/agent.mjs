@@ -12,6 +12,7 @@
   Real phone calls (Twilio): POST /api/call/start rings her number; Twilio then asks
   /api/call/voice and /api/call/turn what to say, and Sakhi talks with the same agent.
 */
+import { pickAnswer } from "./numbers.mjs"
 import { facts, LINES, asksBack, saysDontKnow, localNumber, grade } from "./callstory.mjs"
 import crypto from "node:crypto"
 
@@ -120,7 +121,10 @@ export async function askAgent({ question, lang = "hi", loan, history = [] }) {
 }
 
 /** her spoken answer as a number: digits are read by rule; number words ("उनतीस हज़ार चार सौ") the model writes as digits. The model never grades. */
-export async function toNumber(text) {
+export async function toNumber(text, lang = "hi") {
+  // the app's own number reader first (उनतीस हज़ार चार सौ → 29400); the model only if it finds nothing
+  const app = pickAnswer(String(text), lang === "en" ? "en" : "hi")
+  if (app !== null) return app
   const local = localNumber(text)
   if (local !== null) return local
   const provider = agentProvider()
@@ -279,7 +283,7 @@ async function storyTurn(id, call, said, synth) {
     call.history.push({ role: "user", content: said }, { role: "assistant", content: answer })
     return ask(`${answer} ${T.back}`)
   }
-  const n = saysDontKnow(said) ? null : await toNumber(said)
+  const n = saysDontKnow(said) ? null : await toNumber(said, lang)
   const ok = grade(f.expected, n, f.key)
   console.log("[call check]", f.key, JSON.stringify(said), "→", n, ok ? "right" : "not yet")
   if (ok) {
@@ -297,8 +301,31 @@ async function storyTurn(id, call, said, synth) {
   return next(T.officer)
 }
 
-/** Twilio's webhooks. synth(text, lang) → mp3 Buffer (Sarvam), or null to use Twilio's voice. */
+/** the last call webhooks, for checking a demo call (what she said, what we did): no keys, no numbers */
+const callLog = []
+export const callEvents = () => callLog.slice(-30)
+const note = (e) => { callLog.push({ t: new Date().toISOString().slice(11, 19), ...e }); if (callLog.length > 60) callLog.shift() }
+
+/** Twilio's webhooks. A failure never ends the call with Twilio's "application error": she hears a sorry and the question again. */
 export async function callRoute(req, res, url, synth) {
+  const started = Date.now()
+  try {
+    await callRouteInner(req, res, url, synth)
+    if (!url.pathname.includes("/clip/")) note({ path: url.pathname, ms: Date.now() - started, status: res.statusCode })
+  } catch (e) {
+    console.error("[call]", url.pathname, e.stack || e.message)
+    note({ path: url.pathname, ms: Date.now() - started, error: String(e.message).slice(0, 200) })
+    if (!res.headersSent) {
+      const sorry = "<Say language=\"hi-IN\" voice=\"Polly.Aditi\">माफ़ कीजिए, एक गड़बड़ हुई। फिर से बोलिए।</Say>"
+      let again = ""
+      try { const call = unpack(url.searchParams.get("d")); if (call) again = gather(url.searchParams.get("c") || "", call.lang, sorry, call) } catch {}
+      sendXml(res, twiml(again || sorry + "<Hangup/>"))
+    }
+  }
+}
+
+/** Twilio's webhooks. synth(text, lang) → mp3 Buffer (Sarvam), or null to use Twilio's voice. */
+async function callRouteInner(req, res, url, synth) {
   const clip = url.pathname.match(/^\/api\/call\/clip\/([0-9a-f]{24})\.wav$/)
   if (clip) {
     const audio = clips.get(clip[1])
@@ -327,6 +354,7 @@ export async function callRoute(req, res, url, synth) {
   if (url.pathname === "/api/call/turn") {
     const form = await readForm(req)
     const said = String(form.SpeechResult || "").trim()
+    note({ step: call.step || 0, said: said.slice(0, 80), confidence: form.Confidence })
     if ((call.step || 0) < 5) return sendXml(res, twiml(await storyTurn(id, call, said, synth)))
     if (!said) return sendXml(res, twiml(gather(id, lang, await speakTwiml(line(SORRY, lang), lang, synth), call) + (await speakTwiml(line(BYE, lang), lang, synth))))
     if (DONE.test(said) || call.turns >= 8) return sendXml(res, twiml((await speakTwiml(line(BYE, lang), lang, synth)) + "<Hangup/>"))

@@ -12,7 +12,8 @@
     "icons": "node scripts/make-icons.mjs",
     "server": "PORT=8787 node --env-file-if-exists=.env server/index.mjs",
     "start": "node --env-file-if-exists=.env server/index.mjs",
-    "android": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../Samjha.apk"
+    "android": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../Samjha.apk",
+    "build:server-numbers": "esbuild src/lib/numbers.ts --bundle --format=esm --platform=node --outfile=server/numbers.mjs"
   },
   "dependencies": {
     "@capacitor-community/text-to-speech": "^8.0.2",

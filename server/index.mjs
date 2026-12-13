@@ -11,7 +11,7 @@
   No SARVAM_API_KEY? Everything still starts; the app says "key not set" and uses the phone's
   own voice and Chrome's speech recognition instead.
 */
-import { askAgent, agentProvider, startCall, callRoute, callStatus } from "./agent.mjs"
+import { askAgent, agentProvider, startCall, callRoute, callStatus, callEvents } from "./agent.mjs"
 import http from "node:http"
 import fs from "node:fs"
 import path from "node:path"
@@ -939,6 +939,7 @@ const server = http.createServer(async (req, res) => {
         const r = await startCall(await readJson(req))
         return json(res, r.status, r.body)
       }
+      if (url.pathname === "/api/call/log") return json(res, 200, { events: callEvents() })
       if (url.pathname.startsWith("/api/call/")) return await callRoute(req, res, url, synth)
       // a callback after her missed call types the six digits her officer gave her
       if (url.pathname === "/api/phone/redeem") return await phoneRoute(req, res)
