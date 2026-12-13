@@ -49,7 +49,7 @@ import { makeQuestion, meaningKeys, payoffMonths, type MeaningKeys, type Questio
 import { factStatus, gradeQuestion, understood, type Grade } from "@/lib/grade"
 import { totalSteps, lateSteps } from "@/lib/numeracy"
 import { normText, pickFromAlternatives, type Lang } from "@/lib/numbers"
-import { asksToPay, command, saysDontKnow, yesNo } from "@/lib/intent"
+import { asksToPay, command, isQuestion, saysDontKnow, yesNo } from "@/lib/intent"
 import { applyDictated, bestDictation, type Field } from "@/lib/dictation"
 import { buildRecord, type Attempt, type Consent, type FactRecord, type SealedRecord, type SealedScenario, type Via } from "@/lib/record"
 import { answerFor, matchIntent, EXTRA, INTENTS, type Intent } from "@/lib/ask"
@@ -1670,6 +1670,14 @@ class Tx {
     if (intent && this.s.phase === "sealed") this.post("sealed")
   }
 
+  /** a question while Sakhi explains or checks: the agent answers, then the check goes on from where it was */
+  private askMidway(text: string) {
+    const seq = this.s.agentSeq + 1
+    this.patch({ agentSeq: seq, answer: { intent: null, text: "…", pending: true } })
+    this.newScene()
+    this.do({ kind: "agent", seq, question: text, lang: this.s.lang, loan: this.s.loan, history: this.s.agentChat.slice(-6) })
+  }
+
   /** the agent answered (or failed: then the fixed answer for what she asked) */
   private agentReply(seq: number, q: string, reply: string | null, model?: string) {
     if (seq !== this.s.agentSeq) return
@@ -1678,6 +1686,9 @@ class Tx {
     const agentChat = reply ? [...this.s.agentChat, { role: "user" as const, content: q }, { role: "assistant" as const, content: reply }].slice(-8) : this.s.agentChat
     this.patch({ answer: { intent, text, model: reply ? model : undefined }, agentChat, asked: intent && !this.s.asked.includes(intent) ? [...this.s.asked, intent] : this.s.asked })
     const id = this.newScene()
+    // in the middle of the check: answer, then the same question again (or carry on explaining)
+    const cur = this.s.q
+    if ((this.s.phase === "ask" || this.s.phase === "pictures" || this.s.phase === "reexplain") && cur) return this.speak(text + " " + this.questionText(cur), id, { to: "asked" })
     this.speak(text, id)
   }
 
@@ -2122,6 +2133,7 @@ class Tx {
       case "explain": {
         if (quiet) return auto && this.s.phase === "explain" ? this.nextCard() : undefined
         const c = command(alts[0])
+        if (!c && this.env.agent && isQuestion(alts[0])) return this.askMidway(alts[0])
         if (c?.cmd === "switchLang" && c.lang) return this.setLang(c.lang)
         if (c?.cmd === "next") return this.nextCard()
         if (c && this.s.phase === "explain") this.noteRevisit(FACTS[this.s.explainIndex])
@@ -2164,6 +2176,8 @@ class Tx {
     if (c?.cmd === "example") return this.example()
     // "I didn't understand" is the same as "not sure": a simpler way once, then the officer
     if (c?.cmd === "notUnderstood") return this.notSure()
+    // her own question in the middle of the check: Sakhi's agent answers, then asks again. Never graded.
+    if (!c && this.env.agent && isQuestion(alts[0])) return this.askMidway(alts[0])
     if (q.life && isLifeLang(this.s.lang)) return this.answerLife(q, alts, via, clip)
     if (q.kind === "number") {
       let hit = pickFromAlternatives(alts, this.s.lang, q.exclude)

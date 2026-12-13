@@ -137,3 +137,26 @@ export function command(text: string): { cmd: Command; lang?: Lang } | null {
   if (has(text, NEXT)) return { cmd: "next" }
   return null
 }
+
+/*
+  Is she asking something, rather than answering? Question words only (never "agar"/"if":
+  an answer can start with it). A question goes to Sakhi's agent, which answers from her loan,
+  and the check carries on where it was: a question is never graded as an answer.
+*/
+const QUESTION_WORDS = [
+  // Hindi, Hinglish
+  "क्या", "कितना", "कितनी", "कितने", "कैसे", "क्यों", "कब", "कौन", "किसको", "kya", "kitna", "kitni", "kitne", "kaise", "kyun", "kyon", "kab",
+  // Marathi
+  "काय", "किती", "कसे", "कसा", "का?", "केव्हा",
+  // Tamil, Kannada, Telugu, Malayalam
+  "என்ன", "எவ்வளவு", "எப்படி", "ஏன்", "எப்போது", "ಏನು", "ಎಷ್ಟು", "ಹೇಗೆ", "ಏಕೆ", "ఏమిటి", "ఎంత", "ఎలా", "ఎందుకు", "എന്ത്", "എത്ര", "എങ്ങനെ", "എന്തുകൊണ്ട്",
+  // Bengali, Gujarati, Punjabi, Odia
+  "কী", "কত", "কেন", "কিভাবে", "શું", "કેટલા", "કેમ", "કેવી", "ਕੀ", "ਕਿੰਨਾ", "ਕਿਉਂ", "କଣ", "କେତେ", "କାହିଁକି",
+  // English
+  "what", "how", "why", "when", "can i", "should i", "will i", "do i", "is it", "what if",
+]
+export function isQuestion(text: string): boolean {
+  const t = " " + text.toLowerCase().replace(/[.,!।]/g, " ") + " "
+  if (text.includes("?")) return true
+  return QUESTION_WORDS.some((w) => (/^[a-z ]+$/.test(w) ? t.includes(" " + w + " ") : t.includes(w)))
+}

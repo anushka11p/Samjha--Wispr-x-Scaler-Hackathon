@@ -25,3 +25,13 @@ describe("Sakhi's agent", () => {
     expect(r.status).toBe(503)
   })
 })
+
+import { isQuestion } from "@/lib/intent"
+describe("her question or her answer", () => {
+  it("hears questions in several languages", () => {
+    for (const q of ["अगर मैं दो किश्त देर से दूँ तो कितना लगेगा", "क्या मैं जल्दी चुका सकती हूँ", "late fee kitna hai", "can i pay early", "எவ்வளவு கட்டணம்", "किती हप्ता आहे"]) expect(isQuestion(q), q).toBe(true)
+  })
+  it("never takes an answer for a question", () => {
+    for (const a of ["अगर दो किश्त देर से दूँ तो पांच सौ रुपये लगेंगे", "ढाई सौ", "two thousand eight hundred sixty", "उनतीस हजार चार सौ", "हाँ"]) expect(isQuestion(a), a).toBe(false)
+  })
+})
