@@ -208,7 +208,7 @@ export async function startCall(body) {
   const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
     method: "POST",
     headers: { authorization: "Basic " + Buffer.from(twilioAuth()).toString("base64"), "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ To: to, From: env("TWILIO_FROM").replace(/[^\d+]/g, ""), Url: `${publicUrl()}/api/call/voice?c=${id}`, Method: "POST" }),
+    body: new URLSearchParams({ To: to, From: env("TWILIO_FROM").replace(/[^\d+]/g, ""), Url: `${publicUrl()}/api/call/voice?c=${id}` }),
   })
   const reply = await r.json().catch(() => ({}))
   if (!r.ok) {
