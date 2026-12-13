@@ -176,8 +176,20 @@ async function speakTwiml(text, lang, synth) {
   return `<Say language="${LANG_CODE[lang] || "hi-IN"}" voice="Polly.Aditi">${esc(text)}</Say>`
 }
 
-function gather(id, lang, inner) {
-  const action = `${publicUrl()}/api/call/turn?c=${id}`
+/** the call's language and loan numbers travel in Twilio's links, so a restarted server still knows the call */
+const pack = (call) => Buffer.from(JSON.stringify({ l: call.lang, n: call.loan })).toString("base64url")
+function unpack(d) {
+  try {
+    const o = JSON.parse(Buffer.from(String(d || ""), "base64url").toString("utf8"))
+    if (!o || typeof o !== "object") return null
+    return { lang: OPENING[o.l] ? o.l : "hi", loan: cleanLoan({ amount: o.n?.amount, processingFee: o.n?.fee, emi: o.n?.emi, months: o.n?.months, lateFee: o.n?.lateFee, foreclosure: { pct: o.n?.foreclosurePct, withinMonths: o.n?.foreclosureMonths }, graceDays: o.n?.graceDays }), history: [], turns: 0, started: Date.now() }
+  } catch {
+    return null
+  }
+}
+
+function gather(id, lang, inner, call) {
+  const action = `${publicUrl()}/api/call/turn?c=${id}&d=${pack(call)}`
   return `<Gather input="speech" language="${LANG_CODE[lang] || "hi-IN"}" speechTimeout="auto" timeout="6" action="${esc(action)}" method="POST">${inner}</Gather>`
 }
 
@@ -208,7 +220,7 @@ export async function startCall(body) {
   const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
     method: "POST",
     headers: { authorization: "Basic " + Buffer.from(twilioAuth()).toString("base64"), "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ To: to, From: env("TWILIO_FROM").replace(/[^\d+]/g, ""), Url: `${publicUrl()}/api/call/voice?c=${id}` }),
+    body: new URLSearchParams({ To: to, From: env("TWILIO_FROM").replace(/[^\d+]/g, ""), Url: `${publicUrl()}/api/call/voice?c=${id}&d=${pack(calls.get(id))}` }),
   })
   const reply = await r.json().catch(() => ({}))
   if (!r.ok) {
@@ -229,17 +241,22 @@ export async function callRoute(req, res, url, synth) {
     return res.end(audio)
   }
   const id = url.searchParams.get("c") || ""
-  const call = calls.get(id)
-  if (!call) return sendXml(res, twiml(`<Say>Sorry, this call has ended.</Say><Hangup/>`))
+  let call = calls.get(id)
+  if (!call) {
+    // a restarted (or second) server: rebuild the call from its link
+    call = unpack(url.searchParams.get("d"))
+    if (!call) return sendXml(res, twiml(`<Say>Sorry, this call has ended.</Say><Hangup/>`))
+    if (/^[0-9a-f]{24}$/.test(id)) calls.set(id, call)
+  }
   const { lang } = call
   if (url.pathname === "/api/call/voice") {
     const hello = await speakTwiml(line(OPENING, lang), lang, synth)
-    return sendXml(res, twiml(gather(id, lang, hello) + (await speakTwiml(line(BYE, lang), lang, synth))))
+    return sendXml(res, twiml(gather(id, lang, hello, call) + (await speakTwiml(line(BYE, lang), lang, synth))))
   }
   if (url.pathname === "/api/call/turn") {
     const form = await readForm(req)
     const said = String(form.SpeechResult || "").trim()
-    if (!said) return sendXml(res, twiml(gather(id, lang, await speakTwiml(line(SORRY, lang), lang, synth)) + (await speakTwiml(line(BYE, lang), lang, synth))))
+    if (!said) return sendXml(res, twiml(gather(id, lang, await speakTwiml(line(SORRY, lang), lang, synth), call) + (await speakTwiml(line(BYE, lang), lang, synth))))
     if (DONE.test(said) || call.turns >= 8) return sendXml(res, twiml((await speakTwiml(line(BYE, lang), lang, synth)) + "<Hangup/>"))
     let answer
     try {
@@ -252,7 +269,7 @@ export async function callRoute(req, res, url, synth) {
     call.history.push({ role: "user", content: said }, { role: "assistant", content: answer })
     call.turns++
     const spoken = await speakTwiml(answer + " " + line(AGAIN, lang), lang, synth)
-    return sendXml(res, twiml(gather(id, lang, spoken) + (await speakTwiml(line(BYE, lang), lang, synth))))
+    return sendXml(res, twiml(gather(id, lang, spoken, call) + (await speakTwiml(line(BYE, lang), lang, synth))))
   }
   res.writeHead(404).end()
 }
