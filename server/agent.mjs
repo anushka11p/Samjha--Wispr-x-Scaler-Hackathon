@@ -131,7 +131,19 @@ const twilioAuth = () => {
 }
 const twilioReady = () => !!(env("TWILIO_ACCOUNT_SID") && (env("TWILIO_AUTH_TOKEN") || (env("TWILIO_API_KEY") && env("TWILIO_API_SECRET"))) && env("TWILIO_FROM"))
 export const publicUrl = () => (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "")
-export const callStatus = () => ({ twilio: twilioReady(), publicUrl: !!publicUrl(), agent: agentProvider() })
+export const callStatus = () => {
+  const key = env("TWILIO_API_KEY"), sid = env("TWILIO_ACCOUNT_SID")
+  // shapes only, never the values: enough to see a wrong paste
+  const check = {
+    login: key.startsWith("SK") && env("TWILIO_API_SECRET") ? "api_key" : "auth_token",
+    accountSid: `${sid.slice(0, 2)}… ${sid.length} chars`,
+    apiKey: key ? `${key.slice(0, 2)}… ${key.length} chars` : "not set",
+    apiSecret: `${env("TWILIO_API_SECRET").length} chars`,
+    authToken: `${env("TWILIO_AUTH_TOKEN").length} chars`,
+    from: env("TWILIO_FROM") ? "set" : "not set",
+  }
+  return { twilio: twilioReady(), publicUrl: !!publicUrl(), agent: agentProvider(), check }
+}
 
 const esc = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c])
 const twiml = (inner) => `<?xml version="1.0" encoding="UTF-8"?><Response>${inner}</Response>`
