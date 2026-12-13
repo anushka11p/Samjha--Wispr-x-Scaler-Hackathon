@@ -12,6 +12,7 @@
   Real phone calls (Twilio): POST /api/call/start rings her number; Twilio then asks
   /api/call/voice and /api/call/turn what to say, and Sakhi talks with the same agent.
 */
+import { facts, LINES, asksBack, saysDontKnow, localNumber, grade } from "./callstory.mjs"
 import crypto from "node:crypto"
 
 const SARVAM = "https://api.sarvam.ai"
@@ -118,6 +119,24 @@ export async function askAgent({ question, lang = "hi", loan, history = [] }) {
   return answer ? { ok: true, answer, model: provider } : { ok: false, error: "no_answer" }
 }
 
+/** her spoken answer as a number: digits are read by rule; number words ("उनतीस हज़ार चार सौ") the model writes as digits. The model never grades. */
+export async function toNumber(text) {
+  const local = localNumber(text)
+  if (local !== null) return local
+  const provider = agentProvider()
+  if (!provider || !String(text).trim()) return null
+  const system = "You convert a spoken answer into digits. Reply with only the number she said, as plain digits (e.g. 29400 or 12). If she said no number, reply NONE. Never correct or judge it."
+  const messages = [{ role: "user", content: String(text).slice(0, 300) }]
+  try {
+    const raw = provider.startsWith("claude") ? await viaClaude(system, messages) : provider.startsWith("groq") ? await viaGroq(system, messages) : await viaSarvam(system, messages)
+    const m = speakableReply(raw).replace(/,/g, "").match(/\d+(\.\d+)?/)
+    return m ? Number(m[0]) : null
+  } catch (e) {
+    console.error("[call number]", e.message)
+    return null
+  }
+}
+
 // ---------------------------------------------------------------- real phone calls (Twilio)
 
 const calls = new Map() // call id → { lang, loan, history, turns, started }
@@ -177,20 +196,21 @@ async function speakTwiml(text, lang, synth) {
 }
 
 /** the call's language and loan numbers travel in Twilio's links, so a restarted server still knows the call */
-const pack = (call) => Buffer.from(JSON.stringify({ l: call.lang, n: call.loan })).toString("base64url")
+const pack = (call) => Buffer.from(JSON.stringify({ l: call.lang, n: call.loan, s: call.step || 0, a: call.tries || 0, k: call.right || 0 })).toString("base64url")
 function unpack(d) {
   try {
     const o = JSON.parse(Buffer.from(String(d || ""), "base64url").toString("utf8"))
     if (!o || typeof o !== "object") return null
-    return { lang: OPENING[o.l] ? o.l : "hi", loan: cleanLoan({ amount: o.n?.amount, processingFee: o.n?.fee, emi: o.n?.emi, months: o.n?.months, lateFee: o.n?.lateFee, foreclosure: { pct: o.n?.foreclosurePct, withinMonths: o.n?.foreclosureMonths }, graceDays: o.n?.graceDays }), history: [], turns: 0, started: Date.now() }
+    return { lang: OPENING[o.l] ? o.l : "hi", loan: cleanLoan({ amount: o.n?.amount, processingFee: o.n?.fee, emi: o.n?.emi, months: o.n?.months, lateFee: o.n?.lateFee, foreclosure: { pct: o.n?.foreclosurePct, withinMonths: o.n?.foreclosureMonths }, graceDays: o.n?.graceDays }), history: [], turns: 0, started: Date.now(), step: Number(o.s) || 0, tries: Number(o.a) || 0, right: Number(o.k) || 0 }
   } catch {
     return null
   }
 }
 
 function gather(id, lang, inner, call) {
+  // the link carries where the story is, so every turn (and a restarted server) knows it
   const action = `${publicUrl()}/api/call/turn?c=${id}&d=${pack(call)}`
-  return `<Gather input="speech" language="${LANG_CODE[lang] || "hi-IN"}" speechTimeout="auto" timeout="6" action="${esc(action)}" method="POST">${inner}</Gather>`
+  return `<Gather input="speech" language="${LANG_CODE[lang] || "hi-IN"}" speechTimeout="auto" timeout="8" action="${esc(action)}" method="POST">${inner}</Gather>`
 }
 
 async function readForm(req) {
@@ -214,7 +234,7 @@ export async function startCall(body) {
   if (allowed.length && !allowed.includes(to)) return { status: 403, body: { error: "number_not_allowed" } }
   const lang = OPENING[body.lang] ? body.lang : "hi"
   const id = crypto.randomBytes(12).toString("hex")
-  calls.set(id, { lang, loan: cleanLoan(body.loan), history: [], turns: 0, started: Date.now() })
+  calls.set(id, { lang, loan: cleanLoan(body.loan), history: [], turns: 0, started: Date.now(), step: 0, tries: 0, right: 0 })
   setTimeout(() => calls.delete(id), 30 * 60 * 1000).unref?.()
   const sid = env("TWILIO_ACCOUNT_SID")
   const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
@@ -229,6 +249,52 @@ export async function startCall(body) {
     return { status: 502, body: { error: "twilio_failed", message: reply.message || `Twilio said ${r.status}` } }
   }
   return { status: 200, body: { ok: true, callSid: reply.sid, status: reply.status } }
+}
+
+/** one answer in the check: graded by fixed rules, explained again once, her own questions to the agent */
+async function storyTurn(id, call, said, synth) {
+  const lang = call.lang
+  const T = LINES[lang] || LINES.hi
+  const F = facts(call.loan, lang)
+  const f = F[call.step]
+  const ask = async (pre) => gather(id, lang, await speakTwiml((pre ? pre + " " : "") + F[call.step].ask, lang, synth), call) + (await speakTwiml(line(BYE, lang), lang, synth))
+  const next = async (pre) => {
+    call.step++
+    call.tries = 0
+    if (call.step < 5) return ask(pre)
+    // all five asked: the verdict, then her own questions
+    const end = call.right === 5 ? T.allRight : T.some(call.right)
+    return gather(id, lang, await speakTwiml(`${pre} ${end} ${T.free}`, lang, synth), call) + (await speakTwiml(line(BYE, lang), lang, synth))
+  }
+  if (!said) return ask(T.rupees)
+  // her own question in the middle: the agent answers, then the same question again. Never graded.
+  if (asksBack(said)) {
+    let answer = T.officer
+    try {
+      const r = await askAgent({ question: said, lang, loan: call.loan, history: call.history })
+      if (r.ok) answer = r.answer
+    } catch (e) {
+      console.error("[call agent]", e.message)
+    }
+    call.history.push({ role: "user", content: said }, { role: "assistant", content: answer })
+    return ask(`${answer} ${T.back}`)
+  }
+  const n = saysDontKnow(said) ? null : await toNumber(said)
+  const ok = grade(f.expected, n, f.key)
+  console.log("[call check]", f.key, JSON.stringify(said), "→", n, ok ? "right" : "not yet")
+  if (ok) {
+    call.right++
+    return next(T.right[call.step % T.right.length])
+  }
+  if (n === null && !saysDontKnow(said) && call.tries < 1) {
+    call.tries++
+    return ask(T.rupees)
+  }
+  if (call.tries < 1) {
+    call.tries++
+    return ask(`${T.again} ${f.explain}`)
+  }
+  return next(T.officer)
 }
 
 /** Twilio's webhooks. synth(text, lang) → mp3 Buffer (Sarvam), or null to use Twilio's voice. */
@@ -250,12 +316,18 @@ export async function callRoute(req, res, url, synth) {
   }
   const { lang } = call
   if (url.pathname === "/api/call/voice") {
-    const hello = await speakTwiml(line(OPENING, lang), lang, synth)
-    return sendXml(res, twiml(gather(id, lang, hello, call) + (await speakTwiml(line(BYE, lang), lang, synth))))
+    const T = LINES[lang] || LINES.hi
+    const F = facts(call.loan, lang)
+    call.step = 0; call.tries = 0; call.right = 0
+    // the explanation plays first; listening starts with the first question
+    const told = (await Promise.all([T.hello(call.loan), ...F.map((f) => f.explain)].map((p) => speakTwiml(p, lang, synth)))).join("")
+    const first = await speakTwiml(T.nowAsk + " " + F[0].ask, lang, synth)
+    return sendXml(res, twiml(told + gather(id, lang, first, call) + (await speakTwiml(line(BYE, lang), lang, synth))))
   }
   if (url.pathname === "/api/call/turn") {
     const form = await readForm(req)
     const said = String(form.SpeechResult || "").trim()
+    if ((call.step || 0) < 5) return sendXml(res, twiml(await storyTurn(id, call, said, synth)))
     if (!said) return sendXml(res, twiml(gather(id, lang, await speakTwiml(line(SORRY, lang), lang, synth), call) + (await speakTwiml(line(BYE, lang), lang, synth))))
     if (DONE.test(said) || call.turns >= 8) return sendXml(res, twiml((await speakTwiml(line(BYE, lang), lang, synth)) + "<Hangup/>"))
     let answer

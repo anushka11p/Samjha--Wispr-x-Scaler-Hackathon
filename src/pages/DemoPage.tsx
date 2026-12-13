@@ -493,7 +493,7 @@ function RealCall() {
     try {
       const r = await fetch("/api/call/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to: to.replace(/\s+/g, ""), lang, loan: DEMO_LOAN }) })
       const j = await r.json().catch(() => ({}))
-      if (r.ok) setState({ kind: "ok", text: "Ringing now. Pick up and ask Sakhi anything about the loan." })
+      if (r.ok) setState({ kind: "ok", text: "Ringing now. Pick up, press any key after the trial message, and listen: Sakhi explains, then asks you." })
       else setState({ kind: "error", text: j.message || j.error || `Server said ${r.status}` })
     } catch {
       setState({ kind: "error", text: "No Samjha server here." })
@@ -506,7 +506,7 @@ function RealCall() {
         <Phone className="size-5 text-teal" /> Call my phone, for real
         {ready?.agent ? <span className="rounded-full bg-forest/10 px-2.5 py-0.5 text-[12.5px] font-medium">Agent: {ready.agent}</span> : null}
       </div>
-      <p className="mt-1 text-[14.5px] text-forest/75">Sakhi calls this number, then answers any question about the sample loan by voice: “if I pay two instalments ten days late, how much in all?”</p>
+      <p className="mt-1 text-[14.5px] text-forest/75">Sakhi calls this number and does the whole check by voice: she explains the sample ₹30,000 loan in rupees, asks each of the five facts back, explains again if an answer is off, then answers any question: “if I pay two instalments late, how much in all?”</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <input value={to} onChange={(e) => setTo(e.target.value)} inputMode="tel" aria-label="Phone number with country code" className="clay w-[220px] rounded-full px-4 py-2 text-[16px] outline-none" />
         {(["hi", "en"] as const).map((l) => (
