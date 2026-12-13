@@ -263,9 +263,6 @@ export default function DemoPage() {
           ))}
         </div>
       </header>
-      <p className="mx-auto mt-4 max-w-[1180px] px-5 text-[14px] leading-relaxed text-forest/75">
-        <b className="text-forest">Designed, not production.</b> The call is simulated: no phone call is placed, and her side is played on this laptop. Production runs the same flow behind a telephony webhook. The presenter answers as {first} under her phone.
-      </p>
 
       <div className="mx-auto mt-5 grid max-w-[1180px] gap-6 px-5 lg:grid-cols-2">
         {/* ---------- the officer's app ---------- */}
@@ -474,6 +471,9 @@ export default function DemoPage() {
           ) : null}
         </section>
       </div>
+      <p className="mx-auto mt-6 max-w-[1180px] px-5 text-[14px] leading-relaxed text-forest/75">
+        <b className="text-forest">Designed, not production.</b> The call is simulated: no phone call is placed, and her side is played on this laptop. Production runs the same flow behind a telephony webhook. The presenter answers as {first} under her phone.
+      </p>
     </div>
   )
 }

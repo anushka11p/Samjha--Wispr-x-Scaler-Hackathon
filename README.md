@@ -14,7 +14,7 @@ RBI mandates that the KFS be provided in a language understood by the borrower. 
 ### Sakhi: the competition-ready update
 Samjha is the product. **Sakhi** (सखी, "a trusted friend") is the voice the borrower hears. The concept is unchanged; this update makes it fairer and more honest. Our principle: **we assess financial understanding, not mathematical ability or memory.**
 
-What is implemented and tested (`npm test`, 714 tests):
+What is implemented and tested (`npm test`, 994 tests):
 - **Four answer grades**, decided by fixed rules per field, never one tolerance for everything ([`src/lib/grade.ts`](src/lib/grade.ts)):
   - *exact*: what the KFS says (within half a rupee);
   - *approximate*: close enough to show understanding. For example, ₹1,500 for a ₹1,508 fee is approximate, but ₹1,200 is not. Sakhi always says the exact amount back, and approximate is stored as approximate, never as exact;
@@ -303,7 +303,7 @@ flowchart LR
 
 **Sarvam AI for voice, fixed rules for right and wrong.** `server/index.mjs` (Node, no dependencies) holds the Sarvam AI key so it never reaches the phone, serves the app, caches voice audio, signs records and runs the dashboard. Sarvam speaks and listens; right or wrong is always decided on the phone, by fixed rules, never by the AI. The app is also an installable PWA. No 3D library and no WebGL: everything is CSS, SVG and spring animation, so it stays smooth on budget Android phones.
 
-The language packs were reviewed for natural, spoken phrasing: Tamil is rewritten in everyday spoken Tamil, Marathi is native-reviewed.
+The language packs were reviewed for natural, spoken phrasing: Tamil is rewritten in everyday spoken Tamil. Only Hindi and English have been reviewed by people; Marathi and the other nine languages are machine-drafted.
 
 ## Run it
 

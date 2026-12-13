@@ -440,7 +440,7 @@ export default function Landing() {
             </div>
           </motion.div>
         </div>
-        <p className="mt-5 text-[14px] text-forest/65">About 930 automated tests run on every change. Built and tested on a demo loan; not yet used with real borrowers.</p>
+        <p className="mt-5 text-[14px] text-forest/65">994 automated tests run on every change. Tried by a few women we sat with, including Devi in Tamil; no pilot with a lender yet.</p>
       </section>
 
       {/* ---------------- on a phone call: the simulators ---------------- */}
